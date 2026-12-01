@@ -26,7 +26,7 @@ class FakeAdapter(ChannelAdapter):
     def parse_inbound(self, raw: dict) -> NormalizedTicket:
         return NormalizedTicket(
             tenant_id=self.tenant_id,
-            source="gmail",
+            source="fake_chat",
             external_id=raw["msg_id"],
             thread_ref=raw.get("thread"),
             sender=raw["from"],
@@ -66,7 +66,7 @@ def test_fake_adapter_parse_and_verify():
     }
     ticket = adapter.parse_inbound(raw)
     assert ticket.tenant_id == tenant_id
-    assert ticket.source == "gmail"
+    assert ticket.source == "fake_chat"
     assert ticket.external_id == "msg-123"
     assert ticket.thread_ref == "thr-456"
     assert adapter.verify_request({"X-Fake-Sig": "valid"}, b"{}") is True
@@ -127,7 +127,7 @@ async def test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external
             "SELECT source, external_id, thread_ref FROM tickets WHERE id = %s",
             (created_ticket_id,),
         )
-        assert row == {"source": "gmail", "external_id": external_id, "thread_ref": "thread-test-1"}
+        assert row == {"source": "fake_chat", "external_id": external_id, "thread_ref": "thread-test-1"}
 
         # Inserting the same (tenant_id, source, external_id) twice must be rejected by Postgres.
         with pytest.raises(psycopg.errors.UniqueViolation):
@@ -136,7 +136,7 @@ async def test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external
                 tenant_id=tenant_id,
                 category="usage",
                 urgency="low",
-                source="gmail",
+                source="fake_chat",
                 external_id=external_id,
                 thread_ref="thread-test-1",
             )
