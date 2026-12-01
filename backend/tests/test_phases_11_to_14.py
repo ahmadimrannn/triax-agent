@@ -212,19 +212,21 @@ async def test_phase13_slack_auto_send_and_human_review_notify(monkeypatch):
         assert log_mock.call_count == 1
 
         # 2. Held draft notifies review channel only, nothing in customer thread
-        await human_review_node(
-            {
-                "tenant_id": tenant_id,
-                "ticket_id": ticket_id,
-                "source": "slack",
-                "issues": [{"category": "billing", "summary": "Double charge"}],
-                "draft_results": [{"draft_text": "Checking invoice."}],
-                "gate_decision": {"route": "human_review", "reasons": ["billing always reviewed"], "ticket_score": 0.3, "threshold": 0.5},
-            }
-        )
+        with patch("graph.nodes.human_review.interrupt", return_value={"action": "reject", "reviewer": "test"}):
+            await human_review_node(
+                {
+                    "tenant_id": tenant_id,
+                    "ticket_id": ticket_id,
+                    "source": "slack",
+                    "issues": [{"category": "billing", "summary": "Double charge"}],
+                    "draft_results": [{"draft_text": "Checking invoice."}],
+                    "gate_decision": {"route": "human_review", "reasons": ["billing always reviewed"], "ticket_score": 0.3, "threshold": 0.5},
+                }
+            )
         assert posted[-1]["channel"] == "C_REVIEW"
         assert "thread_ts" not in posted[-1]
         assert "Double charge" in posted[-1]["text"]
         assert "Checking invoice." in posted[-1]["text"]
         assert "0.3000" in posted[-1]["text"]
+        assert any(b.get("type") == "actions" for b in posted[-1].get("blocks", []))
         assert log_mock.call_count == 1
