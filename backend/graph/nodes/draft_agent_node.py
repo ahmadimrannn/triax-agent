@@ -1,11 +1,13 @@
 import logging
 
 from config.llm import model, rate_limited_ainvoke
+from config.settings import LLM_MODEL_NAME
 
 from graph.state.state import AgentState
 from graph.prompts.prompts import generate_draft_agent_prompt
 from graph.schemas.schemas import DraftedAgentResolution
 from tools.database.create_proposal import upsert_draft_proposal
+from tools.database.token_usage import log_token_usage
 
 
 logger = logging.getLogger(__name__)
@@ -101,11 +103,24 @@ async def draft_agent_node(state: AgentState):
             ticket_text=ticket_text,
         )
 
+        token_usage: dict[str, int] = {}
         try:
             res = await rate_limited_ainvoke(
                 draft_structured_llm,
                 prompt,
+                token_usage_out=token_usage,
             )
+
+            if ticket_id and token_usage.get("total_tokens", 0) > 0:
+                await log_token_usage(
+                    ticket_id=ticket_id,
+                    tenant_id=tenant_id,
+                    node_name="draft_agent",
+                    model=LLM_MODEL_NAME,
+                    input_tokens=token_usage.get("input_tokens", 0),
+                    output_tokens=token_usage.get("output_tokens", 0),
+                    total_tokens=token_usage.get("total_tokens", 0),
+                )
 
             drafted = res.model_dump()
 

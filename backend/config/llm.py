@@ -1,11 +1,13 @@
 import asyncio
+from typing import Any
 
-from dotenv import load_dotenv
-from config.settings import LLM_MODEL_NAME, GEMINI_RPM
-from langchain_google_genai import ChatGoogleGenerativeAI
 from aiolimiter import AsyncLimiter
-from utils.resilience import with_resilience
+from dotenv import load_dotenv
+from langchain_core.callbacks import AsyncCallbackHandler
+from langchain_google_genai import ChatGoogleGenerativeAI
 
+from config.settings import GEMINI_RPM, LLM_MODEL_NAME
+from utils.resilience import with_resilience
 
 load_dotenv()
 
@@ -19,16 +21,41 @@ model = ChatGoogleGenerativeAI(
 )
 
 
+class _TokenCaptureHandler(AsyncCallbackHandler):
+    def __init__(self, out: dict[str, int]):
+        self.out = out
+
+    async def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+        for gen_list in getattr(response, "generations", []) or []:
+            for gen in gen_list:
+                msg = getattr(gen, "message", None)
+                meta = getattr(msg, "usage_metadata", None) or {}
+                if meta:
+                    self.out["input_tokens"] = self.out.get("input_tokens", 0) + int(meta.get("input_tokens", 0) or 0)
+                    self.out["output_tokens"] = self.out.get("output_tokens", 0) + int(meta.get("output_tokens", 0) or 0)
+                    self.out["total_tokens"] = self.out.get("total_tokens", 0) + int(meta.get("total_tokens", 0) or 0)
+
+
 @with_resilience(timeout=None)
-async def rate_limited_ainvoke(runnable, *args, **kwargs):
+async def rate_limited_ainvoke(runnable, *args, token_usage_out: dict[str, int] | None = None, **kwargs):
     """
     Every Gemini call in the app should go through this, not runnable.ainvoke
     directly. Enforces a global RPM cap regardless of how many tickets or
     issues are in flight concurrently. Retries also go through the limiter.
     """
-    
+    call_kwargs = dict(kwargs)
+    if token_usage_out is not None:
+        token_usage_out.setdefault("input_tokens", 0)
+        token_usage_out.setdefault("output_tokens", 0)
+        token_usage_out.setdefault("total_tokens", 0)
+        config = dict(call_kwargs.get("config") or {})
+        callbacks = list(config.get("callbacks") or [])
+        callbacks.append(_TokenCaptureHandler(token_usage_out))
+        config["callbacks"] = callbacks
+        call_kwargs["config"] = config
+
     async with gemini_limiter:
         return await asyncio.wait_for(
-            runnable.ainvoke(*args, **kwargs),
+            runnable.ainvoke(*args, **call_kwargs),
             timeout=CALL_TIMEOUT_SECONDS,
         )

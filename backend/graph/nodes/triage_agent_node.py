@@ -1,7 +1,7 @@
 import logging
 
 from config.llm import model, rate_limited_ainvoke
-from config.settings import URGENCY_RANK
+from config.settings import LLM_MODEL_NAME, URGENCY_RANK
 
 from graph.state.state import AgentState
 from graph.schemas.schemas import TriageAgentSchema
@@ -9,6 +9,7 @@ from graph.prompts.prompts import generate_triage_agent_prompt
 
 from tools.database.ticket_actions import write_ticket, write_ticket_issues
 from tools.database.get_tenant_name import get_tenant_name
+from tools.database.token_usage import log_token_usage
 
 logger = logging.getLogger(__name__)
 
@@ -46,8 +47,9 @@ async def triage_agent_node(state: AgentState):
 
     prompt = generate_triage_agent_prompt(ticket_text)
 
+    token_usage: dict[str, int] = {}
     try:
-        response = await rate_limited_ainvoke(triage_structured_llm, prompt)
+        response = await rate_limited_ainvoke(triage_structured_llm, prompt, token_usage_out=token_usage)
 
         issues = [issue.model_dump() for issue in response.issues]
     except Exception as e:
@@ -75,12 +77,24 @@ async def triage_agent_node(state: AgentState):
             source=source,
             external_id=external_id,
             thread_ref=thread_ref,
+            thread_id=state.get("thread_id"),
         )
 
         await write_ticket_issues(
             ticket_id=ticket_id,
             issues=issues
         )
+
+        if token_usage.get("total_tokens", 0) > 0:
+            await log_token_usage(
+                ticket_id=ticket_id,
+                tenant_id=tenant_id,
+                node_name="triage_agent",
+                model=LLM_MODEL_NAME,
+                input_tokens=token_usage.get("input_tokens", 0),
+                output_tokens=token_usage.get("output_tokens", 0),
+                total_tokens=token_usage.get("total_tokens", 0),
+            )
 
     except Exception as e:
         logger.exception(
