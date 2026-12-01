@@ -1,0 +1,42 @@
+from abc import ABC, abstractmethod
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+
+class NormalizedTicket(BaseModel):
+    """
+    Canonical inbound ticket shape passed into the Triax pipeline.
+    The pipeline only ever sees this model, never raw channel payloads.
+    """
+
+    tenant_id: UUID
+    source: str = Field(..., min_length=1, description="Channel identifier, e.g. 'gmail', 'slack', 'api'.")
+    external_id: str = Field(..., min_length=1, description="Unique message/event ID in the source channel.")
+    thread_ref: str | None = Field(default=None, description="Thread or conversation ID in the source channel.")
+    sender: str = Field(..., min_length=1, description="Sender email, handle, or user identifier.")
+    subject: str = Field(default="", description="Subject or title of the inbound message.")
+    body: str = Field(..., min_length=1, description="Cleaned plain-text body for triage and retrieval.")
+
+
+class ChannelAdapter(ABC):
+    """
+    Contract every external channel integration (Gmail, Slack, etc.) implements.
+    """
+
+    @abstractmethod
+    def parse_inbound(self, raw: Any) -> NormalizedTicket:
+        """Convert a raw channel payload into a NormalizedTicket."""
+
+    @abstractmethod
+    async def send_reply(self, ticket: NormalizedTicket, text: str) -> None:
+        """Send a customer-facing reply back through the channel."""
+
+    @abstractmethod
+    async def notify(self, message: str) -> None:
+        """Send an internal notification to human reviewers."""
+
+    @abstractmethod
+    def verify_request(self, headers: dict[str, str], body: bytes) -> bool:
+        """Verify webhook/request signature authenticity."""

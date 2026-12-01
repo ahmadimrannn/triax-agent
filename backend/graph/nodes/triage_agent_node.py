@@ -37,6 +37,9 @@ async def triage_agent_node(state: AgentState):
 
     tenant_id = state["tenant_id"]
     ticket_text = state["ticket_text"]
+    source = state.get("source")
+    external_id = state.get("external_id")
+    thread_ref = state.get("thread_ref")
 
     res = await get_tenant_name(tenant_id)
     tenant_name = res.get("name")
@@ -69,6 +72,9 @@ async def triage_agent_node(state: AgentState):
             tenant_id=tenant_id,
             category=primary['category'],
             urgency=primary['urgency'],
+            source=source,
+            external_id=external_id,
+            thread_ref=thread_ref,
         )
 
         await write_ticket_issues(

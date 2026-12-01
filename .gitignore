@@ -9,3 +9,6 @@ wheels/
 # Virtual environments
 .venv
 backend/.env
+decisions.md
+flow.md
+.gemini/rules/docs-sync.md

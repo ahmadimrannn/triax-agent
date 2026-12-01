@@ -6,6 +6,7 @@ from uuid import UUID
 from langgraph.graph.state import CompiledStateGraph
 
 from config.langfuse_config.handler import langfuse_handler
+from integrations.base import NormalizedTicket
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +16,9 @@ async def execute_graph(
     ticket_text: str,
     tenant_id: UUID,
     thread_id: str | None = None,
+    source: str | None = None,
+    external_id: str | None = None,
+    thread_ref: str | None = None,
 ) -> dict[str, Any]:
 
     active_thread_id = thread_id or str(uuid.uuid4())
@@ -22,6 +26,9 @@ async def execute_graph(
     initial_state = {
         "tenant_id": tenant_id,
         "ticket_text": ticket_text,
+        "source": source,
+        "external_id": external_id,
+        "thread_ref": thread_ref,
 
         "ticket_id": "",
         "tenant_name": "",
@@ -70,3 +77,25 @@ async def execute_graph(
         raise
 
     return final_state
+
+
+async def execute_normalized_ticket(
+    graph: CompiledStateGraph,
+    ticket: NormalizedTicket,
+    thread_id: str | None = None,
+) -> dict[str, Any]:
+    """Run the existing pipeline on a NormalizedTicket from any ChannelAdapter."""
+    ticket_text = (
+        f"Subject: {ticket.subject}\n\n{ticket.body}"
+        if ticket.subject.strip()
+        else ticket.body
+    )
+    return await execute_graph(
+        graph=graph,
+        ticket_text=ticket_text,
+        tenant_id=ticket.tenant_id,
+        thread_id=thread_id,
+        source=ticket.source,
+        external_id=ticket.external_id,
+        thread_ref=ticket.thread_ref,
+    )

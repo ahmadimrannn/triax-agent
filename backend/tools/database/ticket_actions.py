@@ -8,12 +8,20 @@ logger = logging.getLogger(__name__)
 
 
 @with_resilience()
-async def write_ticket(ticket_text: str, tenant_id: UUID, category: str, urgency: str):
+async def write_ticket(
+    ticket_text: str,
+    tenant_id: UUID,
+    category: str,
+    urgency: str,
+    source: str | None = None,
+    external_id: str | None = None,
+    thread_ref: str | None = None,
+):
     try:
         return await insert_and_return_id(
             """
-            INSERT INTO tickets (body, tenant_id, category, urgency)
-            VALUES (%s, %s, %s, %s)
+            INSERT INTO tickets (body, tenant_id, category, urgency, source, external_id, thread_ref)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -21,6 +29,9 @@ async def write_ticket(ticket_text: str, tenant_id: UUID, category: str, urgency
                 tenant_id,
                 category,
                 urgency,
+                source,
+                external_id,
+                thread_ref,
             ),
         )
 
