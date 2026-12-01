@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import json
 import os
 import time
 from typing import Any
@@ -12,6 +13,7 @@ from tools.database.integrations import get_integration
 from utils.resilience import with_resilience
 
 SLACK_POST_MESSAGE_URL = "https://slack.com/api/chat.postMessage"
+SLACK_UPDATE_MESSAGE_URL = "https://slack.com/api/chat.update"
 MAX_TIMESTAMP_AGE_SECONDS = 300
 
 
@@ -150,19 +152,82 @@ class SlackAdapter(ChannelAdapter):
 
     @with_resilience()
     async def notify(self, message: str) -> None:
-        """Post a plain-text held-draft notification to the Slack review channel."""
+        """
+        Post a held-draft notification to the Slack review channel.
+        If `message` is a JSON payload with `_slack_review: True`, renders Block Kit
+        Approve/Reject buttons; otherwise posts plain text.
+        """
         bot_token, review_channel = await self._resolve_config()
         if not bot_token or not review_channel:
             raise RuntimeError("SLACK_BOT_TOKEN or SLACK_REVIEW_CHANNEL_ID is not configured.")
+
+        payload: dict[str, Any] = {"channel": review_channel, "text": message}
+        try:
+            parsed = json.loads(message)
+            if isinstance(parsed, dict) and parsed.get("_slack_review"):
+                btn_value = json.dumps({
+                    "ticket_id": parsed["ticket_id"],
+                    "thread_id": parsed.get("thread_id", ""),
+                    "draft_hash": parsed.get("draft_hash", ""),
+                })
+                payload["text"] = parsed["fallback_text"]
+                payload["blocks"] = [
+                    {"type": "section", "text": {"type": "mrkdwn", "text": parsed["markdown_text"]}},
+                    {
+                        "type": "actions",
+                        "elements": [
+                            {
+                                "type": "button",
+                                "text": {"type": "plain_text", "text": "Approve"},
+                                "style": "primary",
+                                "action_id": "approve_proposal",
+                                "value": btn_value,
+                            },
+                            {
+                                "type": "button",
+                                "text": {"type": "plain_text", "text": "Reject"},
+                                "style": "danger",
+                                "action_id": "reject_proposal",
+                                "value": btn_value,
+                            },
+                        ],
+                    },
+                ]
+        except (ValueError, TypeError):
+            pass
 
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(
                 SLACK_POST_MESSAGE_URL,
                 headers={"Authorization": f"Bearer {bot_token}"},
-                json={"channel": review_channel, "text": message},
+                json=payload,
             )
             resp.raise_for_status()
             data = resp.json()
 
         if not data.get("ok"):
             raise RuntimeError(f"Slack notify failed: {data.get('error')}")
+
+    @with_resilience()
+    async def update_review_message(self, channel_id: str, message_ts: str, text: str) -> None:
+        """Update a Slack review message after Approve/Reject to remove buttons and show who decided."""
+        bot_token, _ = await self._resolve_config()
+        if not bot_token:
+            raise RuntimeError("SLACK_BOT_TOKEN is not configured.")
+
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                SLACK_UPDATE_MESSAGE_URL,
+                headers={"Authorization": f"Bearer {bot_token}"},
+                json={
+                    "channel": channel_id,
+                    "ts": message_ts,
+                    "text": text,
+                    "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": text}}],
+                },
+            )
+            resp.raise_for_status()
+            data = resp.json()
+
+        if not data.get("ok"):
+            raise RuntimeError(f"Slack chat.update failed: {data.get('error')}")

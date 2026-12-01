@@ -4,6 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Command
 
 from config.langfuse_config.handler import langfuse_handler
 from integrations.base import NormalizedTicket
@@ -29,6 +30,7 @@ async def execute_graph(
     initial_state = {
         "tenant_id": tenant_id,
         "ticket_text": ticket_text,
+        "thread_id": active_thread_id,
         "source": source,
         "external_id": external_id,
         "thread_ref": thread_ref,
@@ -51,6 +53,11 @@ async def execute_graph(
             "thread_id": active_thread_id,
         },
         "callbacks": [langfuse_handler],
+        "metadata": {
+            "langfuse_tags": [f"tenant:{tenant_id}", f"source:{source or 'api'}"],
+            "tenant_id": str(tenant_id),
+            "source": source or "api",
+        },
     }
 
     final_state: dict[str, Any] = {}
@@ -108,3 +115,24 @@ async def execute_normalized_ticket(
         subject=ticket.subject,
         ticket_meta=ticket.metadata,
     )
+
+
+async def resume_graph(
+    graph: CompiledStateGraph,
+    thread_id: str,
+    action: str,
+    reviewer: str,
+) -> dict[str, Any]:
+    """Resume a paused HITL graph checkpoint via Command(resume=...)."""
+    config = {
+        "configurable": {"thread_id": thread_id},
+        "callbacks": [langfuse_handler],
+    }
+    final_state: dict[str, Any] = {}
+    async for state_snapshot in graph.astream(
+        Command(resume={"action": action, "reviewer": reviewer}),
+        config,
+        stream_mode="values",
+    ):
+        final_state = state_snapshot
+    return final_state
