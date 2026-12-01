@@ -1,7 +1,14 @@
+import json
 import logging
+import os
+from typing import Literal
+
+from langgraph.graph import END
+from langgraph.types import Command, interrupt
 
 from graph.state.state import AgentState
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
+from utils.approval_tokens import create_approval_token
 
 logger = logging.getLogger(__name__)
 
@@ -21,18 +28,51 @@ def _format_review_notification(state: AgentState, reasons: list[str]) -> str:
     threshold = decision.get("threshold")
     score_str = f"{score:.4f} (threshold {threshold})" if isinstance(score, (int, float)) else f"N/A (threshold {threshold})"
 
-    return (
-        f"Ticket held for human review (source={state.get('source')}, ticket_id={state.get('ticket_id')})\n"
+    ticket_id = state.get("ticket_id")
+    draft_hash = decision.get("draft_hash") or ""
+    source = state.get("source")
+
+    plain = (
+        f"Ticket held for human review (source={source}, ticket_id={ticket_id})\n"
         f"Summary:\n" + "\n".join(summary_lines) + "\n\n"
         f"Draft:\n" + "\n\n".join(draft_lines) + "\n\n"
         f"Confidence score: {score_str}\n"
         f"Reasons: {'; '.join(reasons)}"
     )
 
+    if ticket_id and os.getenv("APPROVAL_HMAC_SECRET", os.getenv("CREDENTIALS_ENCRYPTION_KEY", "")):
+        base_url = os.getenv("APP_BASE_URL", "http://localhost:8000").rstrip("/")
+        approve_tok = create_approval_token(ticket_id, "approve", draft_hash)
+        reject_tok = create_approval_token(ticket_id, "reject", draft_hash)
+        plain += (
+            f"\n\nApprove: {base_url}/approvals/decide?token={approve_tok}"
+            f"\nReject:  {base_url}/approvals/decide?token={reject_tok}"
+        )
 
-async def human_review_node(state: AgentState):
+    if source == "slack" and ticket_id:
+        return json.dumps({
+            "_slack_review": True,
+            "ticket_id": str(ticket_id),
+            "thread_id": state.get("thread_id", ""),
+            "draft_hash": draft_hash,
+            "fallback_text": plain,
+            "markdown_text": (
+                f"*Ticket held for human review* (`{ticket_id}`)\n"
+                f"*Summary:*\n" + "\n".join(summary_lines) + "\n\n"
+                f"*Draft:*\n" + "\n\n".join(draft_lines) + "\n\n"
+                f"*Confidence score:* {score_str}\n"
+                f"*Reasons:* {'; '.join(reasons)}"
+            ),
+        })
+
+    return plain
+
+
+async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "__end__"]]:
     decision = state.get("gate_decision") or {}
     reasons = decision.get("reasons") or ["no gate decision was recorded"]
+    ticket_id = state.get("ticket_id")
+    draft_hash = decision.get("draft_hash") or ""
 
     source = state.get("source")
     tenant_id = state.get("tenant_id")
@@ -44,8 +84,37 @@ async def human_review_node(state: AgentState):
         except NotImplementedError:
             pass
         except Exception:
-            logger.exception("Failed to send human review notification | source=%s ticket_id=%s", source, state.get("ticket_id"))
+            logger.exception("Failed to send human review notification | source=%s ticket_id=%s", source, ticket_id)
 
-    return {
-        "human_review_reason": "Waiting for human review: " + "; ".join(reasons)
-    }
+    resume_payload = interrupt(
+        {
+            "ticket_id": str(ticket_id) if ticket_id else "",
+            "draft_hash": draft_hash,
+            "reasons": reasons,
+        }
+    )
+
+    action = (resume_payload or {}).get("action") if isinstance(resume_payload, dict) else None
+    reviewer = (resume_payload or {}).get("reviewer", "unknown") if isinstance(resume_payload, dict) else "unknown"
+
+    if action == "approve":
+        approved_decision = {
+            **decision,
+            "route": "auto_send",
+            "reasons": [],
+            "draft_hash": draft_hash,
+        }
+        return Command(
+            goto="auto_send",
+            update={
+                "gate_decision": approved_decision,
+                "human_review_reason": f"Approved by {reviewer}",
+            },
+        )
+
+    return Command(
+        goto=END,
+        update={
+            "human_review_reason": f"Rejected by {reviewer}: " + "; ".join(reasons),
+        },
+    )

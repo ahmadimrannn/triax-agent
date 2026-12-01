@@ -39,8 +39,7 @@ def build_graph():
             "human_review": "human_review"
         }
     )
-    builder.add_edge("auto_send", END) 
-    builder.add_edge("human_review", END)
+    builder.add_edge("auto_send", END)
 
     return builder.compile(
         checkpointer=db_pool.checkpointer,

@@ -1,16 +1,21 @@
 import asyncio
 import base64
+import logging
+import os
 import re
 from email.message import EmailMessage
 from email.utils import parseaddr
 from typing import Any
 from uuid import UUID
 
+import resend
 from bs4 import BeautifulSoup
 
 from integrations.base import ChannelAdapter, NormalizedTicket
 from integrations.gmail.auth import get_gmail_service
 from utils.resilience import with_resilience
+
+logger = logging.getLogger(__name__)
 
 _QUOTE_HEADER_RE = re.compile(
     r"(?im)^(?:On .+ wrote:|----+Original Message----+|_{5,}|From:\s+.+\nSent:\s+.+)$"
@@ -177,8 +182,27 @@ class GmailAdapter(ChannelAdapter):
         )
         return sent.get("id")
 
+    @with_resilience()
     async def notify(self, message: str) -> None:
-        raise NotImplementedError("Gmail internal notify is not configured.")
+        """Send an internal reviewer approval email via Resend (never via customer send_reply)."""
+        api_key = os.getenv("RESEND_API_KEY")
+        reviewer_email = os.getenv("REVIEWER_EMAIL")
+        from_email = os.getenv("RESEND_FROM_EMAIL", "Triax Review <onboarding@resend.dev>")
+
+        if not api_key or not reviewer_email:
+            logger.info("Approval notification (email not configured): %s", message)
+            return
+
+        resend.api_key = api_key
+        await asyncio.to_thread(
+            resend.Emails.send,
+            {
+                "from": from_email,
+                "to": [reviewer_email],
+                "subject": "[Triax] Draft held for human approval",
+                "text": message,
+            },
+        )
 
     def verify_request(self, headers: dict[str, str], body: bytes) -> bool:
         return False
