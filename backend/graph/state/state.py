@@ -1,4 +1,4 @@
-from typing import TypedDict, Literal
+from typing import Any, Literal, TypedDict
 from uuid import UUID
 
 class TicketIssues(TypedDict):
@@ -23,6 +23,9 @@ class AgentState(TypedDict):
     source: str | None
     external_id: str | None
     thread_ref: str | None
+    sender: str | None
+    subject: str | None
+    ticket_meta: dict[str, Any]
 
     ticket_id: UUID
     tenant_name: str
