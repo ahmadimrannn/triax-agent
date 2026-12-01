@@ -1,5 +1,7 @@
+import asyncio
 import base64
 import re
+from email.message import EmailMessage
 from email.utils import parseaddr
 from typing import Any
 from uuid import UUID
@@ -7,6 +9,8 @@ from uuid import UUID
 from bs4 import BeautifulSoup
 
 from integrations.base import ChannelAdapter, NormalizedTicket
+from integrations.gmail.auth import get_gmail_service
+from utils.resilience import with_resilience
 
 _QUOTE_HEADER_RE = re.compile(
     r"(?im)^(?:On .+ wrote:|----+Original Message----+|_{5,}|From:\s+.+\nSent:\s+.+)$"
@@ -134,13 +138,47 @@ class GmailAdapter(ChannelAdapter):
             sender=headers.get("from", "unknown"),
             subject=headers.get("subject", ""),
             body=cleaned_body,
+            metadata={
+                "message_id_header": headers.get("message-id", ""),
+                "references_header": headers.get("references", ""),
+            },
         )
 
-    async def send_reply(self, ticket: NormalizedTicket, text: str) -> None:
-        raise NotImplementedError("Gmail send_reply is implemented in Phase 11 (send scope).")
+    @with_resilience()
+    async def send_reply(self, ticket: NormalizedTicket, text: str) -> str | None:
+        """Send a threaded reply via Gmail API (threadId, In-Reply-To, References, Re: subject)."""
+        service, _ = await get_gmail_service(self.tenant_id)
+
+        msg = EmailMessage()
+        msg["To"] = ticket.sender
+        subj = (ticket.subject or "").strip()
+        if subj and not subj.lower().startswith("re:"):
+            msg["Subject"] = f"Re: {subj}"
+        elif subj:
+            msg["Subject"] = subj
+        else:
+            msg["Subject"] = "Re: Your support request"
+
+        msg_id_header = (ticket.metadata or {}).get("message_id_header", "").strip()
+        refs_header = (ticket.metadata or {}).get("references_header", "").strip()
+        if msg_id_header:
+            msg["In-Reply-To"] = msg_id_header
+            msg["References"] = f"{refs_header} {msg_id_header}".strip() if refs_header else msg_id_header
+
+        msg.set_content(text)
+        raw_b64 = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+
+        body: dict[str, Any] = {"raw": raw_b64}
+        if ticket.thread_ref:
+            body["threadId"] = ticket.thread_ref
+
+        sent = await asyncio.to_thread(
+            service.users().messages().send(userId="me", body=body).execute
+        )
+        return sent.get("id")
 
     async def notify(self, message: str) -> None:
         raise NotImplementedError("Gmail internal notify is not configured.")
 
     def verify_request(self, headers: dict[str, str], body: bytes) -> bool:
-        raise NotImplementedError("Gmail Pub/Sub push verification is not implemented in Phase 10.")
+        return False

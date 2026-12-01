@@ -22,6 +22,7 @@ async def main() -> None:
     parser.add_argument("--tenant-id", default=os.getenv("TENANT_ID"), help="Tenant UUID")
     parser.add_argument("--label", default="support", help="Gmail label name")
     parser.add_argument("--limit", type=int, default=5, help="Max messages to print")
+    parser.add_argument("--all", action="store_true", help="Include read messages in the label")
     args = parser.parse_args()
 
     if not args.tenant_id:
@@ -32,10 +33,15 @@ async def main() -> None:
     try:
         service, integration = await get_gmail_service(tenant_id)
         label_name = args.label or (integration.get("metadata") or {}).get("label", "support")
-        messages = await fetch_unread_messages(service, label_name=label_name, max_results=args.limit)
+        messages = await fetch_unread_messages(
+            service,
+            label_name=label_name,
+            max_results=args.limit,
+            unread_only=not args.all,
+        )
 
         adapter = GmailAdapter(tenant_id=tenant_id)
-        print(f"Fetched {len(messages)} unread message(s) from label '{label_name}':\n")
+        print(f"Fetched {len(messages)} message(s) from label '{label_name}':\n")
         for idx, raw in enumerate(messages, start=1):
             ticket = adapter.parse_inbound(raw)
             print(f"--- Email {idx} ---")

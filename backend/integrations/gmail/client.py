@@ -20,21 +20,22 @@ async def fetch_unread_messages(
     service: Any,
     label_name: str = "support",
     max_results: int = 10,
+    unread_only: bool = True,
 ) -> list[dict[str, Any]]:
     """
-    Fetch unread messages from a dedicated Gmail label using format='full'.
+    Fetch messages from a dedicated Gmail label using format='full'.
     """
     label_id = await resolve_label_id(service, label_name=label_name)
+    list_kwargs: dict[str, Any] = {
+        "userId": "me",
+        "labelIds": [label_id],
+        "maxResults": max_results,
+    }
+    if unread_only:
+        list_kwargs["q"] = "is:unread"
+
     list_resp = await asyncio.to_thread(
-        service.users()
-        .messages()
-        .list(
-            userId="me",
-            labelIds=[label_id],
-            q="is:unread",
-            maxResults=max_results,
-        )
-        .execute
+        service.users().messages().list(**list_kwargs).execute
     )
 
     message_refs = list_resp.get("messages", [])

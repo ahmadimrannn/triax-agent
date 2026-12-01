@@ -20,6 +20,7 @@ async def main() -> None:
     parser.add_argument("--tenant-id", default=os.getenv("TENANT_ID"), help="Tenant UUID")
     parser.add_argument("--client-secrets", default=None, help="Path to Google OAuth client_secret.json")
     parser.add_argument("--label", default="support", help="Dedicated Gmail label to read from")
+    parser.add_argument("--port", type=int, default=8080, help="Local OAuth callback port")
     args = parser.parse_args()
 
     if not args.tenant_id:
@@ -31,6 +32,7 @@ async def main() -> None:
             tenant_id=UUID(args.tenant_id),
             client_secrets_path=args.client_secrets,
             label=args.label,
+            port=args.port,
         )
         print(f"Gmail OAuth (read-only) authorized for {email} and saved encrypted in integrations.")
     finally:

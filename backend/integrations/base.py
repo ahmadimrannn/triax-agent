@@ -12,17 +12,18 @@ class NormalizedTicket(BaseModel):
     """
 
     tenant_id: UUID
-    source: str = Field(..., min_length=1, description="Channel identifier, e.g. 'gmail', 'slack', 'api'.")
+    source: str = Field(..., min_length=1, description="Channel identifier, e.g. 'gmail', 'slack', 'webhook'.")
     external_id: str = Field(..., min_length=1, description="Unique message/event ID in the source channel.")
     thread_ref: str | None = Field(default=None, description="Thread or conversation ID in the source channel.")
     sender: str = Field(..., min_length=1, description="Sender email, handle, or user identifier.")
     subject: str = Field(default="", description="Subject or title of the inbound message.")
     body: str = Field(..., min_length=1, description="Cleaned plain-text body for triage and retrieval.")
+    metadata: dict[str, Any] = Field(default_factory=dict, description="Adapter-specific reply routing metadata.")
 
 
 class ChannelAdapter(ABC):
     """
-    Contract every external channel integration (Gmail, Slack, etc.) implements.
+    Contract every external channel integration (Gmail, Slack, Webhook, etc.) implements.
     """
 
     @abstractmethod
@@ -30,8 +31,8 @@ class ChannelAdapter(ABC):
         """Convert a raw channel payload into a NormalizedTicket."""
 
     @abstractmethod
-    async def send_reply(self, ticket: NormalizedTicket, text: str) -> None:
-        """Send a customer-facing reply back through the channel."""
+    async def send_reply(self, ticket: NormalizedTicket, text: str) -> str | None:
+        """Send a customer-facing reply back through the channel and return the outbound message ID."""
 
     @abstractmethod
     async def notify(self, message: str) -> None:

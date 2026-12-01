@@ -29,16 +29,22 @@ async def poll_once(
     graph: CompiledStateGraph,
     label_name: str | None = None,
     max_results: int = 20,
+    unread_only: bool = True,
 ) -> dict[str, int]:
     """
-    Poll unread Gmail messages from the configured label, filter out self/auto-mail,
+    Poll Gmail messages from the configured label, filter out self/auto-mail,
     deduplicate by (tenant_id, 'gmail', external_id) in Postgres, and run the pipeline.
     """
     service, integration = await get_gmail_service(tenant_id)
     target_label = label_name or (integration.get("metadata") or {}).get("label", "support")
     own_email = integration.get("external_account_id")
 
-    messages = await fetch_unread_messages(service, label_name=target_label, max_results=max_results)
+    messages = await fetch_unread_messages(
+        service,
+        label_name=target_label,
+        max_results=max_results,
+        unread_only=unread_only,
+    )
     adapter = GmailAdapter(tenant_id=tenant_id)
 
     stats = {
@@ -81,13 +87,19 @@ async def run_poller(
     interval_seconds: int = 30,
     label_name: str | None = None,
     once: bool = False,
+    unread_only: bool = True,
 ) -> None:
     """Simple interval polling loop for Gmail ticket ingestion."""
     await init_db_pool()
     try:
         graph = build_graph()
         while True:
-            stats = await poll_once(tenant_id=tenant_id, graph=graph, label_name=label_name)
+            stats = await poll_once(
+                tenant_id=tenant_id,
+                graph=graph,
+                label_name=label_name,
+                unread_only=unread_only,
+            )
             logger.info("Gmail poll complete | tenant_id=%s stats=%s", tenant_id, stats)
             print(f"Gmail poll complete: {stats}")
             if once:
@@ -103,6 +115,7 @@ if __name__ == "__main__":
     parser.add_argument("--label", default=None, help="Gmail label name (defaults to integration metadata)")
     parser.add_argument("--interval", type=int, default=30, help="Polling interval in seconds")
     parser.add_argument("--once", action="store_true", help="Run a single poll cycle and exit")
+    parser.add_argument("--all", action="store_true", help="Include read messages in the label")
     args = parser.parse_args()
 
     if not args.tenant_id:
@@ -114,5 +127,6 @@ if __name__ == "__main__":
             interval_seconds=args.interval,
             label_name=args.label,
             once=args.once,
+            unread_only=not args.all,
         )
     )

@@ -14,14 +14,18 @@ from tools.database.integrations import get_integration, upsert_integration
 
 load_dotenv()
 
-# Phase 9: strictly read-only scope. Send scope waits for Phase 11.
+# Phase 11: read-only + send scopes (re-consent required if upgrading from Phase 9)
 GMAIL_READONLY_SCOPE = ["https://www.googleapis.com/auth/gmail.readonly"]
+GMAIL_SCOPES = [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
+]
 
 
 def _build_flow(client_secrets_path: str | None = None) -> InstalledAppFlow:
     path = client_secrets_path or os.getenv("GOOGLE_OAUTH_CLIENT_SECRETS")
     if path and Path(path).exists():
-        return InstalledAppFlow.from_client_secrets_file(path, scopes=GMAIL_READONLY_SCOPE)
+        return InstalledAppFlow.from_client_secrets_file(path, scopes=GMAIL_SCOPES)
 
     client_id = os.getenv("GOOGLE_CLIENT_ID")
     client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
@@ -35,7 +39,7 @@ def _build_flow(client_secrets_path: str | None = None) -> InstalledAppFlow:
                 "redirect_uris": ["http://localhost"],
             }
         }
-        return InstalledAppFlow.from_client_config(client_config, scopes=GMAIL_READONLY_SCOPE)
+        return InstalledAppFlow.from_client_config(client_config, scopes=GMAIL_SCOPES)
 
     raise RuntimeError(
         "Google OAuth client credentials not found. Set GOOGLE_OAUTH_CLIENT_SECRETS "
@@ -47,6 +51,7 @@ async def authorize_gmail_interactive(
     tenant_id: UUID,
     client_secrets_path: str | None = None,
     label: str = "support",
+    port: int = 8080,
 ) -> str:
     """
     Run the local OAuth consent flow with gmail.readonly scope and persist
@@ -56,7 +61,7 @@ async def authorize_gmail_interactive(
     flow = _build_flow(client_secrets_path)
     creds = await asyncio.to_thread(
         flow.run_local_server,
-        port=0,
+        port=port,
         access_type="offline",
         prompt="consent",
     )
@@ -86,7 +91,7 @@ async def authorize_gmail_interactive(
         external_name=email_address,
         access_token=creds.token,
         refresh_token_payload=refresh_payload,
-        scopes=list(creds.scopes or GMAIL_READONLY_SCOPE),
+        scopes=list(creds.scopes or GMAIL_SCOPES),
         metadata={"label": label},
         status="active",
     )
@@ -110,7 +115,7 @@ async def get_gmail_service(tenant_id: UUID) -> tuple[Any, dict[str, Any]]:
         token_uri=cred_data.get("token_uri", "https://oauth2.googleapis.com/token"),
         client_id=cred_data.get("client_id"),
         client_secret=cred_data.get("client_secret"),
-        scopes=cred_data.get("scopes", GMAIL_READONLY_SCOPE),
+        scopes=cred_data.get("scopes", GMAIL_SCOPES),
     )
 
     if not creds.valid:
@@ -130,7 +135,7 @@ async def get_gmail_service(tenant_id: UUID) -> tuple[Any, dict[str, Any]]:
             external_account_id=integration["external_account_id"],
             access_token=creds.token,
             refresh_token_payload=refresh_payload,
-            scopes=cred_data.get("scopes", GMAIL_READONLY_SCOPE),
+            scopes=cred_data.get("scopes", GMAIL_SCOPES),
             metadata=integration.get("metadata") or {},
             status=integration.get("status", "active"),
         )
