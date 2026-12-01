@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import uuid
 from uuid import UUID
@@ -8,14 +9,16 @@ import boto3
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, UploadFile, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Request, UploadFile, HTTPException
 from http import HTTPStatus
 
 from tools import db_pool
 from tools.db_pool import init_db_pool, close_db_pool
+from tools.database.integrations import ticket_exists
 
-from graph.graph_executor import execute_graph
+from graph.graph_executor import execute_graph, execute_normalized_ticket
 from graph.graph_builder import build_graph
+from integrations.slack.adapter import SlackAdapter
 
 from utils.chunk_text import chunk_text
 from utils.get_embeddings import get_embeddings
@@ -182,4 +185,60 @@ async def process_ticket(
             status_code=500,
             detail="Failed to process the ticket.",
         )
+
+
+_SEEN_SLACK_EVENTS: set[str] = set()
+
+
+async def _process_slack_ticket(graph, ticket) -> None:
+    try:
+        if await ticket_exists(ticket.tenant_id, "slack", ticket.external_id):
+            logger.info("Duplicate Slack event %s ignored in background", ticket.external_id)
+            return
+        await execute_normalized_ticket(graph, ticket)
+    except Exception:
+        logger.exception("Background Slack ticket processing failed | external_id=%s", ticket.external_id)
+
+
+@app.post("/webhooks/slack/events")
+async def slack_events_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+):
+    body = await request.body()
+    tenant_id_str = os.getenv("TENANT_ID")
+    if not tenant_id_str:
+        raise HTTPException(status_code=500, detail="TENANT_ID is not configured.")
+    tenant_id = UUID(tenant_id_str)
+
+    adapter = SlackAdapter(tenant_id=tenant_id)
+    if not adapter.verify_request(dict(request.headers), body):
+        raise HTTPException(status_code=401, detail="Invalid Slack signature.")
+
+    payload = json.loads(body.decode("utf-8"))
+
+    if payload.get("type") == "url_verification":
+        return {"challenge": payload.get("challenge", "")}
+
+    support_channel_id = os.getenv("SLACK_SUPPORT_CHANNEL_ID")
+    bot_user_id = os.getenv("SLACK_BOT_USER_ID")
+    skip, reason = adapter.should_skip_event(
+        payload,
+        support_channel_id=support_channel_id,
+        bot_user_id=bot_user_id,
+    )
+    if skip:
+        return {"ok": True, "skipped": reason}
+
+    event_id = str(payload.get("event_id") or (payload.get("event") or {}).get("ts") or "")
+    if event_id in _SEEN_SLACK_EVENTS or await ticket_exists(tenant_id, "slack", event_id):
+        return {"ok": True, "duplicate": True}
+
+    if len(_SEEN_SLACK_EVENTS) > 5000:
+        _SEEN_SLACK_EVENTS.clear()
+    _SEEN_SLACK_EVENTS.add(event_id)
+
+    ticket = adapter.parse_inbound(payload)
+    background_tasks.add_task(_process_slack_ticket, request.app.state.graph, ticket)
+    return {"ok": True}
     
