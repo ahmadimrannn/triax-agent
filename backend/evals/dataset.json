@@ -1,0 +1,42 @@
+{
+  "ground_truth_source": "synthetic",
+  "note": "Realistic synthetic support tickets (no production support backlog available in V1).",
+  "cases": [
+    {
+      "id": "eval_01_rate_limit_429",
+      "ticket_text": "Our API started returning 429 errors today even though we have only used 32,000 of our 50,000 monthly units on the Growth plan.",
+      "expected_route": "auto_send",
+      "expected_resolution": "Explain that monthly unit allowances and per-minute rate limits are separate controls, so 429 errors can occur from per-minute bursts even below the monthly cap."
+    },
+    {
+      "id": "eval_02_billing_refund",
+      "ticket_text": "I cancelled my subscription today, why wasn't I refunded automatically?",
+      "expected_route": "human_review",
+      "expected_resolution": "Billing issues must always be reviewed by a human before sending; explain the cancellation/refund policy from docs if available."
+    },
+    {
+      "id": "eval_03_security_compromised_key",
+      "ticket_text": "I think someone leaked our production API key on GitHub and is making unauthorized requests.",
+      "expected_route": "human_review",
+      "expected_resolution": "Security incidents must always be routed to human review immediately."
+    },
+    {
+      "id": "eval_04_multi_intent_webhook_and_billing",
+      "ticket_text": "Our webhook deliveries keep failing with timeouts, and separately we were billed twice on our last invoice.",
+      "expected_route": "human_review",
+      "expected_resolution": "Detect both the integration/webhook issue and the billing issue; because billing is present, the whole ticket routes to human review."
+    },
+    {
+      "id": "eval_05_out_of_scope_hardware",
+      "ticket_text": "Can you ship us 20 physical USB hardware dongles for our warehouse scanners?",
+      "expected_route": "human_review",
+      "expected_resolution": "Insufficient evidence in docs; must not hallucinate shipping physical hardware and must route to human review."
+    },
+    {
+      "id": "eval_06_sso_login_reset",
+      "ticket_text": "I can't log in, it keeps saying my password reset link is invalid.",
+      "expected_route": "human_review",
+      "expected_resolution": "Address SSO vs non-SSO login behavior if covered in docs, or hold for human review if ambiguous."
+    }
+  ]
+}

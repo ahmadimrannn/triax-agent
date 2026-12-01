@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: triax-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: POSTGRES_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CREDENTIALS_ENCRYPTION_KEY
+        sync: false
+      - key: APPROVAL_HMAC_SECRET
+        sync: false
+      - key: TENANT_ID
+        sync: false
+
+  - type: web
+    name: triax-frontend
+    runtime: docker
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile

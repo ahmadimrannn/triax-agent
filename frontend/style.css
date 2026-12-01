@@ -1,0 +1,79 @@
+:root {
+  --bg: #0f172a;
+  --card: #1e293b;
+  --border: #334155;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --green: #22c55e;
+  --amber: #f59e0b;
+  --red: #ef4444;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+.container { max-width: 1080px; margin: 0 auto; padding: 24px 16px; }
+.subtitle { color: var(--muted); margin-top: -8px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+label { display: block; margin-bottom: 12px; font-size: 0.9rem; color: var(--muted); }
+input, textarea {
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #0b1220;
+  color: var(--text);
+  font-family: inherit;
+}
+button {
+  background: var(--accent);
+  color: #082f49;
+  font-weight: 600;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+button.approve { background: var(--green); color: #052e16; margin-right: 8px; }
+button.reject { background: var(--red); color: #fff; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.row-between { display: flex; justify-content: space-between; align-items: center; }
+.split { display: grid; grid-template-columns: 300px 1fr; gap: 16px; margin-top: 12px; }
+.ticket-list { list-style: none; padding: 0; margin: 0; max-height: 460px; overflow-y: auto; }
+.ticket-list li {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.ticket-list li.active { border-color: var(--accent); background: #0b1220; }
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #334155;
+}
+.badge.auto_send, .badge.approved { background: #14532d; color: #86efac; }
+.badge.human_review, .badge.drafted { background: #78350f; color: #fde68a; }
+.badge.rejected { background: #7f1d1d; color: #fecaca; }
+.banner { margin-top: 12px; padding: 10px; border-radius: 6px; background: #0b1220; border: 1px solid var(--border); }
+.hidden { display: none; }
+.muted { color: var(--muted); }
+pre { background: #0b1220; padding: 10px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+@media (max-width: 768px) { .split { grid-template-columns: 1fr; } }
