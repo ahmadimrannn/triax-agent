@@ -23,11 +23,13 @@ def create_approval_token(
     ticket_id: UUID | str,
     action: Literal["approve", "reject"],
     draft_hash: str,
+    tenant_id: UUID | str = "",
     expires_in: int = 86400,
 ) -> str:
-    """Create a URL-safe HMAC-SHA256 signed approval/rejection token."""
+    """Create a URL-safe HMAC-SHA256 signed approval/rejection token bound to tenant_id."""
     payload = {
         "ticket_id": str(ticket_id),
+        "tenant_id": str(tenant_id),
         "action": action,
         "draft_hash": draft_hash,
         "exp": int(time.time()) + expires_in,

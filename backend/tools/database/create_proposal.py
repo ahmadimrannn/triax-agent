@@ -41,6 +41,7 @@ async def upsert_draft_proposal(
                 uncovered_aspects = EXCLUDED.uncovered_aspects,
                 updated_at = now()
             WHERE proposals.status = 'drafted'
+              AND proposals.tenant_id = EXCLUDED.tenant_id
             RETURNING proposal_id
             """,
             (

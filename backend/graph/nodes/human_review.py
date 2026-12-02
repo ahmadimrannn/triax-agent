@@ -42,8 +42,9 @@ def _format_review_notification(state: AgentState, reasons: list[str]) -> str:
 
     if ticket_id and os.getenv("APPROVAL_HMAC_SECRET", os.getenv("CREDENTIALS_ENCRYPTION_KEY", "")):
         base_url = os.getenv("APP_BASE_URL", "http://localhost:8000").rstrip("/")
-        approve_tok = create_approval_token(ticket_id, "approve", draft_hash)
-        reject_tok = create_approval_token(ticket_id, "reject", draft_hash)
+        tenant_id_str = str(state.get("tenant_id") or "")
+        approve_tok = create_approval_token(ticket_id, "approve", draft_hash, tenant_id=tenant_id_str)
+        reject_tok = create_approval_token(ticket_id, "reject", draft_hash, tenant_id=tenant_id_str)
         plain += (
             f"\n\nApprove: {base_url}/approvals/decide?token={approve_tok}"
             f"\nReject:  {base_url}/approvals/decide?token={reject_tok}"

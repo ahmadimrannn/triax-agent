@@ -21,14 +21,15 @@ async def log_outbound_send(ticket_id: UUID, source: str, message_id: str) -> UU
 
 
 @with_resilience()
-async def get_outbound_logs(ticket_id: UUID) -> list[dict]:
-    """Return all outbound_log rows for a ticket."""
+async def get_outbound_logs(ticket_id: UUID, tenant_id: UUID) -> list[dict]:
+    """Return all outbound_log rows for a ticket, strictly scoped by tenant_id."""
     return await fetch_all(
         """
-        SELECT id, ticket_id, source, message_id, sent_at
-        FROM outbound_log
-        WHERE ticket_id = %s
-        ORDER BY sent_at ASC
+        SELECT o.id, o.ticket_id, o.source, o.message_id, o.sent_at
+        FROM outbound_log o
+        JOIN tickets t ON t.id = o.ticket_id
+        WHERE o.ticket_id = %s AND t.tenant_id = %s
+        ORDER BY o.sent_at ASC
         """,
-        (ticket_id,),
+        (ticket_id, tenant_id),
     )
