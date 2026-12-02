@@ -124,10 +124,18 @@ def run_gate(issues, retrieved_results, draft_results, config=GateConfig()) -> G
 
 
 def gate_node(state):
+    tenant_cfg = state.get("tenant_config") or {}
+    config = GateConfig(
+        auto_send_max_distance=float(tenant_cfg.get("auto_send_max_distance", 0.50)),
+        never_auto_send_categories=frozenset(
+            tenant_cfg.get("never_auto_send_categories", ("billing", "security"))
+        ),
+    )
     decision = run_gate(
         state.get("issues") or [],
         state.get("retrieved_results") or {},
         state.get("draft_results"),
+        config=config,
     )
     return {"gate_decision": decision}
 

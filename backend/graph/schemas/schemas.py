@@ -2,8 +2,8 @@ from pydantic import BaseModel, Field
 from typing import Literal
 
 class TicketIssue(BaseModel):
-    category: Literal["billing", "account", "technical", "integration", "usage", "feature_request", "security", "performance", "other"] = Field(
-        description="Category of this specific issue."
+    category: str = Field(
+        description="Category of this specific issue, chosen from the allowed categories in the prompt."
     )
     urgency: Literal["low", "medium", "high", "critical"] = Field(
         description="Urgency of this specific issue, judged independently of the other issues in the ticket."

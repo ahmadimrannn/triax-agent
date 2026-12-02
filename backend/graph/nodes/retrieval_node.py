@@ -12,6 +12,9 @@ async def retrieval_node(state: AgentState):
 
     tenant_id = state.get("tenant_id")
     issues = state.get("issues")
+    tenant_cfg = state.get("tenant_config") or {}
+    top_k = tenant_cfg.get("retrieval_top_k", 5)
+    max_distance = tenant_cfg.get("retrieval_max_distance", 0.6)
 
     retrieved_by_issue = {}
 
@@ -25,7 +28,9 @@ async def retrieval_node(state: AgentState):
         try:
             chunks = await retrieve_document_chunks(
                 query=query,
-                tenant_id=tenant_id
+                tenant_id=tenant_id,
+                top_k=top_k,
+                max_distance=max_distance,
             )
         except Exception as e:
             logger.exception(

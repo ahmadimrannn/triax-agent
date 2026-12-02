@@ -2,6 +2,7 @@ import logging
 
 from config.llm import model, rate_limited_ainvoke
 from config.settings import LLM_MODEL_NAME, URGENCY_RANK
+from config.tenant_config import get_tenant_config
 
 from graph.state.state import AgentState
 from graph.schemas.schemas import TriageAgentSchema
@@ -44,8 +45,9 @@ async def triage_agent_node(state: AgentState):
 
     res = await get_tenant_name(tenant_id)
     tenant_name = res.get("name")
+    tenant_cfg = await get_tenant_config(tenant_id)
 
-    prompt = generate_triage_agent_prompt(ticket_text)
+    prompt = generate_triage_agent_prompt(ticket_text, categories=tenant_cfg.categories)
 
     token_usage: dict[str, int] = {}
     try:
@@ -116,5 +118,6 @@ async def triage_agent_node(state: AgentState):
     return {
         "ticket_id": ticket_id,
         "tenant_name": tenant_name,
+        "tenant_config": tenant_cfg.model_dump(),
         "issues": issues,
     }

@@ -27,6 +27,7 @@ class AgentState(TypedDict):
     sender: str | None
     subject: str | None
     ticket_meta: dict[str, Any]
+    tenant_config: dict[str, Any]
 
     ticket_id: UUID
     tenant_name: str

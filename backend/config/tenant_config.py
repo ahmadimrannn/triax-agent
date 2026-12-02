@@ -1,0 +1,33 @@
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from config.settings import MAX_DISTANCE, TOP_K
+from tools.database.tenants import get_tenant
+
+DEFAULT_CATEGORIES = [
+    "billing",
+    "account",
+    "technical",
+    "integration",
+    "usage",
+    "feature_request",
+    "security",
+    "performance",
+    "other",
+]
+
+
+class TenantConfig(BaseModel):
+    auto_send_max_distance: float = 0.50
+    never_auto_send_categories: list[str] = Field(default_factory=lambda: ["billing", "security"])
+    categories: list[str] = Field(default_factory=lambda: list(DEFAULT_CATEGORIES))
+    retrieval_top_k: int = TOP_K
+    retrieval_max_distance: float = MAX_DISTANCE
+
+
+async def get_tenant_config(tenant_id: UUID) -> TenantConfig:
+    """Load per-tenant settings from tenants.config JSONB, falling back to defaults."""
+    tenant = await get_tenant(tenant_id)
+    raw = (tenant or {}).get("config") or {}
+    return TenantConfig(**raw)

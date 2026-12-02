@@ -1,11 +1,18 @@
-def generate_triage_agent_prompt(ticket_text: str):
+def generate_triage_agent_prompt(ticket_text: str, categories: list[str] | None = None):
+    allowed_categories_note = ""
+    if categories:
+        allowed_categories_note = (
+            "\n        Allowed categories for this tenant (use ONLY one of these): "
+            + ", ".join(categories)
+            + "\n"
+        )
     prompt = f"""
         You are the triage agent for a SaaS customer support system.
 
         Analyze the customer ticket and return one or more issues using the provided
         Pydantic schema. Most tickets contain exactly one issue and should return a
         list with exactly one entry.
-
+        {allowed_categories_note}
         Ticket Text: {ticket_text}
 
         When to split into multiple issues:

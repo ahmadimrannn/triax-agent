@@ -17,9 +17,14 @@ from config.settings import TOP_K, MAX_DISTANCE
 logger = logging.getLogger(__name__)
 
 @with_resilience()
-async def retrieve_document_chunks(query: str, tenant_id: UUID):
+async def retrieve_document_chunks(
+    query: str,
+    tenant_id: UUID,
+    top_k: int = TOP_K,
+    max_distance: float = MAX_DISTANCE,
+):
     """
-        Retrieve top k chunks from document_chunks from the database
+        Retrieve top k chunks from document_chunks from the database, scoped by tenant_id.
     """
 
     try:
@@ -34,12 +39,12 @@ async def retrieve_document_chunks(query: str, tenant_id: UUID):
                 ORDER BY distance ASC
                 LIMIT %s
             """,
-            (embedded_query, tenant_id, TOP_K)
+            (embedded_query, tenant_id, top_k)
         )
 
         filtered_chunks = [
             chunk for chunk in chunks
-            if chunk['distance'] <= MAX_DISTANCE
+            if chunk['distance'] <= max_distance
         ]
 
         return filtered_chunks
