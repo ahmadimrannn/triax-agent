@@ -92,7 +92,7 @@ async def test_phase11_gmail_send_reply_headers_and_outbound_log():
         assert "In-Reply-To: <orig-123@mail.example.com>" in raw_mime
         assert "References: <orig-123@mail.example.com>" in raw_mime
 
-        logs = await get_outbound_logs(ticket_id)
+        logs = await get_outbound_logs(ticket_id, tenant_id)
         assert len(logs) == 1
         assert logs[0]["message_id"] == "sent-gmail-msg-1"
         assert logs[0]["source"] == "gmail"

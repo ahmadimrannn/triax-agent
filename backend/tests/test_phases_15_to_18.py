@@ -106,8 +106,8 @@ async def test_phase15_hitl_interrupt_survives_restart_and_single_use(monkeypatc
         graph_after_restart = build_graph()
 
         # Single-use DB guard: first claim succeeds, second fails
-        assert await claim_proposal_decision(ticket_id, "approved", "email_link") is True
-        assert await claim_proposal_decision(ticket_id, "approved", "email_link") is False
+        assert await claim_proposal_decision(ticket_id, tenant_id, "approved", "email_link") is True
+        assert await claim_proposal_decision(ticket_id, tenant_id, "approved", "email_link") is False
 
         with (
             patch("graph.nodes.triage_agent_node.rate_limited_ainvoke", new=triage_mock),
@@ -123,7 +123,7 @@ async def test_phase15_hitl_interrupt_survives_restart_and_single_use(monkeypatc
         assert resumed_state["draft_results"] == pre_pause_drafts
         assert len(send_calls) == 1
 
-        logs = await get_outbound_logs(ticket_id)
+        logs = await get_outbound_logs(ticket_id, tenant_id)
         assert len(logs) == 1
         assert logs[0]["message_id"] == "outbound-hitl-1"
     finally:
@@ -208,7 +208,7 @@ async def test_phase17_token_usage_logged_with_tenant_id():
         from tools.database.ticket_actions import write_ticket
         ticket_id = await write_ticket("Token test", tenant_id, "usage", "low")
         await log_token_usage(ticket_id, tenant_id, "triage_agent", "gemini-3.5-flash-lite", 120, 40, 160)
-        rows = await get_ticket_token_usage(ticket_id)
+        rows = await get_ticket_token_usage(ticket_id, tenant_id)
         assert len(rows) == 1
         assert rows[0]["total_tokens"] == 160
         assert rows[0]["node_name"] == "triage_agent"
