@@ -1,0 +1,76 @@
+import crypto from "crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth/server";
+
+const BACKEND_URL = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+
+function signNeonProxyHeaders(email: string, name: string): Record<string, string> {
+  const secret = process.env.DASHBOARD_AUTH_SECRET || process.env.CREDENTIALS_ENCRYPTION_KEY || "";
+  const ts = Math.floor(Date.now() / 1000).toString();
+  const normalized = email.trim().toLowerCase();
+  const sig = crypto.createHmac("sha256", secret).update(`${normalized}:${ts}`).digest("hex");
+  return {
+    "x-neon-user-email": normalized,
+    "x-neon-user-name": name || normalized.split("@")[0],
+    "x-neon-ts": ts,
+    "x-neon-sig": sig,
+  };
+}
+
+async function proxyRequest(request: NextRequest, params: Promise<{ path: string[] }>) {
+  const sessionResult = await auth.getSession();
+  const user = (sessionResult as any)?.data?.user || (sessionResult as any)?.user;
+  if (!user?.email) {
+    return NextResponse.json({ detail: "Unauthorized. Please sign in." }, { status: 401 });
+  }
+
+  const { path } = await params;
+  const targetUrl = new URL(`${BACKEND_URL}/${path.join("/")}`);
+  request.nextUrl.searchParams.forEach((value, key) => {
+    targetUrl.searchParams.append(key, value);
+  });
+
+  const headers = new Headers();
+  const contentType = request.headers.get("content-type");
+  if (contentType) headers.set("content-type", contentType);
+
+  const signedHeaders = signNeonProxyHeaders(user.email, user.name || "");
+  Object.entries(signedHeaders).forEach(([k, v]) => headers.set(k, v));
+
+  const hasBody = !["GET", "HEAD"].includes(request.method.toUpperCase());
+  const body = hasBody ? await request.arrayBuffer() : undefined;
+
+  try {
+    const backendResp = await fetch(targetUrl.toString(), {
+      method: request.method,
+      headers,
+      body,
+    });
+    const text = await backendResp.text();
+    return new NextResponse(text, {
+      status: backendResp.status,
+      headers: { "content-type": backendResp.headers.get("content-type") || "application/json" },
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { detail: `Backend unreachable at ${BACKEND_URL}: ${err?.message || "connection failed"}` },
+      { status: 502 }
+    );
+  }
+}
+
+export async function GET(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  return proxyRequest(request, context.params);
+}
+
+export async function POST(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  return proxyRequest(request, context.params);
+}
+
+export async function PUT(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  return proxyRequest(request, context.params);
+}
+
+export async function DELETE(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  return proxyRequest(request, context.params);
+}
