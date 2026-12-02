@@ -1,7 +1,12 @@
+import asyncio
 import hashlib
 import json
 import os
+import sys
 import uuid
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 from uuid import UUID
 from dotenv import load_dotenv
 from pydantic import BaseModel
@@ -19,8 +24,10 @@ from tools.db_pool import init_db_pool, close_db_pool
 from tools.database.integrations import ticket_exists
 from tools.database.outbound_log import get_outbound_logs
 from tools.database.proposals import claim_proposal_decision, get_ticket_thread_id
-from tools.database.token_usage import get_ticket_token_usage
+from tools.database.tenants import create_tenant, get_tenant, list_tenants, update_tenant_config
+from tools.database.token_usage import get_tenant_token_rollup, get_ticket_token_usage
 
+from api.dashboard_routes import router as dashboard_router
 from graph.graph_executor import execute_graph, execute_normalized_ticket, resume_graph
 from graph.graph_builder import build_graph
 from integrations.slack.adapter import SlackAdapter
@@ -51,6 +58,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(dashboard_router)
 
 
 class ProcessTicketRequest(BaseModel):
@@ -259,27 +267,39 @@ async def slack_events_webhook(
 
 
 class ManualDecisionRequest(BaseModel):
+    tenant_id: UUID
     action: str
     reviewer: str = "demo_ui"
 
 
+class CreateTenantRequest(BaseModel):
+    name: str
+    slug: str
+    config: dict = {}
+
+
 @app.get("/approvals/decide")
 async def decide_via_hmac_link(request: Request, token: str):
-    """Phase 15: single-use signed HMAC email approval/rejection endpoint."""
+    """Phase 15/19: single-use signed HMAC email approval/rejection endpoint scoped by tenant_id."""
     try:
         claims = verify_approval_token(token)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     ticket_id = UUID(claims["ticket_id"])
+    tenant_id_str = claims.get("tenant_id")
+    if not tenant_id_str:
+        raise HTTPException(status_code=400, detail="Approval token missing tenant_id.")
+    tenant_id = UUID(tenant_id_str)
+
     action = claims["action"]
     new_status = "approved" if action == "approve" else "rejected"
 
-    claimed = await claim_proposal_decision(ticket_id, new_status, decided_by="email_link")
+    claimed = await claim_proposal_decision(ticket_id, tenant_id, new_status, decided_by="email_link")
     if not claimed:
         raise HTTPException(status_code=409, detail="Proposal has already been decided.")
 
-    thread_id = await get_ticket_thread_id(ticket_id)
+    thread_id = await get_ticket_thread_id(ticket_id, tenant_id)
     if not thread_id:
         raise HTTPException(status_code=404, detail="Checkpoint thread_id not found for ticket.")
 
@@ -328,11 +348,11 @@ async def slack_interactions_webhook(
     slack_user_id = (payload.get("user") or {}).get("id", "unknown")
     decided_by = f"slack:{slack_user_id}"
 
-    claimed = await claim_proposal_decision(ticket_id, new_status, decided_by=decided_by)
+    claimed = await claim_proposal_decision(ticket_id, tenant_id, new_status, decided_by=decided_by)
     if not claimed:
         return {"ok": True, "already_decided": True}
 
-    thread_id = btn_data.get("thread_id") or await get_ticket_thread_id(ticket_id)
+    thread_id = btn_data.get("thread_id") or await get_ticket_thread_id(ticket_id, tenant_id)
     channel_id = (payload.get("channel") or {}).get("id")
     message_ts = (payload.get("message") or {}).get("ts")
 
@@ -350,51 +370,88 @@ async def slack_interactions_webhook(
     return {"ok": True, "ticket_id": str(ticket_id), "action": action, "decided_by": decided_by}
 
 
+@app.post("/tenants")
+async def create_tenant_endpoint(payload: CreateTenantRequest):
+    """Phase 19/20: Create a new tenant."""
+    tenant_id = await create_tenant(name=payload.name, slug=payload.slug, config=payload.config)
+    return {"id": str(tenant_id), "name": payload.name, "slug": payload.slug}
+
+
+@app.get("/tenants")
+async def list_tenants_endpoint():
+    """Phase 19: List tenants."""
+    return {"tenants": await list_tenants()}
+
+
+@app.get("/tenants/{tenant_id}/usage")
+async def get_tenant_usage_endpoint(tenant_id: UUID):
+    """Phase 22: Roll up token usage across all tickets for a tenant."""
+    tenant = await get_tenant(tenant_id)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+    return await get_tenant_token_rollup(tenant_id)
+
+
+@app.patch("/tenants/{tenant_id}/config")
+async def update_tenant_config_endpoint(tenant_id: UUID, config: dict):
+    """Phase 22: Update per-tenant config."""
+    updated = await update_tenant_config(tenant_id, config)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+    return updated
+
+
 @app.get("/tickets")
-async def list_recent_tickets(limit: int = 20):
-    """Phase 18 demo UI: list recent tickets."""
+async def list_recent_tickets(tenant_id: UUID, limit: int = 20):
+    """Phase 18/19: list recent tickets strictly scoped by tenant_id."""
     rows = await db_pool.fetch_all(
         """
         SELECT id, tenant_id, body, category, urgency, status, source, external_id, thread_ref, created_at
         FROM tickets
+        WHERE tenant_id = %s
         ORDER BY created_at DESC
         LIMIT %s
         """,
-        (limit,),
+        (tenant_id, limit),
     )
     return {"tickets": rows}
 
 
 @app.get("/tickets/{ticket_id}")
-async def get_ticket_details(ticket_id: UUID):
-    """Phase 18 demo UI: inspect a ticket across triage, proposals, outbound_log, and token usage."""
+async def get_ticket_details(ticket_id: UUID, tenant_id: UUID):
+    """Phase 18/19: inspect a tenant-scoped ticket across triage, proposals, outbound_log, and token usage."""
     ticket = await db_pool.fetch_one(
         """
         SELECT id, tenant_id, body, category, urgency, status, source, external_id, thread_ref, thread_id, created_at
         FROM tickets
-        WHERE id = %s
+        WHERE id = %s AND tenant_id = %s
         """,
-        (ticket_id,),
+        (ticket_id, tenant_id),
     )
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found.")
 
     issues = await db_pool.fetch_all(
-        "SELECT category, urgency, summary FROM ticket_issues WHERE ticket_id = %s",
-        (ticket_id,),
+        """
+        SELECT ti.category, ti.urgency, ti.summary
+        FROM ticket_issues ti
+        JOIN tickets t ON t.id = ti.ticket_id
+        WHERE ti.ticket_id = %s AND t.tenant_id = %s
+        """,
+        (ticket_id, tenant_id),
     )
     proposals = await db_pool.fetch_all(
         """
         SELECT proposal_id, issue_id, category, urgency, draft_text, citations,
                grounding_status, uncovered_aspects, status, decided_by, decided_at
         FROM proposals
-        WHERE ticket_id = %s
+        WHERE ticket_id = %s AND tenant_id = %s
         ORDER BY issue_id ASC
         """,
-        (ticket_id,),
+        (ticket_id, tenant_id),
     )
-    outbound = await get_outbound_logs(ticket_id)
-    tokens = await get_ticket_token_usage(ticket_id)
+    outbound = await get_outbound_logs(ticket_id, tenant_id)
+    tokens = await get_ticket_token_usage(ticket_id, tenant_id)
     return {
         "ticket": ticket,
         "issues": issues,
@@ -406,17 +463,29 @@ async def get_ticket_details(ticket_id: UUID):
 
 @app.post("/tickets/{ticket_id}/decide")
 async def decide_from_ui(request: Request, ticket_id: UUID, body: ManualDecisionRequest):
-    """Phase 18 demo UI: approve or reject a paused ticket."""
+    """Phase 18/19: approve or reject a paused tenant-scoped ticket."""
     if body.action not in {"approve", "reject"}:
         raise HTTPException(status_code=400, detail="action must be 'approve' or 'reject'.")
     new_status = "approved" if body.action == "approve" else "rejected"
-    claimed = await claim_proposal_decision(ticket_id, new_status, decided_by=body.reviewer)
+    claimed = await claim_proposal_decision(ticket_id, body.tenant_id, new_status, decided_by=body.reviewer)
     if not claimed:
-        raise HTTPException(status_code=409, detail="Proposal has already been decided.")
+        raise HTTPException(status_code=409, detail="Proposal has already been decided or does not belong to tenant.")
 
-    thread_id = await get_ticket_thread_id(ticket_id)
+    thread_id = await get_ticket_thread_id(ticket_id, body.tenant_id)
     resumed = None
     if thread_id:
         resumed = await resume_graph(request.app.state.graph, thread_id, body.action, body.reviewer)
     return {"ok": True, "status": new_status, "resumed": bool(resumed)}
+
+
+if __name__ == "__main__":
+    import selectors
+    import uvicorn
+
+    config = uvicorn.Config("api.main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
+    server = uvicorn.Server(config)
+    if sys.platform == "win32":
+        asyncio.run(server.serve(), loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector()))
+    else:
+        asyncio.run(server.serve())
     
