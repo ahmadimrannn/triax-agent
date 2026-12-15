@@ -37,3 +37,10 @@ dependencies = [
     "tokenizers>=0.23.2",
     "uvicorn>=0.53.0",
 ]
+
+[tool.pytest.ini_options]
+markers = [
+    "live_llm: tests that call live Gemini APIs",
+]
+addopts = "-m 'not live_llm'"
+asyncio_default_fixture_loop_scope = "function"

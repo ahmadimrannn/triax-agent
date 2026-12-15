@@ -68,6 +68,7 @@ async def test_buyer_analytics_new_fields():
                     {"ticket_volume": 10},
                     {"auto_sent_count": 6, "reviewed_count": 4},
                     {"input_tokens": 1000, "output_tokens": 500, "total_tokens": 1500},
+                    {"failed_count": 0},
                     {"approved_count": 2, "approved_unedited": 2, "shadow_correct": 4, "shadow_wrong": 1},
                 ]
             ),

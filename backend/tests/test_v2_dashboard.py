@@ -5,6 +5,8 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from evals import regression
+from graph.schemas.schemas import DraftedAgentResolution, TicketIssue, TriageAgentSchema
 from tools import db_pool
 from tools.database.admins import create_tenant_admin
 from tools.database.tenants import create_tenant
@@ -29,12 +31,38 @@ async def test_v2_kb_reembed_purges_old_chunks_config_regression_and_usage():
 
         from api.main import app
 
+        regression._LLM_EVAL_CACHE.clear()
+
+        async def fake_eval_llm(runnable, prompt, **kwargs):
+            if runnable is regression._triage_llm:
+                low = prompt.lower()
+                if "refund" in low or "billed" in low:
+                    cat = "billing"
+                elif "leaked" in low or "api key" in low:
+                    cat = "security"
+                elif "dongle" in low:
+                    cat = "other"
+                else:
+                    cat = "usage"
+                return TriageAgentSchema(issues=[TicketIssue(category=cat, urgency="medium", summary="Eval issue")])
+
+            import re
+            m = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", prompt)
+            cites = [m.group(0)] if m else []
+            return DraftedAgentResolution(
+                grounding_status="grounded" if cites else "insufficient_evidence",
+                draft_text="Rate limits apply per minute." if cites else "",
+                citations=cites,
+                uncovered_aspects=[],
+            )
+
         with (
             patch("api.main.init_db_pool", new=AsyncMock()),
             patch("api.main.close_db_pool", new=AsyncMock()),
             patch("api.main.build_graph", return_value=MagicMock()),
             patch("api.dashboard_routes.get_embeddings", new=AsyncMock(return_value=_vec(1.0))),
             patch("tools.database.retrieve_chunks.get_embeddings", new=AsyncMock(return_value=_vec(1.0))),
+            patch("evals.regression.rate_limited_ainvoke", side_effect=fake_eval_llm),
         ):
             with TestClient(app) as client:
                 token = client.post("/auth/login", json={"email": email, "password": "v2-pass-123"}).json()["access_token"]
