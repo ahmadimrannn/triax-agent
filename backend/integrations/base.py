@@ -18,6 +18,7 @@ class NormalizedTicket(BaseModel):
     sender: str = Field(..., min_length=1, description="Sender email, handle, or user identifier.")
     subject: str = Field(default="", description="Subject or title of the inbound message.")
     body: str = Field(..., min_length=1, description="Cleaned plain-text body for triage and retrieval.")
+    has_attachments: bool = Field(default=False, description="True if the inbound message included files or images.")
     metadata: dict[str, Any] = Field(default_factory=dict, description="Adapter-specific reply routing metadata.")
 
 
