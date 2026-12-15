@@ -92,6 +92,26 @@ async def get_integration(tenant_id: UUID, provider: str) -> dict[str, Any] | No
 
 
 @with_resilience()
+async def get_slack_tenant_by_team_id(team_id: str) -> UUID | None:
+    """Resolve an active Slack workspace team_id to its tenant_id."""
+    if not team_id:
+        return None
+    row = await fetch_one(
+        """
+        SELECT tenant_id
+        FROM integrations
+        WHERE provider = 'slack'
+          AND status = 'active'
+          AND (external_account_id = %s OR metadata->>'team_id' = %s)
+        ORDER BY updated_at DESC
+        LIMIT 1
+        """,
+        (team_id, team_id),
+    )
+    return row["tenant_id"] if row else None
+
+
+@with_resilience()
 async def ticket_exists(tenant_id: UUID, source: str, external_id: str) -> bool:
     """Return True if a ticket with (tenant_id, source, external_id) already exists."""
     row = await fetch_one(

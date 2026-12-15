@@ -27,7 +27,7 @@ from tools.database.inbound_events import (
     mark_inbound_event_failed,
     record_inbound_event,
 )
-from tools.database.integrations import ticket_exists
+from tools.database.integrations import get_slack_tenant_by_team_id, ticket_exists
 from tools.database.outbound_log import get_outbound_logs
 from tools.database.proposals import claim_proposal_decision, get_ticket_thread_id
 from tools.database.tenants import create_tenant, get_tenant, list_tenants, update_tenant_config
@@ -284,13 +284,8 @@ async def slack_events_webhook(
     background_tasks: BackgroundTasks,
 ):
     body = await request.body()
-    tenant_id_str = os.getenv("TENANT_ID")
-    if not tenant_id_str:
-        raise HTTPException(status_code=500, detail="TENANT_ID is not configured.")
-    tenant_id = UUID(tenant_id_str)
-
-    adapter = SlackAdapter(tenant_id=tenant_id)
-    if not adapter.verify_request(dict(request.headers), body):
+    verifier = SlackAdapter(tenant_id=UUID(int=0))
+    if not verifier.verify_request(dict(request.headers), body):
         raise HTTPException(status_code=401, detail="Invalid Slack signature.")
 
     payload = json.loads(body.decode("utf-8"))
@@ -298,6 +293,13 @@ async def slack_events_webhook(
     if payload.get("type") == "url_verification":
         return {"challenge": payload.get("challenge", "")}
 
+    team_id = str(payload.get("team_id") or (payload.get("event") or {}).get("team") or "").strip()
+    tenant_id = await get_slack_tenant_by_team_id(team_id)
+    if not tenant_id:
+        logger.warning("Ignoring Slack event for unknown team_id=%s", team_id or "<missing>")
+        return {"ok": True, "ignored": "unknown_team_id"}
+
+    adapter = SlackAdapter(tenant_id=tenant_id)
     support_channel_id = os.getenv("SLACK_SUPPORT_CHANNEL_ID")
     bot_user_id = os.getenv("SLACK_BOT_USER_ID")
     skip, reason = adapter.should_skip_event(
@@ -427,13 +429,8 @@ async def slack_interactions_webhook(
 ):
     """Phase 16: Slack Block Kit Approve/Reject button handler."""
     body = await request.body()
-    tenant_id_str = os.getenv("TENANT_ID")
-    if not tenant_id_str:
-        raise HTTPException(status_code=500, detail="TENANT_ID is not configured.")
-    tenant_id = UUID(tenant_id_str)
-
-    adapter = SlackAdapter(tenant_id=tenant_id)
-    if not adapter.verify_request(dict(request.headers), body):
+    verifier = SlackAdapter(tenant_id=UUID(int=0))
+    if not verifier.verify_request(dict(request.headers), body):
         raise HTTPException(status_code=401, detail="Invalid Slack signature.")
 
     form = parse_qs(body.decode("utf-8"))
@@ -444,113 +441,18 @@ async def slack_interactions_webhook(
     if not actions:
         return {"ok": True}
 
-
-async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
-    adapter = EmailForwardAdapter(tenant_id=tenant_id)
-    ticket = adapter.parse_inbound(payload)
-    try:
-        if not await ticket_exists(tenant_id, "email_forward", ticket.external_id):
-            await execute_normalized_ticket(graph, ticket)
-        await mark_inbound_event_done(event_row_id, tenant_id)
-    except Exception as exc:
-        logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
-        await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
-
-
-@app.post("/webhooks/email/inbound/{tenant_slug}")
-async def email_forward_inbound_webhook(
-    tenant_slug: str,
-    request: Request,
-    background_tasks: BackgroundTasks,
-):
-    """Inbound email forwarding webhook scoped by tenant slug (avoids Gmail restricted OAuth)."""
-    tenant_row = await db_pool.fetch_one(
-        "SELECT id FROM tenants WHERE slug = %s AND status = 'active'",
-        (tenant_slug,),
-    )
-    if not tenant_row:
-        raise HTTPException(status_code=404, detail="Tenant not found.")
-    tenant_id = tenant_row["id"]
-
-    body = await request.body()
-    adapter = EmailForwardAdapter(tenant_id=tenant_id)
-    if not adapter.verify_request(dict(request.headers), body):
-        raise HTTPException(status_code=401, detail="Invalid email webhook signature.")
-
-    payload = json.loads(body.decode("utf-8"))
-    ticket = adapter.parse_inbound(payload)
-    if not ticket.external_id:
-        raise HTTPException(status_code=400, detail="Missing MessageID.")
-
-    event_row_id = await record_inbound_event(tenant_id, "email_forward", ticket.external_id, payload)
-    if event_row_id is None:
-        return {"ok": True, "duplicate": True}
-
-    background_tasks.add_task(
-        _process_inbound_email_forward,
-        request.app.state.graph,
-        tenant_id,
-        event_row_id,
-        payload,
-    )
-    return {"ok": True}
-
     act = actions[0]
     action_id = act.get("action_id")
     if action_id not in {"approve_proposal", "reject_proposal"}:
         return {"ok": True}
 
+    team_id = str((payload.get("team") or {}).get("id") or payload.get("team_id") or "").strip()
+    tenant_id = await get_slack_tenant_by_team_id(team_id)
+    if not tenant_id:
+        logger.warning("Ignoring Slack interaction for unknown team_id=%s", team_id or "<missing>")
+        return {"ok": True, "ignored": "unknown_team_id"}
 
-async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
-    adapter = EmailForwardAdapter(tenant_id=tenant_id)
-    ticket = adapter.parse_inbound(payload)
-    try:
-        if not await ticket_exists(tenant_id, "email_forward", ticket.external_id):
-            await execute_normalized_ticket(graph, ticket)
-        await mark_inbound_event_done(event_row_id, tenant_id)
-    except Exception as exc:
-        logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
-        await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
-
-
-@app.post("/webhooks/email/inbound/{tenant_slug}")
-async def email_forward_inbound_webhook(
-    tenant_slug: str,
-    request: Request,
-    background_tasks: BackgroundTasks,
-):
-    """Inbound email forwarding webhook scoped by tenant slug (avoids Gmail restricted OAuth)."""
-    tenant_row = await db_pool.fetch_one(
-        "SELECT id FROM tenants WHERE slug = %s AND status = 'active'",
-        (tenant_slug,),
-    )
-    if not tenant_row:
-        raise HTTPException(status_code=404, detail="Tenant not found.")
-    tenant_id = tenant_row["id"]
-
-    body = await request.body()
-    adapter = EmailForwardAdapter(tenant_id=tenant_id)
-    if not adapter.verify_request(dict(request.headers), body):
-        raise HTTPException(status_code=401, detail="Invalid email webhook signature.")
-
-    payload = json.loads(body.decode("utf-8"))
-    ticket = adapter.parse_inbound(payload)
-    if not ticket.external_id:
-        raise HTTPException(status_code=400, detail="Missing MessageID.")
-
-    event_row_id = await record_inbound_event(tenant_id, "email_forward", ticket.external_id, payload)
-    if event_row_id is None:
-        return {"ok": True, "duplicate": True}
-
-    background_tasks.add_task(
-        _process_inbound_email_forward,
-        request.app.state.graph,
-        tenant_id,
-        event_row_id,
-        payload,
-    )
-    return {"ok": True}
-
+    adapter = SlackAdapter(tenant_id=tenant_id)
     btn_data = json.loads(act.get("value") or "{}")
     ticket_id = UUID(btn_data["ticket_id"])
     action = "approve" if action_id == "approve_proposal" else "reject"
