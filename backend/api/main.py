@@ -71,7 +71,20 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Triax Agent - Agentic AI System for Customer Support", lifespan=lifespan)
 
-cors_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
+def get_cors_origins() -> list[str]:
+    env = (os.getenv("ENVIRONMENT") or os.getenv("ENV") or "development").strip().lower()
+    raw = os.getenv("CORS_ORIGINS", "").strip()
+    if env == "production" and (not raw or raw == "*"):
+        raise RuntimeError("CORS_ORIGINS must be explicitly configured (not '*') in production.")
+    if not raw:
+        return ["http://localhost:3000"]
+    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    if env == "production" and "*" in origins:
+        raise RuntimeError("CORS_ORIGINS must not contain '*' in production.")
+    return origins
+
+
+cors_origins = get_cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,

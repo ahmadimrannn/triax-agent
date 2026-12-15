@@ -5,14 +5,19 @@ import { auth } from "@/lib/auth/server";
 const BACKEND_URL = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 function signNeonProxyHeaders(email: string, name: string): Record<string, string> {
-  const secret = process.env.DASHBOARD_AUTH_SECRET || process.env.CREDENTIALS_ENCRYPTION_KEY || "";
+  const secret = process.env.DASHBOARD_AUTH_SECRET || "";
+  if (!secret) {
+    throw new Error("DASHBOARD_AUTH_SECRET must be configured.");
+  }
   const ts = Math.floor(Date.now() / 1000).toString();
+  const nonce = crypto.randomUUID();
   const normalized = email.trim().toLowerCase();
-  const sig = crypto.createHmac("sha256", secret).update(`${normalized}:${ts}`).digest("hex");
+  const sig = crypto.createHmac("sha256", secret).update(`${normalized}:${ts}:${nonce}`).digest("hex");
   return {
     "x-neon-user-email": normalized,
     "x-neon-user-name": name || normalized.split("@")[0],
     "x-neon-ts": ts,
+    "x-neon-nonce": nonce,
     "x-neon-sig": sig,
   };
 }
