@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from urllib.parse import parse_qs
 from fastapi import BackgroundTasks, Depends, FastAPI, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from http import HTTPStatus
 
 from tools import db_pool
@@ -28,6 +29,7 @@ from tools.database.inbound_events import (
     record_inbound_event,
 )
 from tools.database.integrations import get_slack_tenant_by_team_id, ticket_exists
+from tools.database.jobs import enqueue_job
 from tools.database.outbound_log import get_outbound_logs
 from tools.database.proposals import claim_proposal_decision, get_ticket_thread_id
 from tools.database.tenants import create_tenant, get_tenant, list_tenants, update_tenant_config
@@ -232,17 +234,37 @@ async def process_ticket(
         raise
 
     except Exception as exc:
+        ticket_id_str = getattr(exc, "_triax_ticket_id", "") or ""
+        failed_node = getattr(exc, "_triax_failed_node", "") or "unknown"
         logger.exception(
             "Ticket processing failed | thread_id=%s tenant_id=%s ticket_id=%s failed_node=%s",
             thread_id,
             effective_tenant_id,
-            getattr(exc, "_triax_ticket_id", "") or "unknown",
-            getattr(exc, "_triax_failed_node", "") or "unknown",
+            ticket_id_str or "unknown",
+            failed_node,
         )
+        try:
+            await enqueue_job(
+                tenant_id=UUID(str(effective_tenant_id)),
+                job_type="process_ticket",
+                idempotency_key=f"process:{thread_id}",
+                payload={
+                    "ticket_text": payload.ticket_text,
+                    "thread_id": thread_id,
+                    "existing_ticket_id": ticket_id_str or None,
+                },
+            )
+        except Exception:
+            logger.debug("Failed to enqueue retry job for thread_id=%s", thread_id, exc_info=True)
 
-        raise HTTPException(
+        return JSONResponse(
             status_code=500,
-            detail="Failed to process the ticket.",
+            content={
+                "detail": f"Failed to process the ticket ({type(exc).__name__} at {failed_node}). Queued for retry.",
+                "ticket_id": ticket_id_str or None,
+                "failed_node": failed_node,
+                "error": str(exc)[:300],
+            },
         )
 
 

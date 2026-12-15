@@ -1,5 +1,6 @@
 import asyncio
 from typing import Any
+import weakref
 
 from aiolimiter import AsyncLimiter
 from dotenv import load_dotenv
@@ -13,7 +14,16 @@ load_dotenv()
 
 CALL_TIMEOUT_SECONDS = 60
 
-gemini_limiter = AsyncLimiter(GEMINI_RPM, time_period=60)
+_llm_limiters: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, AsyncLimiter] = weakref.WeakKeyDictionary()
+
+
+def _get_llm_limiter() -> AsyncLimiter:
+    loop = asyncio.get_running_loop()
+    limiter = _llm_limiters.get(loop)
+    if limiter is None:
+        limiter = AsyncLimiter(GEMINI_RPM, time_period=60)
+        _llm_limiters[loop] = limiter
+    return limiter
 
 model = ChatGoogleGenerativeAI(
     model=LLM_MODEL_NAME,
@@ -37,11 +47,18 @@ class _TokenCaptureHandler(AsyncCallbackHandler):
 
 
 @with_resilience(timeout=None)
+async def _invoke_with_resilience(runnable, *args, **call_kwargs):
+    return await asyncio.wait_for(
+        runnable.ainvoke(*args, **call_kwargs),
+        timeout=CALL_TIMEOUT_SECONDS,
+    )
+
+
 async def rate_limited_ainvoke(runnable, *args, token_usage_out: dict[str, int] | None = None, **kwargs):
     """
     Every Gemini call in the app should go through this, not runnable.ainvoke
-    directly. Enforces a global RPM cap regardless of how many tickets or
-    issues are in flight concurrently. Retries also go through the limiter.
+    directly. Acquires one limiter slot per logical call (retries do not burn
+    extra limiter slots).
     """
     call_kwargs = dict(kwargs)
     if token_usage_out is not None:
@@ -54,8 +71,5 @@ async def rate_limited_ainvoke(runnable, *args, token_usage_out: dict[str, int] 
         config["callbacks"] = callbacks
         call_kwargs["config"] = config
 
-    async with gemini_limiter:
-        return await asyncio.wait_for(
-            runnable.ainvoke(*args, **call_kwargs),
-            timeout=CALL_TIMEOUT_SECONDS,
-        )
+    async with _get_llm_limiter():
+        return await _invoke_with_resilience(runnable, *args, **call_kwargs)

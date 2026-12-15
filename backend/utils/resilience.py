@@ -1,12 +1,26 @@
 import asyncio
 import logging
 import random
+import re
 from functools import wraps
 
 logger = logging.getLogger(__name__)
 
 TRANSIENT_STATUS_CODES = {408, 429, 500, 502, 503, 504}
 TRANSIENT_NAME_WORDS = ("timeout", "ratelimit", "connection", "overloaded", "unavailable", "exhausted", "deadline")
+_RETRY_DELAY_RE = re.compile(r"(?:retryDelay['\"]?\s*:\s*['\"]?|Please retry in\s+)(\d+(?:\.\d+)?)s", re.I)
+
+
+def extract_retry_delay_seconds(err) -> float | None:
+    """Parse Gemini's retryDelay (e.g. '57s' or '12.3s') from an exception chain."""
+    for e in _causes(err):
+        m = _RETRY_DELAY_RE.search(str(e))
+        if m:
+            try:
+                return float(m.group(1))
+            except ValueError:
+                pass
+    return None
 
 
 class ToolExecutionError(Exception):
@@ -60,9 +74,23 @@ def with_resilience(max_retries=3, base_delay=1.0, backoff_base=2.0, max_delay=2
 
                     last_err = e
 
+                    is_429 = any(_status_of(c) == 429 for c in _causes(e)) or "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e)
+                    retry_delay = extract_retry_delay_seconds(e) if is_429 else None
+                    if retry_delay is not None and retry_delay > 20.0:
+                        logger.warning(
+                            "%s hit 429 with retryDelay=%.1fs (>20s); stopping in-request retries.",
+                            fn.__name__, retry_delay,
+                        )
+                        raise ToolExecutionError(
+                            f"{fn.__name__} rate-limited (retryDelay={retry_delay:.1f}s): {e!r}"
+                        ) from e
+
                     if attempt < max_retries - 1:
-                        delay = min(max_delay, base_delay * backoff_base ** attempt)
-                        delay = delay * random.uniform(0.5, 1.5)
+                        if retry_delay is not None:
+                            delay = retry_delay
+                        else:
+                            delay = min(max_delay, base_delay * backoff_base ** attempt)
+                            delay = delay * random.uniform(0.5, 1.5)
                         logger.warning(
                             "%s attempt %d/%d failed with %r. Retrying in %.1fs",
                             fn.__name__, attempt + 1, max_retries, e, delay,

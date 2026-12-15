@@ -238,6 +238,31 @@ async def draft_agent_node(state: AgentState):
                 tenant_name,
             )
 
+            if ticket_id and tenant_id:
+                try:
+                    await upsert_draft_proposal(
+                        tenant_id=tenant_id,
+                        ticket_id=ticket_id,
+                        issue_id=issue_id,
+                        category=category,
+                        urgency=urgency,
+                        draft_text="",
+                        citations=[],
+                        grounding_status="insufficient_evidence",
+                        uncovered_aspects=[f"Draft failed ({type(exc).__name__}): write a reply manually."],
+                        retrieved_chunk_ids=[
+                            str(c["chunk_id"]) for c in formatted_chunks if c.get("chunk_id") is not None
+                        ],
+                        retrieved_distances={
+                            str(c["chunk_id"]): float(c["distance"])
+                            for c in formatted_chunks
+                            if c.get("chunk_id") is not None and c.get("distance") is not None
+                        },
+                        status="failed",
+                    )
+                except Exception:
+                    logger.debug("Failed to persist failed proposal row", exc_info=True)
+
             draft_results.append(
                 {
                     "issue_id": issue_id,

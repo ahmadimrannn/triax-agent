@@ -163,8 +163,19 @@ async def get_tenant_billing_report(
 
     volume = int((ticket_row or {}).get("ticket_volume") or 0)
     auto_sent = int((split_row or {}).get("auto_sent_count") or 0)
+    pending_review = int((split_row or {}).get("pending_review_count") or 0)
     human_review = max(0, volume - auto_sent) if volume else 0
     auto_rate = round((auto_sent / volume) * 100, 1) if volume > 0 else 0.0
+
+    failed_row = await fetch_one(
+        f"""
+        SELECT COUNT(*)::bigint AS failed_count
+        FROM tickets
+        WHERE tenant_id = %s AND status = 'failed' {date_filter}
+        """,
+        tuple(params),
+    )
+    failed_count = int((failed_row or {}).get("failed_count") or 0)
 
     quality_row = await fetch_one(
         f"""
@@ -213,6 +224,8 @@ async def get_tenant_billing_report(
         "ticket_volume": volume,
         "auto_sent_count": auto_sent,
         "human_review_count": human_review,
+        "pending_review_count": pending_review,
+        "failed_count": failed_count,
         "auto_send_rate_pct": auto_rate,
         "input_tokens": in_tok,
         "output_tokens": out_tok,

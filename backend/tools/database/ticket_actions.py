@@ -85,3 +85,17 @@ async def write_ticket_issues(ticket_id: UUID, issues: list[dict]):
             },
         )
         raise
+
+
+@with_resilience()
+async def mark_ticket_failed(ticket_id: UUID, tenant_id: UUID, error_msg: str) -> None:
+    """Mark a ticket as failed and record last_error when pipeline execution crashes."""
+    await execute(
+        """
+        UPDATE tickets
+        SET status = 'failed',
+            last_error = %s
+        WHERE id = %s AND tenant_id = %s
+        """,
+        (error_msg[:1000], ticket_id, tenant_id),
+    )
