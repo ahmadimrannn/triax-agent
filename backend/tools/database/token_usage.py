@@ -159,6 +159,46 @@ async def get_tenant_billing_report(
     human_review = max(0, volume - auto_sent) if volume else 0
     auto_rate = round((auto_sent / volume) * 100, 1) if volume > 0 else 0.0
 
+    quality_row = await fetch_one(
+        f"""
+        SELECT
+            COUNT(*) FILTER (WHERE status = 'approved')::bigint AS approved_count,
+            COUNT(*) FILTER (WHERE status = 'approved' AND was_edited IS FALSE)::bigint AS approved_unedited,
+            COUNT(*) FILTER (WHERE shadow_verdict = 'correct')::bigint AS shadow_correct,
+            COUNT(*) FILTER (WHERE shadow_verdict = 'wrong')::bigint AS shadow_wrong
+        FROM proposals
+        WHERE tenant_id = %s {date_filter}
+        """,
+        tuple(params),
+    )
+    top_categories = await fetch_all(
+        f"""
+        SELECT category, COUNT(*)::bigint AS count
+        FROM tickets
+        WHERE tenant_id = %s {date_filter}
+        GROUP BY category
+        ORDER BY count DESC
+        LIMIT 10
+        """,
+        tuple(params),
+    )
+
+    approved_count = int((quality_row or {}).get("approved_count") or 0)
+    approved_unedited = int((quality_row or {}).get("approved_unedited") or 0)
+    shadow_correct = int((quality_row or {}).get("shadow_correct") or 0)
+    shadow_wrong = int((quality_row or {}).get("shadow_wrong") or 0)
+
+    resolved_count = auto_sent + approved_count
+    cost_per_resolved = round(est_cost / resolved_count, 6) if resolved_count > 0 else 0.0
+    approval_without_edit_pct = (
+        round((approved_unedited / approved_count) * 100, 1) if approved_count > 0 else 100.0
+    )
+    shadow_total = shadow_correct + shadow_wrong
+    shadow_accuracy_pct = (
+        round((shadow_correct / shadow_total) * 100, 1) if shadow_total > 0 else None
+    )
+    estimated_hours_saved = round((auto_sent * 6 + approved_unedited * 4) / 60, 2)
+
     return {
         "tenant_id": str(tenant_id),
         "start_date": start_date,
@@ -171,5 +211,10 @@ async def get_tenant_billing_report(
         "output_tokens": out_tok,
         "total_tokens": int((token_row or {}).get("total_tokens") or 0),
         "estimated_cost_usd": est_cost,
+        "cost_per_resolved_ticket_usd": cost_per_resolved,
+        "approval_without_edit_rate_pct": approval_without_edit_pct,
+        "shadow_accuracy_pct": shadow_accuracy_pct,
+        "estimated_hours_saved": estimated_hours_saved,
+        "top_categories": top_categories,
         "by_model": by_model,
     }

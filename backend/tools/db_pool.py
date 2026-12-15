@@ -29,13 +29,14 @@ async def init_db_pool():
     global pool
     global checkpointer
 
-    if pool is not None:
+    if pool is not None and not pool.closed:
         return
 
     pool = AsyncConnectionPool(
         conninfo=POSTGRES_URI,
         min_size=1,
-        max_size=5,
+        max_size=20,
+        timeout=30.0,
         max_idle=300,
         open=False,
         kwargs={

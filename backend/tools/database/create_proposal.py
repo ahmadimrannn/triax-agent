@@ -1,5 +1,7 @@
+import json
 import logging
 from psycopg.types.json import Json
+from graph.gate import normalize_uncovered_aspects
 from utils.resilience import with_resilience
 
 from tools.db_pool import execute
@@ -17,7 +19,7 @@ async def upsert_draft_proposal(
     draft_text: str | None,
     citations: list[str],
     grounding_status: str | None,
-    uncovered_aspects: str | None,
+    uncovered_aspects: list[str] | str | None,
 ) -> None:
     """
     Writes a draft into the proposals table. If a proposal already exists
@@ -26,6 +28,7 @@ async def upsert_draft_proposal(
     (a human or the confidence gate already acted on it), the write is
     silently ignored at the DB level and we log that it happened.
     """
+    normalized_uncovered = json.dumps(normalize_uncovered_aspects(uncovered_aspects))
 
     try:
         await execute(
@@ -46,7 +49,7 @@ async def upsert_draft_proposal(
             """,
             (
                 tenant_id, ticket_id, issue_id, category, urgency,
-                draft_text, Json(citations), grounding_status, uncovered_aspects,
+                draft_text, Json(citations), grounding_status, normalized_uncovered,
             ),
         )
     except Exception:
