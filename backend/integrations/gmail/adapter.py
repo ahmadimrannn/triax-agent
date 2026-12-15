@@ -48,6 +48,15 @@ def _collect_parts(part: dict[str, Any], mime_type: str, out: list[str]) -> None
         _collect_parts(child, mime_type, out)
 
 
+def _has_attachment_parts(part: dict[str, Any]) -> bool:
+    if (part.get("filename") or "").strip():
+        return True
+    mime = (part.get("mimeType") or "").lower()
+    if mime and not mime.startswith("text/") and not mime.startswith("multipart/"):
+        return True
+    return any(_has_attachment_parts(child) for child in (part.get("parts") or []))
+
+
 def _strip_html(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "head"]):
@@ -132,8 +141,12 @@ class GmailAdapter(ChannelAdapter):
             raw_body = _strip_html("\n".join(html_parts)) if html_parts else ""
 
         cleaned_body = _clean_email_body(raw_body)
+        has_attachments = _has_attachment_parts(payload)
         if not cleaned_body:
-            cleaned_body = (raw.get("snippet") or "").strip() or "(empty body)"
+            if has_attachments:
+                cleaned_body = "[Customer sent an attachment with no text]"
+            else:
+                cleaned_body = (raw.get("snippet") or "").strip() or "(empty body)"
 
         return NormalizedTicket(
             tenant_id=self.tenant_id,
@@ -143,6 +156,7 @@ class GmailAdapter(ChannelAdapter):
             sender=headers.get("from", "unknown"),
             subject=headers.get("subject", ""),
             body=cleaned_body,
+            has_attachments=has_attachments,
             metadata={
                 "message_id_header": headers.get("message-id", ""),
                 "references_header": headers.get("references", ""),

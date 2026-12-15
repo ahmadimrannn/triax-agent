@@ -26,6 +26,8 @@ class AgentState(TypedDict):
     thread_ref: str | None
     sender: str | None
     subject: str | None
+    has_attachments: bool
+    language: str
     ticket_meta: dict[str, Any]
     tenant_config: dict[str, Any]
 

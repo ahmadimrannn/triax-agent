@@ -8,6 +8,7 @@ from langgraph.types import Command
 
 from config.langfuse_config.handler import langfuse_handler
 from integrations.base import NormalizedTicket
+from utils.safety import redact_pii
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ async def execute_graph(
     thread_ref: str | None = None,
     sender: str | None = None,
     subject: str | None = None,
+    has_attachments: bool = False,
     ticket_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
 
@@ -36,6 +38,8 @@ async def execute_graph(
         "thread_ref": thread_ref,
         "sender": sender,
         "subject": subject,
+        "has_attachments": has_attachments,
+        "language": "en",
         "ticket_meta": ticket_meta or {},
 
         "ticket_id": "",
@@ -61,6 +65,8 @@ async def execute_graph(
     }
 
     final_state: dict[str, Any] = {}
+    last_ticket_id: str = ""
+    failed_node: str = "triage_agent"
 
     try:
         async for state_snapshot in graph.astream(
@@ -69,23 +75,40 @@ async def execute_graph(
             stream_mode="values",
         ):
             ticket_id = state_snapshot.get("ticket_id")
+            if ticket_id:
+                last_ticket_id = str(ticket_id)
             issues = state_snapshot.get("issues")
+            if state_snapshot.get("gate_decision"):
+                failed_node = "auto_send_or_human_review"
+            elif state_snapshot.get("draft_results"):
+                failed_node = "confidence_gate"
+            elif state_snapshot.get("retrieved_results"):
+                failed_node = "draft_agent"
+            elif issues:
+                failed_node = "retrieval_node"
 
             logger.info(
                 "Graph state | "
                 "tenant_id=%s ticket_id=%s issues=%s",
                 tenant_id,
                 ticket_id,
-                issues,
+                redact_pii(str(issues)),
             )
 
             final_state = state_snapshot
 
-    except Exception:
+    except Exception as exc:
+        try:
+            setattr(exc, "_triax_ticket_id", last_ticket_id)
+            setattr(exc, "_triax_failed_node", failed_node)
+        except Exception:
+            pass
         logger.exception(
-            "Graph execution failed | thread_id=%s tenant_id=%s",
+            "Graph execution failed | thread_id=%s tenant_id=%s ticket_id=%s failed_node=%s",
             active_thread_id,
             tenant_id,
+            last_ticket_id or "unknown",
+            failed_node,
         )
         raise
 
@@ -113,6 +136,7 @@ async def execute_normalized_ticket(
         thread_ref=ticket.thread_ref,
         sender=ticket.sender,
         subject=ticket.subject,
+        has_attachments=ticket.has_attachments,
         ticket_meta=ticket.metadata,
     )
 
@@ -122,15 +146,19 @@ async def resume_graph(
     thread_id: str,
     action: str,
     reviewer: str,
+    edited_text: str | None = None,
 ) -> dict[str, Any]:
     """Resume a paused HITL graph checkpoint via Command(resume=...)."""
     config = {
         "configurable": {"thread_id": thread_id},
         "callbacks": [langfuse_handler],
     }
+    payload: dict[str, Any] = {"action": action, "reviewer": reviewer}
+    if edited_text is not None:
+        payload["edited_text"] = edited_text
     final_state: dict[str, Any] = {}
     async for state_snapshot in graph.astream(
-        Command(resume={"action": action, "reviewer": reviewer}),
+        Command(resume=payload),
         config,
         stream_mode="values",
     ):

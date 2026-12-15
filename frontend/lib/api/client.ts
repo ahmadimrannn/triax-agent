@@ -1,0 +1,130 @@
+import type {
+  AdminProfile,
+  EvalRun,
+  IntegrationInfo,
+  KnowledgeDocument,
+  PlaygroundSubmitResponse,
+  ReviewQueueItem,
+  TeamMember,
+  TenantConfig,
+  TicketDetailResponse,
+  TicketSummary,
+  UsageReport,
+} from "./types";
+
+export class ApiError extends Error {
+  detail?: unknown;
+  status?: number;
+
+  constructor(message: string, status?: number, detail?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const resp = await fetch(`/api/backend${normalizedPath}`, {
+    ...init,
+    headers,
+    credentials: "include",
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const detail = (data as { detail?: unknown })?.detail;
+    const msg =
+      typeof detail === "string"
+        ? detail
+        : typeof detail === "object" && detail !== null && "message" in detail
+          ? String((detail as { message: unknown }).message)
+          : `Request failed (${resp.status})`;
+    throw new ApiError(msg, resp.status, detail);
+  }
+  return data as T;
+}
+
+export const apiClient = {
+  me: () => apiFetch<AdminProfile>("/auth/me"),
+
+  getReviewQueue: () => apiFetch<{ items: ReviewQueueItem[] }>("/dashboard/review-queue"),
+
+  decideReview: (ticketId: string, action: "approve" | "reject") =>
+    apiFetch<{ ok: boolean; ticket_id: string; status: string; resumed: boolean }>(
+      `/dashboard/review-queue/${ticketId}/decide`,
+      {
+        method: "POST",
+        body: JSON.stringify({ action }),
+      }
+    ),
+
+  listTickets: (limit = 100) =>
+    apiFetch<{ tickets: TicketSummary[] }>(`/dashboard/tickets?limit=${limit}`),
+
+  getTicketDetail: (ticketId: string) =>
+    apiFetch<TicketDetailResponse>(`/dashboard/tickets/${ticketId}`),
+
+  submitTicket: (ticketText: string) =>
+    apiFetch<PlaygroundSubmitResponse>("/dashboard/tickets", {
+      method: "POST",
+      body: JSON.stringify({ ticket_text: ticketText }),
+    }),
+
+  listDocuments: () => apiFetch<{ documents: KnowledgeDocument[] }>("/dashboard/documents"),
+
+  uploadDocument: (title: string, file: File) => {
+    const fd = new FormData();
+    fd.append("title", title);
+    fd.append("file", file);
+    return apiFetch<{ document_id: string; chunks_created: number }>("/dashboard/documents", {
+      method: "POST",
+      body: fd,
+    });
+  },
+
+  updateDocument: (docId: string, title: string, file: File) => {
+    const fd = new FormData();
+    fd.append("title", title);
+    fd.append("file", file);
+    return apiFetch<{ document_id: string; chunks_created: number; eval_run: EvalRun }>(
+      `/dashboard/documents/${docId}`,
+      { method: "PUT", body: fd }
+    );
+  },
+
+  deleteDocument: (docId: string) =>
+    apiFetch<{ deleted: boolean; document_id: string; eval_run: EvalRun }>(
+      `/dashboard/documents/${docId}`,
+      { method: "DELETE" }
+    ),
+
+  getConfig: () => apiFetch<TenantConfig>("/dashboard/config"),
+
+  updateConfig: (cfg: TenantConfig) =>
+    apiFetch<{ config: TenantConfig; eval_run: EvalRun }>("/dashboard/config", {
+      method: "PUT",
+      body: JSON.stringify(cfg),
+    }),
+
+  getUsage: (startDate?: string, endDate?: string) => {
+    const q = new URLSearchParams();
+    if (startDate) q.set("start_date", startDate);
+    if (endDate) q.set("end_date", endDate);
+    const qs = q.toString();
+    return apiFetch<UsageReport>(`/dashboard/usage${qs ? `?${qs}` : ""}`);
+  },
+
+  listEvals: () => apiFetch<{ eval_runs: EvalRun[] }>("/dashboard/evals"),
+
+  listIntegrations: () =>
+    apiFetch<{ integrations: IntegrationInfo[] }>("/dashboard/integrations"),
+
+  listTeam: () => apiFetch<{ members: TeamMember[] }>("/dashboard/team"),
+};

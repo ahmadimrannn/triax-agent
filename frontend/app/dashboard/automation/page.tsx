@@ -1,0 +1,274 @@
+"use client";
+
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, Plus, Save, X } from "lucide-react";
+import { toast } from "sonner";
+import { ErrorState } from "@/components/dashboard/error-state";
+import { PageHeader } from "@/components/dashboard/page-header";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Slider } from "@/components/ui/slider";
+import { useConfig, useUpdateConfig } from "@/lib/api/queries";
+import type { EvalRun, TenantConfig } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
+
+export default function AutomationPage() {
+  const cfgQuery = useConfig();
+  const updateMutation = useUpdateConfig();
+
+  const [edits, setEdits] = useState<TenantConfig | null>(null);
+  const [newCategory, setNewCategory] = useState("");
+  const [evalFeedback, setEvalFeedback] = useState<{
+    passed: boolean;
+    message: string;
+    evalRun?: EvalRun;
+  } | null>(null);
+
+  const draft = edits ?? cfgQuery.data ?? null;
+
+  const isDirty =
+    Boolean(edits && cfgQuery.data) &&
+    JSON.stringify(edits) !== JSON.stringify(cfgQuery.data);
+
+  function toggleAlwaysReview(cat: string) {
+    if (!draft) return;
+    const exists = draft.never_auto_send_categories.includes(cat);
+    const next = exists
+      ? draft.never_auto_send_categories.filter((c) => c !== cat)
+      : [...draft.never_auto_send_categories, cat];
+    setEdits({ ...draft, never_auto_send_categories: next });
+  }
+
+  function addCategory() {
+    if (!draft) return;
+    const clean = newCategory.trim().toLowerCase().replace(/\s+/g, "_");
+    if (!clean || draft.categories.includes(clean)) return;
+    setEdits({ ...draft, categories: [...draft.categories, clean] });
+    setNewCategory("");
+  }
+
+  function removeCategory(cat: string) {
+    if (!draft) return;
+    setEdits({
+      ...draft,
+      categories: draft.categories.filter((c) => c !== cat),
+      never_auto_send_categories: draft.never_auto_send_categories.filter((c) => c !== cat),
+    });
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft) return;
+    setEvalFeedback(null);
+    try {
+      const res = await updateMutation.mutateAsync(draft);
+      setEdits(null);
+      setEvalFeedback({
+        passed: true,
+        message: `Saved! Eval passed (${res.eval_run.candidate_correct} correct, ${res.eval_run.candidate_wrong} wrong).`,
+        evalRun: res.eval_run,
+      });
+      toast.success("Automation rules updated.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Config blocked by regression eval.";
+      setEvalFeedback({ passed: false, message: msg });
+      toast.error(msg);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Automation rules"
+        description="Control when Triax auto-sends vs. holds for human review. Every change is tested against your eval set first."
+        actions={
+          isDirty ? <Badge variant="secondary">Unsaved changes</Badge> : undefined
+        }
+      />
+
+      {cfgQuery.isError && (
+        <ErrorState message={cfgQuery.error.message} onRetry={() => cfgQuery.refetch()} />
+      )}
+
+      {evalFeedback && (
+        <Alert variant={evalFeedback.passed ? "default" : "destructive"} className="bg-card">
+          {evalFeedback.passed ? (
+            <CheckCircle2 className="size-4 text-status-success" aria-hidden="true" />
+          ) : (
+            <AlertTriangle className="size-4" aria-hidden="true" />
+          )}
+          <AlertTitle>{evalFeedback.passed ? "Regression check passed" : "Update blocked"}</AlertTitle>
+          <AlertDescription>{evalFeedback.message}</AlertDescription>
+        </Alert>
+      )}
+
+      {cfgQuery.isPending || !draft ? (
+        <Skeleton className="h-96 rounded-xl" />
+      ) : (
+        <form onSubmit={handleSave} className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Auto-send safety threshold</CardTitle>
+              <CardDescription>
+                Maximum cosine distance allowed on cited chunks before holding for review.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium">Max cited distance</span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {draft.auto_send_max_distance.toFixed(2)}
+                </span>
+              </div>
+              <Slider
+                value={[draft.auto_send_max_distance]}
+                min={0.1}
+                max={1.0}
+                step={0.05}
+                onValueChange={(v) =>
+                  setEdits({ ...draft, auto_send_max_distance: Array.isArray(v) ? v[0] : v })
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                Lower = stricter (holds more drafts for humans). Higher = auto-sends more freely.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Always review these categories</CardTitle>
+              <CardDescription>
+                Selected categories will never auto-send, even with a perfect citation score.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="flex flex-wrap gap-2">
+                {draft.categories.map((cat) => {
+                  const blocked = draft.never_auto_send_categories.includes(cat);
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => toggleAlwaysReview(cat)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                        blocked
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "bg-background text-foreground hover:bg-muted"
+                      )}
+                    >
+                      <span className="capitalize">{cat.replace(/_/g, " ")}</span>
+                      {blocked && <span className="text-[10px] opacity-80">(held)</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="border-t pt-4">
+                <Field>
+                  <FieldLabel htmlFor="new-cat">Category taxonomy</FieldLabel>
+                  <FieldDescription>
+                    Add or remove categories used by triage.
+                  </FieldDescription>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {draft.categories.map((cat) => (
+                      <Badge key={cat} variant="secondary" className="gap-1 pr-1">
+                        {cat}
+                        <button
+                          type="button"
+                          onClick={() => removeCategory(cat)}
+                          aria-label={`Remove ${cat}`}
+                          className="rounded-full p-0.5 hover:bg-muted"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex max-w-xs gap-2">
+                    <Input
+                      id="new-cat"
+                      value={newCategory}
+                      onChange={(e) => setNewCategory(e.target.value)}
+                      placeholder="Add category..."
+                    />
+                    <Button type="button" variant="outline" onClick={addCategory} className="gap-1">
+                      <Plus className="size-4" aria-hidden="true" />
+                      Add
+                    </Button>
+                  </div>
+                </Field>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="pt-2">
+              <Accordion>
+                <AccordionItem value="advanced" className="border-0">
+                  <AccordionTrigger className="text-sm font-medium">
+                    Advanced retrieval settings
+                  </AccordionTrigger>
+                  <AccordionContent className="grid grid-cols-1 gap-6 pt-3 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-sm">
+                        <span>Retrieval max distance</span>
+                        <span className="font-mono tabular-nums">
+                          {draft.retrieval_max_distance.toFixed(2)}
+                        </span>
+                      </div>
+                      <Slider
+                        value={[draft.retrieval_max_distance]}
+                        min={0.2}
+                        max={1.0}
+                        step={0.05}
+                        onValueChange={(v) =>
+                          setEdits({
+                            ...draft,
+                            retrieval_max_distance: Array.isArray(v) ? v[0] : v,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-sm">
+                        <span>Retrieval top-K chunks</span>
+                        <span className="font-mono tabular-nums">{draft.retrieval_top_k}</span>
+                      </div>
+                      <Slider
+                        value={[draft.retrieval_top_k]}
+                        min={1}
+                        max={15}
+                        step={1}
+                        onValueChange={(v) =>
+                          setEdits({ ...draft, retrieval_top_k: Array.isArray(v) ? v[0] : v })
+                        }
+                      />
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
+            </CardContent>
+          </Card>
+
+          <Button type="submit" disabled={updateMutation.isPending} className="gap-2">
+            <Save className="size-4" aria-hidden="true" />
+            {updateMutation.isPending ? "Checking against eval set..." : "Validate & save"}
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}

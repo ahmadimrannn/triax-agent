@@ -16,6 +16,7 @@ from config.settings import TOP_K, MAX_DISTANCE
 
 logger = logging.getLogger(__name__)
 
+
 @with_resilience()
 async def retrieve_document_chunks(
     query: str,
@@ -24,51 +25,39 @@ async def retrieve_document_chunks(
     max_distance: float = MAX_DISTANCE,
 ):
     """
-        Retrieve top k chunks from document_chunks from the database, scoped by tenant_id.
+    Hybrid retrieval from document_chunks scoped by tenant_id:
+    combines pgvector cosine distance with a bounded full-text ts_rank_cd boost
+    while keeping raw cosine distance <= max_distance as the hard cutoff.
     """
-
     try:
-
         embedded_query = await get_embeddings(query)
 
         chunks = await fetch_all(
             """
-                SELECT id AS chunk_id, chunk_text, embedding <=> %s::vector AS distance
-                FROM document_chunks
-                WHERE embedding IS NOT NULL and tenant_id = %s
-                ORDER BY distance ASC
-                LIMIT %s
+            SELECT
+                id AS chunk_id,
+                chunk_text,
+                embedding <=> %s::vector AS distance,
+                ts_rank_cd(
+                    to_tsvector('english', coalesce(chunk_text, '')),
+                    plainto_tsquery('english', %s)
+                ) AS keyword_score
+            FROM document_chunks
+            WHERE embedding IS NOT NULL AND tenant_id = %s
+            ORDER BY
+                (embedding <=> %s::vector) - LEAST(
+                    0.08,
+                    ts_rank_cd(
+                        to_tsvector('english', coalesce(chunk_text, '')),
+                        plainto_tsquery('english', %s)
+                    ) * 0.04
+                ) ASC
+            LIMIT %s
             """,
-            (embedded_query, tenant_id, top_k)
+            (embedded_query, query, tenant_id, embedded_query, query, top_k),
         )
 
-        filtered_chunks = [
-            chunk for chunk in chunks
-            if chunk['distance'] <= max_distance
-        ]
-
-        return filtered_chunks
+        return [chunk for chunk in chunks if chunk["distance"] <= max_distance]
     except Exception:
-        logger.exception(
-            "Failed to retrieve document chunks from the database.",
-        )
+        logger.exception("Failed to retrieve document chunks from the database.")
         raise
-
-if __name__ == "__main__":
-    async def main():
-        await init_db_pool()
-
-        try:
-            text = """
-                I think someone got into my account without my permission
-            """
-            tenant_id = UUID("ea452427-2c68-45a1-92f1-d7515e5d207f")
-
-            chunks = await retrieve_document_chunks(text, tenant_id)
-
-            print("Length of retrieved chunks:", len(chunks))
-            print("Retrieved Chunks:", chunks)
-        finally:
-            await close_db_pool()
-
-    asyncio.run(main())

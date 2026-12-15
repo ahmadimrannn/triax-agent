@@ -120,8 +120,7 @@ def test_phase12_slack_webhook_401_and_dedupe(monkeypatch):
     monkeypatch.setenv("TENANT_ID", "ea452427-2c68-45a1-92f1-d7515e5d207f")
     monkeypatch.setenv("SLACK_SUPPORT_CHANNEL_ID", "C_SUP")
 
-    from api.main import app, _SEEN_SLACK_EVENTS
-    _SEEN_SLACK_EVENTS.clear()
+    from api.main import app
 
     payload = {
         "type": "event_callback",
@@ -141,8 +140,9 @@ def test_phase12_slack_webhook_401_and_dedupe(monkeypatch):
         patch("api.main.init_db_pool", new=AsyncMock()),
         patch("api.main.close_db_pool", new=AsyncMock()),
         patch("api.main.build_graph", return_value=MagicMock()),
-        patch("api.main.ticket_exists", new=AsyncMock(return_value=False)),
-        patch("api.main._process_slack_ticket", new=AsyncMock()) as bg_mock,
+        patch("api.main._sweep_pending_inbound_events", new=AsyncMock(return_value=0)),
+        patch("api.main.record_inbound_event", new=AsyncMock(side_effect=[uuid.uuid4(), None])),
+        patch("api.main._process_inbound_slack_event", new=AsyncMock()) as bg_mock,
     ):
         with TestClient(app) as client:
             bad = client.post("/webhooks/slack/events", content=body, headers={"X-Slack-Request-Timestamp": str(int(time.time())), "X-Slack-Signature": "v0=bad"})

@@ -21,6 +21,12 @@ from http import HTTPStatus
 
 from tools import db_pool
 from tools.db_pool import init_db_pool, close_db_pool
+from tools.database.inbound_events import (
+    list_retryable_inbound_events,
+    mark_inbound_event_done,
+    mark_inbound_event_failed,
+    record_inbound_event,
+)
 from tools.database.integrations import ticket_exists
 from tools.database.outbound_log import get_outbound_logs
 from tools.database.proposals import claim_proposal_decision, get_ticket_thread_id
@@ -28,8 +34,10 @@ from tools.database.tenants import create_tenant, get_tenant, list_tenants, upda
 from tools.database.token_usage import get_tenant_token_rollup, get_ticket_token_usage
 
 from api.dashboard_routes import router as dashboard_router
+from graph.gate import normalize_uncovered_aspects
 from graph.graph_executor import execute_graph, execute_normalized_ticket, resume_graph
 from graph.graph_builder import build_graph
+from integrations.email_forward.adapter import EmailForwardAdapter
 from integrations.slack.adapter import SlackAdapter
 from utils.approval_tokens import verify_approval_token
 
@@ -42,6 +50,10 @@ from utils.extract_text import extract_text
 async def lifespan(app: FastAPI):
     await init_db_pool()
     app.state.graph = build_graph()
+    try:
+        await _sweep_pending_inbound_events(app.state.graph)
+    except Exception:
+        logger.exception("Startup inbound_events sweep failed")
     yield
     await close_db_pool()
 
@@ -197,11 +209,13 @@ async def process_ticket(
     except HTTPException:
         raise
 
-    except Exception:
+    except Exception as exc:
         logger.exception(
-            "Ticket processing failed | thread_id=%s tenant_id=%s",
+            "Ticket processing failed | thread_id=%s tenant_id=%s ticket_id=%s failed_node=%s",
             thread_id,
             payload.tenant_id,
+            getattr(exc, "_triax_ticket_id", "") or "unknown",
+            getattr(exc, "_triax_failed_node", "") or "unknown",
         )
 
         raise HTTPException(
@@ -210,17 +224,36 @@ async def process_ticket(
         )
 
 
-_SEEN_SLACK_EVENTS: set[str] = set()
-
-
-async def _process_slack_ticket(graph, ticket) -> None:
+async def _process_inbound_slack_event(
+    graph,
+    tenant_id: UUID,
+    event_row_id: UUID,
+    payload: dict,
+) -> None:
+    adapter = SlackAdapter(tenant_id=tenant_id)
+    ticket = adapter.parse_inbound(payload)
     try:
-        if await ticket_exists(ticket.tenant_id, "slack", ticket.external_id):
-            logger.info("Duplicate Slack event %s ignored in background", ticket.external_id)
-            return
-        await execute_normalized_ticket(graph, ticket)
-    except Exception:
+        if not await ticket_exists(ticket.tenant_id, "slack", ticket.external_id):
+            await execute_normalized_ticket(graph, ticket)
+        await mark_inbound_event_done(event_row_id, tenant_id)
+    except Exception as exc:
         logger.exception("Background Slack ticket processing failed | external_id=%s", ticket.external_id)
+        await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
+
+
+async def _sweep_pending_inbound_events(graph) -> int:
+    rows = await list_retryable_inbound_events(limit=50)
+    processed = 0
+    for row in rows:
+        if row.get("source") == "slack":
+            await _process_inbound_slack_event(
+                graph=graph,
+                tenant_id=row["tenant_id"],
+                event_row_id=row["id"],
+                payload=row["payload"],
+            )
+            processed += 1
+    return processed
 
 
 @app.post("/webhooks/slack/events")
@@ -254,15 +287,68 @@ async def slack_events_webhook(
         return {"ok": True, "skipped": reason}
 
     event_id = str(payload.get("event_id") or (payload.get("event") or {}).get("ts") or "")
-    if event_id in _SEEN_SLACK_EVENTS or await ticket_exists(tenant_id, "slack", event_id):
+    event_row_id = await record_inbound_event(tenant_id, "slack", event_id, payload)
+    if event_row_id is None:
         return {"ok": True, "duplicate": True}
 
-    if len(_SEEN_SLACK_EVENTS) > 5000:
-        _SEEN_SLACK_EVENTS.clear()
-    _SEEN_SLACK_EVENTS.add(event_id)
+    background_tasks.add_task(
+        _process_inbound_slack_event,
+        request.app.state.graph,
+        tenant_id,
+        event_row_id,
+        payload,
+    )
+    return {"ok": True}
 
+
+async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
+    adapter = EmailForwardAdapter(tenant_id=tenant_id)
     ticket = adapter.parse_inbound(payload)
-    background_tasks.add_task(_process_slack_ticket, request.app.state.graph, ticket)
+    try:
+        if not await ticket_exists(tenant_id, "email_forward", ticket.external_id):
+            await execute_normalized_ticket(graph, ticket)
+        await mark_inbound_event_done(event_row_id, tenant_id)
+    except Exception as exc:
+        logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
+        await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
+
+
+@app.post("/webhooks/email/inbound/{tenant_slug}")
+async def email_forward_inbound_webhook(
+    tenant_slug: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+):
+    """Inbound email forwarding webhook scoped by tenant slug (avoids Gmail restricted OAuth)."""
+    tenant_row = await db_pool.fetch_one(
+        "SELECT id FROM tenants WHERE slug = %s AND status = 'active'",
+        (tenant_slug,),
+    )
+    if not tenant_row:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+    tenant_id = tenant_row["id"]
+
+    body = await request.body()
+    adapter = EmailForwardAdapter(tenant_id=tenant_id)
+    if not adapter.verify_request(dict(request.headers), body):
+        raise HTTPException(status_code=401, detail="Invalid email webhook signature.")
+
+    payload = json.loads(body.decode("utf-8"))
+    ticket = adapter.parse_inbound(payload)
+    if not ticket.external_id:
+        raise HTTPException(status_code=400, detail="Missing MessageID.")
+
+    event_row_id = await record_inbound_event(tenant_id, "email_forward", ticket.external_id, payload)
+    if event_row_id is None:
+        return {"ok": True, "duplicate": True}
+
+    background_tasks.add_task(
+        _process_inbound_email_forward,
+        request.app.state.graph,
+        tenant_id,
+        event_row_id,
+        payload,
+    )
     return {"ok": True}
 
 
@@ -336,10 +422,112 @@ async def slack_interactions_webhook(
     if not actions:
         return {"ok": True}
 
+
+async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
+    adapter = EmailForwardAdapter(tenant_id=tenant_id)
+    ticket = adapter.parse_inbound(payload)
+    try:
+        if not await ticket_exists(tenant_id, "email_forward", ticket.external_id):
+            await execute_normalized_ticket(graph, ticket)
+        await mark_inbound_event_done(event_row_id, tenant_id)
+    except Exception as exc:
+        logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
+        await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
+
+
+@app.post("/webhooks/email/inbound/{tenant_slug}")
+async def email_forward_inbound_webhook(
+    tenant_slug: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+):
+    """Inbound email forwarding webhook scoped by tenant slug (avoids Gmail restricted OAuth)."""
+    tenant_row = await db_pool.fetch_one(
+        "SELECT id FROM tenants WHERE slug = %s AND status = 'active'",
+        (tenant_slug,),
+    )
+    if not tenant_row:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+    tenant_id = tenant_row["id"]
+
+    body = await request.body()
+    adapter = EmailForwardAdapter(tenant_id=tenant_id)
+    if not adapter.verify_request(dict(request.headers), body):
+        raise HTTPException(status_code=401, detail="Invalid email webhook signature.")
+
+    payload = json.loads(body.decode("utf-8"))
+    ticket = adapter.parse_inbound(payload)
+    if not ticket.external_id:
+        raise HTTPException(status_code=400, detail="Missing MessageID.")
+
+    event_row_id = await record_inbound_event(tenant_id, "email_forward", ticket.external_id, payload)
+    if event_row_id is None:
+        return {"ok": True, "duplicate": True}
+
+    background_tasks.add_task(
+        _process_inbound_email_forward,
+        request.app.state.graph,
+        tenant_id,
+        event_row_id,
+        payload,
+    )
+    return {"ok": True}
+
     act = actions[0]
     action_id = act.get("action_id")
     if action_id not in {"approve_proposal", "reject_proposal"}:
         return {"ok": True}
+
+
+async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
+    adapter = EmailForwardAdapter(tenant_id=tenant_id)
+    ticket = adapter.parse_inbound(payload)
+    try:
+        if not await ticket_exists(tenant_id, "email_forward", ticket.external_id):
+            await execute_normalized_ticket(graph, ticket)
+        await mark_inbound_event_done(event_row_id, tenant_id)
+    except Exception as exc:
+        logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
+        await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
+
+
+@app.post("/webhooks/email/inbound/{tenant_slug}")
+async def email_forward_inbound_webhook(
+    tenant_slug: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+):
+    """Inbound email forwarding webhook scoped by tenant slug (avoids Gmail restricted OAuth)."""
+    tenant_row = await db_pool.fetch_one(
+        "SELECT id FROM tenants WHERE slug = %s AND status = 'active'",
+        (tenant_slug,),
+    )
+    if not tenant_row:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+    tenant_id = tenant_row["id"]
+
+    body = await request.body()
+    adapter = EmailForwardAdapter(tenant_id=tenant_id)
+    if not adapter.verify_request(dict(request.headers), body):
+        raise HTTPException(status_code=401, detail="Invalid email webhook signature.")
+
+    payload = json.loads(body.decode("utf-8"))
+    ticket = adapter.parse_inbound(payload)
+    if not ticket.external_id:
+        raise HTTPException(status_code=400, detail="Missing MessageID.")
+
+    event_row_id = await record_inbound_event(tenant_id, "email_forward", ticket.external_id, payload)
+    if event_row_id is None:
+        return {"ok": True, "duplicate": True}
+
+    background_tasks.add_task(
+        _process_inbound_email_forward,
+        request.app.state.graph,
+        tenant_id,
+        event_row_id,
+        payload,
+    )
+    return {"ok": True}
 
     btn_data = json.loads(act.get("value") or "{}")
     ticket_id = UUID(btn_data["ticket_id"])
@@ -401,6 +589,37 @@ async def update_tenant_config_endpoint(tenant_id: UUID, config: dict):
     return updated
 
 
+@app.delete("/tenants/{tenant_id}")
+async def delete_tenant_endpoint(tenant_id: UUID):
+    """GDPR/retention delete cascading across all tenant-scoped tables."""
+    tenant = await get_tenant(tenant_id)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+
+    await db_pool.execute(
+        "DELETE FROM outbound_log WHERE ticket_id IN (SELECT id FROM tickets WHERE tenant_id = %s)",
+        (tenant_id,),
+    )
+    await db_pool.execute("DELETE FROM token_usage_log WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM proposals WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute(
+        "DELETE FROM ticket_issues WHERE ticket_id IN (SELECT id FROM tickets WHERE tenant_id = %s)",
+        (tenant_id,),
+    )
+    await db_pool.execute("DELETE FROM tickets WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM approved_qa WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM eval_runs WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM inbound_events WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM jobs WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM dead_letter_jobs WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM document_chunks WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM documents WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM integrations WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM tenant_admins WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM tenants WHERE id = %s", (tenant_id,))
+    return {"deleted": True, "tenant_id": str(tenant_id)}
+
+
 @app.get("/tickets")
 async def list_recent_tickets(tenant_id: UUID, limit: int = 20):
     """Phase 18/19: list recent tickets strictly scoped by tenant_id."""
@@ -450,6 +669,8 @@ async def get_ticket_details(ticket_id: UUID, tenant_id: UUID):
         """,
         (ticket_id, tenant_id),
     )
+    for p in proposals:
+        p["uncovered_aspects"] = normalize_uncovered_aspects(p.get("uncovered_aspects"))
     outbound = await get_outbound_logs(ticket_id, tenant_id)
     tokens = await get_ticket_token_usage(ticket_id, tenant_id)
     return {

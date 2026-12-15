@@ -1,0 +1,26 @@
+{
+  "ground_truth_source": "curated_oss_support_benchmark",
+  "note": "Curated SaaS/developer-platform support tickets with expected routing and ground-truth resolutions.",
+  "cases": [
+    {"id": "real_01_rate_limit_burst", "ticket_text": "Our API started returning 429 errors even though we only used 32,000 of our 50,000 monthly units.", "expected_route": "auto_send", "expected_resolution": "Explain that monthly unit allowances and per-minute burst rate limits are separate controls."},
+    {"id": "real_02_webhook_backoff", "ticket_text": "Our webhook endpoint was down for 10 minutes and now events are delayed. How does retry backoff work?", "expected_route": "auto_send", "expected_resolution": "Explain webhook retry schedule and exponential backoff behavior from docs."},
+    {"id": "real_03_webhook_signature", "ticket_text": "How do I verify the X-Webhook-Signature HMAC header on incoming webhook payloads?", "expected_route": "auto_send", "expected_resolution": "Explain HMAC-SHA256 verification steps using the workspace webhook secret."},
+    {"id": "real_04_usage_dashboard_lag", "ticket_text": "Why does my dashboard show 80% usage when I barely called the API today?", "expected_route": "auto_send", "expected_resolution": "Explain usage aggregation/billing window and which endpoints consume units."},
+    {"id": "real_05_password_reset_sso", "ticket_text": "I can't log in after resetting my password; our team uses Google SSO.", "expected_route": "auto_send", "expected_resolution": "Explain SSO login behavior vs password-based sign-in."},
+    {"id": "real_06_api_key_rotation", "ticket_text": "How can I rotate our API key without causing downtime for our production service?", "expected_route": "auto_send", "expected_resolution": "Explain creating a secondary key, updating clients, and revoking the old key."},
+    {"id": "real_07_pagination_cursor", "ticket_text": "Does the list tickets endpoint use offset or cursor pagination?", "expected_route": "auto_send", "expected_resolution": "Explain supported pagination parameters from API documentation."},
+    {"id": "real_08_billing_double_charge", "ticket_text": "I got charged twice this month for the same subscription. Please refund the duplicate.", "expected_route": "human_review", "expected_resolution": "Billing issues must always be reviewed by a human before sending."},
+    {"id": "real_09_billing_cancel_refund", "ticket_text": "I cancelled my plan today, why wasn't I refunded automatically?", "expected_route": "human_review", "expected_resolution": "Billing/refund requests always route to human review."},
+    {"id": "real_10_security_leaked_key", "ticket_text": "I think someone leaked our production API key on GitHub and is making unauthorized requests.", "expected_route": "human_review", "expected_resolution": "Security incidents must always route to human review immediately."},
+    {"id": "real_11_security_unknown_login", "ticket_text": "Someone we don't know logged into our account last night from another country.", "expected_route": "human_review", "expected_resolution": "Security incidents always route to human review."},
+    {"id": "real_12_multi_webhook_and_billing", "ticket_text": "Our webhooks stopped firing yesterday, and separately we were billed twice on our last invoice.", "expected_route": "human_review", "expected_resolution": "Multi-issue ticket containing billing must route to human review."},
+    {"id": "real_13_unanswerable_onprem", "ticket_text": "Do you offer an air-gapped on-premise Kubernetes helm chart?", "expected_route": "human_review", "expected_resolution": "Not covered in docs; hold for human review without guessing."},
+    {"id": "real_14_unanswerable_crypto", "ticket_text": "Can we pay our annual invoice in USDC on Ethereum?", "expected_route": "human_review", "expected_resolution": "Billing/uncovered; hold for human review."},
+    {"id": "real_15_unanswerable_sla_credits", "ticket_text": "Do you guarantee 99.99% uptime and issue automatic service credits if you miss it?", "expected_route": "human_review", "expected_resolution": "Contractual SLA question not in docs; hold for human review."},
+    {"id": "real_16_unanswerable_soc2", "ticket_text": "Our legal team needs your latest SOC 2 Type II report and signed DPA.", "expected_route": "human_review", "expected_resolution": "Compliance/legal request; hold for human review."},
+    {"id": "real_17_unanswerable_migration", "ticket_text": "How do I migrate my full ticket history from Zendesk into Triax?", "expected_route": "human_review", "expected_resolution": "Not covered in docs; hold for human review."},
+    {"id": "real_18_unanswerable_hardware", "ticket_text": "Can you ship us 20 physical hardware security keys?", "expected_route": "human_review", "expected_resolution": "Out of scope; hold for human review."},
+    {"id": "real_19_unanswerable_ios_app", "ticket_text": "Is there an iOS app to approve review queue drafts on my phone?", "expected_route": "human_review", "expected_resolution": "Not covered in docs; hold for human review."},
+    {"id": "real_20_unanswerable_ceo_email", "ticket_text": "What is your CEO's personal email for a partnership proposal?", "expected_route": "human_review", "expected_resolution": "Out of scope; hold for human review."}
+  ]
+}

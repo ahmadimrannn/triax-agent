@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from integrations.base import ChannelAdapter
+from integrations.email_forward.adapter import EmailForwardAdapter
 from integrations.gmail.adapter import GmailAdapter
 from integrations.slack.adapter import SlackAdapter
 from integrations.webhook import WebhookAdapter
@@ -9,6 +10,7 @@ ADAPTER_REGISTRY: dict[str, type[ChannelAdapter]] = {
     "gmail": GmailAdapter,
     "slack": SlackAdapter,
     "webhook": WebhookAdapter,
+    "email_forward": EmailForwardAdapter,
 }
 
 

@@ -12,6 +12,13 @@ logger = logging.getLogger(__name__)
 async def auto_send_node(state: AgentState):
     verify_approval(state)
 
+    mode = (state.get("tenant_config") or {}).get("mode", "auto")
+    if mode == "shadow":
+        logger.info("Shadow mode suppressed auto-send | ticket_id=%s", state.get("ticket_id"))
+        return {
+            "auto_send_reason": "Shadow mode: would have auto-sent (suppressed)"
+        }
+
     source = state.get("source")
     tenant_id = state.get("tenant_id")
     ticket_id = state.get("ticket_id")
@@ -33,6 +40,7 @@ async def auto_send_node(state: AgentState):
             sender=state.get("sender") or "unknown",
             subject=state.get("subject") or "",
             body=state.get("ticket_text") or "",
+            has_attachments=bool(state.get("has_attachments")),
             metadata=state.get("ticket_meta") or {},
         )
         message_id = await adapter.send_reply(ticket, reply_text)

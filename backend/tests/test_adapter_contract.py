@@ -73,6 +73,18 @@ def _sample_payload(source: str, external_id: str) -> tuple[dict, dict[str, str]
         headers = {"x-webhook-signature": "sha256=bad"}
         return raw, headers, body
 
+    if source == "email_forward":
+        raw = {
+            "MessageID": external_id,
+            "InReplyTo": "thr-ef-1",
+            "From": "cust@example.com",
+            "Subject": "Forwarded ticket",
+            "TextBody": "Hello via forwarding",
+        }
+        body = json.dumps(raw).encode("utf-8")
+        headers = {"x-email-signature": "sha256=bad"}
+        return raw, headers, body
+
     raise AssertionError(f"Add sample payload for {source}")
 
 

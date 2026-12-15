@@ -265,6 +265,15 @@ def test_none_for_uncovered_aspects_counts_as_nothing_uncovered():
     assert run_gate(issues, chunks, [draft(uncovered=None)])["route"] == "auto_send"
 
 
+def test_uncovered_sentinels_do_not_hold_and_real_items_still_hold():
+    issues, chunks, _ = good_ticket()
+    for sentinel in ("", "None", "none", "N/A", "nothing", [], ["None"], ["", "N/A"], '["none"]'):
+        assert run_gate(issues, chunks, [draft(uncovered=sentinel)])["route"] == "auto_send"
+
+    assert run_gate(issues, chunks, [draft(uncovered=["missing refund window"])])["route"] == "human_review"
+    assert run_gate(issues, chunks, [draft(uncovered='["missing refund window"]')])["route"] == "human_review"
+
+
 def approved_state(distance=0.15):
     issues, chunks, drafts = good_ticket(distance)
     state = {"issues": issues, "retrieved_results": chunks, "draft_results": drafts}

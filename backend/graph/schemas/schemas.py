@@ -11,9 +11,17 @@ class TicketIssue(BaseModel):
     summary: str = Field(
         description="One sentence describing just this issue, pulled from the ticket text. Used to build a separate retrieval query for this issue."
     )
- 
- 
+    is_angry: bool = Field(
+        default=False,
+        description="True only if the customer expresses strong anger, hostility, or threats to cancel/escalate.",
+    )
+
+
 class TriageAgentSchema(BaseModel):
+    language: str = Field(
+        default="en",
+        description="ISO 639-1 language code of the customer ticket, e.g. 'en', 'es', 'fr', 'de'.",
+    )
     issues: list[TicketIssue] = Field(
         description="One entry per distinct problem in the ticket. Most tickets have exactly one issue. Only split into multiple entries when the ticket describes genuinely separate problems, not just multiple details about the same problem."
     )
@@ -22,4 +30,7 @@ class DraftedAgentResolution(BaseModel):
     grounding_status: Literal["grounded", "partial", "insufficient_evidence"]
     draft_text: str
     citations: list[str]
-    uncovered_aspects: str
+    uncovered_aspects: list[str] = Field(
+        default_factory=list,
+        description="List of specific unresolved aspects not covered by the retrieved chunks. Return an empty list [] if everything is covered.",
+    )

@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -17,13 +18,30 @@ DEFAULT_CATEGORIES = [
     "other",
 ]
 
+DEFAULT_ESCALATION_KEYWORDS = [
+    "lawsuit",
+    "attorney",
+    "lawyer",
+    "chargeback",
+    "sue",
+    "legal",
+    "gdpr",
+    "refund",
+]
+
 
 class TenantConfig(BaseModel):
+    mode: Literal["shadow", "assist", "auto"] = "auto"
     auto_send_max_distance: float = 0.50
     never_auto_send_categories: list[str] = Field(default_factory=lambda: ["billing", "security"])
     categories: list[str] = Field(default_factory=lambda: list(DEFAULT_CATEGORIES))
     retrieval_top_k: int = TOP_K
     retrieval_max_distance: float = MAX_DISTANCE
+    vip_senders: list[str] = Field(default_factory=list)
+    escalation_keywords: list[str] = Field(default_factory=lambda: list(DEFAULT_ESCALATION_KEYWORDS))
+    tone: str = ""
+    sign_off: str = ""
+    banned_phrases: list[str] = Field(default_factory=list)
 
 
 async def get_tenant_config(tenant_id: UUID) -> TenantConfig:

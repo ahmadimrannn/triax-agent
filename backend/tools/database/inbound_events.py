@@ -1,0 +1,79 @@
+import logging
+from typing import Any
+from uuid import UUID
+
+from psycopg.types.json import Json
+
+from tools import db_pool
+from utils.resilience import with_resilience
+
+logger = logging.getLogger(__name__)
+
+
+@with_resilience()
+async def record_inbound_event(
+    tenant_id: UUID,
+    source: str,
+    idempotency_key: str,
+    payload: dict[str, Any],
+) -> UUID | None:
+    """
+    Insert a pending inbound event row scoped by (tenant_id, source, idempotency_key).
+    Returns the new row id, or None if this event was already recorded.
+    """
+    row = await db_pool.fetch_one(
+        """
+        INSERT INTO inbound_events (tenant_id, source, idempotency_key, payload, status)
+        VALUES (%s, %s, %s, %s, 'pending')
+        ON CONFLICT (tenant_id, source, idempotency_key) DO NOTHING
+        RETURNING id
+        """,
+        (tenant_id, source, idempotency_key, Json(payload)),
+    )
+    return row["id"] if row else None
+
+
+@with_resilience()
+async def mark_inbound_event_done(event_row_id: UUID, tenant_id: UUID) -> None:
+    """Mark an inbound event as done and increment attempts."""
+    await db_pool.execute(
+        """
+        UPDATE inbound_events
+        SET status = 'done',
+            attempts = attempts + 1,
+            last_error = NULL
+        WHERE id = %s AND tenant_id = %s
+        """,
+        (event_row_id, tenant_id),
+    )
+
+
+@with_resilience()
+async def mark_inbound_event_failed(event_row_id: UUID, tenant_id: UUID, error_msg: str) -> None:
+    """Mark an inbound event as failed, increment attempts, and record last_error."""
+    await db_pool.execute(
+        """
+        UPDATE inbound_events
+        SET status = 'failed',
+            attempts = attempts + 1,
+            last_error = %s
+        WHERE id = %s AND tenant_id = %s
+        """,
+        (error_msg[:1000], event_row_id, tenant_id),
+    )
+
+
+@with_resilience()
+async def list_retryable_inbound_events(limit: int = 50) -> list[dict[str, Any]]:
+    """Fetch pending or retryable failed inbound events (attempts < 3) for startup sweep."""
+    return await db_pool.fetch_all(
+        """
+        SELECT id, tenant_id, source, idempotency_key, payload, status, attempts
+        FROM inbound_events
+        WHERE tenant_id IS NOT NULL
+          AND (status = 'pending' OR (status = 'failed' AND attempts < 3))
+        ORDER BY created_at ASC
+        LIMIT %s
+        """,
+        (limit,),
+    )

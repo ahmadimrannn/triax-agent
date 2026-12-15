@@ -98,7 +98,8 @@ class SlackAdapter(ChannelAdapter):
         if support_channel_id and event.get("channel") != support_channel_id:
             return True, "other_channel"
 
-        if not (event.get("text") or "").strip():
+        has_files = bool(event.get("files"))
+        if not (event.get("text") or "").strip() and not has_files:
             return True, "empty_text"
 
         return False, None
@@ -107,6 +108,12 @@ class SlackAdapter(ChannelAdapter):
         event = raw.get("event") if "event" in raw else raw
         external_id = str(raw.get("event_id") or event["ts"])
         thread_ref = str(event.get("thread_ts") or event["ts"])
+        has_attachments = bool(event.get("files"))
+        text_body = (event.get("text") or "").strip()
+        if not text_body and has_attachments:
+            text_body = "[Customer sent an attachment with no text]"
+        elif has_attachments:
+            text_body = f"{text_body}\n\n[Note: Customer included {len(event.get('files') or [])} attachment(s)]"
 
         return NormalizedTicket(
             tenant_id=self.tenant_id,
@@ -115,7 +122,8 @@ class SlackAdapter(ChannelAdapter):
             thread_ref=thread_ref,
             sender=str(event.get("user") or "unknown"),
             subject="",
-            body=(event.get("text") or "").strip(),
+            body=text_body,
+            has_attachments=has_attachments,
             metadata={"channel_id": str(event.get("channel") or "")},
         )
 
