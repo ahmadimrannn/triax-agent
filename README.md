@@ -1,173 +1,213 @@
 # Triax Agent
 
-A multi-tenant AI customer support agent that reads incoming tickets, researches the answer against a tenant's own documentation, drafts a reply, and only sends it automatically when it's actually confident, otherwise it holds for a human to approve.
+A multi-tenant AI customer support engine built with **FastAPI**, **LangGraph**, **Neon Postgres (`pgvector` + FTS)**, and **Next.js 16**. Triax ingests inbound support tickets from Gmail, Email Forwarding, Slack, and Webhooks, decomposes compound messages into independent issues, retrieves tenant-scoped documentation, drafts grounded replies, and enforces a **fail-closed deterministic safety gate** before any customer-facing message can be sent.
 
-This is not a single prompt wrapped around a vector database. It's a real multi-agent pipeline built on LangGraph, where each step, triage, retrieval, drafting, and the confidence gate, is its own node with its own responsibility, its own failure mode, and its own tests.
+---
 
-## Table of Contents
+## Why Triax Agent
 
-- [Why this exists](#why-this-exists)
-- [How a ticket moves through the system](#how-a-ticket-moves-through-the-system)
-- [Key features](#key-features)
-- [Architecture](#architecture)
-- [Tech stack](#tech-stack)
-- [Multi-tenancy](#multi-tenancy)
-- [Getting started](#getting-started)
-- [Project structure](#project-structure)
-- [Evaluation](#evaluation)
-- [Known limitations](#known-limitations)
-- [License](#license)
+Most AI support demos wrap a single prompt around a vector search. That breaks in production when:
+1. **A ticket contains multiple unrelated problems** (e.g., a failing webhook *and* a duplicate billing charge).
+2. **An LLM sounds confident while citing wrong or ungrounded context.**
+3. **Multi-tenant data leaks** occur because tenant filtering is left to ad-hoc application code.
 
-## Why this exists
+Triax is designed around three production invariants:
+- **Per-issue decomposition & review:** Tickets are split into independent issues, researched and drafted separately, and reviewed per issue before one unified reply is assembled and sent atomically.
+- **Deterministic authorization:** LLMs never self-authorize customer replies. A pure-Python confidence gate + cryptographic SHA-256 hash check (`verify_approval`) sits between generation and sending, enforced by a static AST contract test.
+- **Database-enforced multi-tenancy & idempotency:** Every tenant table is scoped by `tenant_id` (verified by cross-tenant integration tests and a static SQL audit), and inbound webhooks, job retries, and final customer sends are guarded by Postgres unique constraints.
 
-Most "AI support agent" demos are one LLM call with some retrieved text stuffed into the prompt. That works for a screenshot. It falls apart the moment a ticket mentions two unrelated problems, or the retrieved context is wrong, or the model is confident and wrong at the same time, which is the actual failure mode that costs a real business money and trust.
+---
 
-Triax is built around three constraints that most demos skip:
-
-- **A ticket can contain more than one problem.** A customer reporting a broken webhook and a duplicate charge in the same message is one ticket, not one issue. Triax classifies and researches each issue separately instead of collapsing them into whichever one the model noticed first.
-- **A confident-sounding answer is not the same as a correct one.** Nothing gets sent to a real customer without passing a confidence gate first. Low-confidence drafts are held for a human, not shipped anyway.
-- **Every tenant's data is isolated at the database level**, not just filtered in application code. One tenant's documents and tickets should be structurally unreachable from another tenant's queries, not just excluded by a `WHERE` clause someone might forget to add.
-
-## How a ticket moves through the system
+## How a Ticket Moves Through the System
 
 ```
-Ticket comes in
-      |
-      v
-+-------------+     classifies the ticket into one or more
-|   Triage    |     independent issues, each with its own
-|             |     category, urgency, and summary
-+------+------+
-       |
-       v
-+-------------+     runs a separate vector search per issue,
-|  Retrieval  |     scoped to the tenant, against that tenant's
-|             |     own ingested documentation
-+------+------+
-       |
-       v
-+-------------+     writes a proposed reply per issue, grounded
-|   Drafting  |     only in what retrieval actually returned,
-|             |     not the model's general knowledge
-+------+------+
-       |
-       v
-+-------------+     scores confidence using retrieval strength
-| Confidence  |     and the model's own self-rated confidence,
-|    Gate     |     never one signal alone
-+------+------+
-       |
-   +---+----+
-   v        v
- High      Low
-confidence confidence
-   |        |
-   v        v
-Auto-sent  Held for human review
-           (interrupt/resume, resolved
-            via a signed approval link)
+Inbound Ticket (Gmail / Email Forward / Slack / Webhook / API)
+      │
+      ▼
+┌───────────────────┐   Splits into 1+ independent issues, detects language
+│   triage_agent    │   & sentiment, persists `tickets` & `ticket_issues`
+└─────────┬─────────┘
+          │
+          ▼
+┌───────────────────┐   Hybrid search per issue: pgvector cosine distance
+│  retrieval_node   │   + Postgres ts_rank_cd (`search_tsv` GIN), scoped by tenant_id
+└─────────┬─────────┘
+          │
+          ▼
+┌───────────────────┐   Structured draft per issue grounded in retrieved chunks;
+│    draft_agent    │   preserves draft text for review if citations fail validation
+└─────────┬─────────┘
+          │
+          ▼
+┌───────────────────┐   Deterministic policy checks: attachments, prompt injection,
+│  confidence_gate  │   VIP/escalation, angry tone, blocked categories, exact citations,
+└─────────┬─────────┘   uncovered aspects, distance threshold, banned phrases, draft_hash
+          │
+     ┌────┴─────────────────────┐
+     ▼                          ▼
+  Pass (auto)              Hold / assist mode
+     │                          │
+     ▼                          ▼
+┌───────────────────┐    ┌───────────────────┐
+│     auto_send     │◄───│   human_review    │  LangGraph interrupt() in Postgres;
+│ verify_approval() │    │ (Per-Issue Queue) │  Approve / Edit / Reject per issue;
+│ adapter.send_reply│    └───────────────────┘  atomic `ticket_send_claims` lock
+└───────────────────┘                           + plain-code reply assembler
 ```
 
-Every step of this is traced end to end in Langfuse, so a support engineer, or a curious reviewer, can open any ticket and see exactly which chunks were retrieved, what the model was actually shown, and why the gate made the call it made. Nothing about the decision is a black box after the fact.
+---
 
-## Key features
+## Key Features
 
-- **Multi-agent LangGraph pipeline.** Triage, retrieval, drafting, and the confidence gate are separate nodes with their own state, not one long prompt.
-- **Multi-intent ticket handling.** A ticket with two unrelated problems produces two separately classified, separately researched, separately drafted issues, tracked in their own table.
-- **Confidence-gated auto-send.** Confidence comes from retrieval similarity and an explicit model self-rating together, never from self-rated confidence alone.
-- **Human-in-the-loop via interrupt and resume.** A held ticket survives a process restart, gets approved through a signed, single-use link, and resumes exactly where it paused, verified by diffing the resumed output against the original draft.
-- **Row-level multi-tenant isolation**, enforced at the database layer and checked by automated regression tests, not manual spot checks, across every query that touches ticket, document, or chunk data.
-- **Per-tenant configuration.** Confidence threshold, category taxonomy, and retrieval depth are settings per tenant, not constants shared across every customer.
-- **Full observability.** Every agent call and every gate decision is traced in Langfuse with real token counts, tagged by tenant from day one.
-- **A real review dashboard**, not a Postman collection: a tenant admin can log in, see only their own tenant's data, manage their knowledge base, review pending proposals, and see usage and cost broken down per tenant.
-- **Automated eval regression on config change.** If a tenant edits their docs or their confidence threshold through the dashboard, an eval run confirms answer quality didn't silently regress before the change goes live.
+- **Multi-Issue LangGraph Pipeline:** Decomposes compound tickets in `triage_agent_node`, runs isolated hybrid retrieval and drafting per issue, and preserves failed drafts (`status = 'failed'`) for human recovery.
+- **Deterministic Fail-Closed Gate:** Enforces category blocklists (`billing`, `security`), attachment holds, prompt-injection/escalation/banned-phrase checks, exact retrieved-chunk citation validation, worst-case cosine distance thresholds, and `draft_hash` / `final_hash` integrity verification.
+- **Per-Issue Human-in-the-Loop (HITL) Review:** Pauses via LangGraph `interrupt()` (`AsyncPostgresSaver`). Reviewers decide each issue independently (Approve, inline Edit, or Reject with required reason) in the Next.js Review Queue; once all issues are decided, `ticket_send_claims` guarantees exactly-once atomic assembly and delivery.
+- **Omnichannel Adapters & Durable Queues:** Unified `ChannelAdapter` registry supporting Gmail OAuth polling, Inbound Email Forwarding (Resend), Slack Events + Block Kit interactions (resolved via Slack `team_id`), and generic HMAC Webhooks, backed by Postgres `inbound_events` and a `FOR UPDATE SKIP LOCKED` `jobs` + `dead_letter_jobs` worker (`backend/worker.py`).
+- **Shadow, Assist & Auto Modes:** Run in `shadow` mode to measure `would_auto_send` accuracy without emailing customers, `assist` mode to require human sign-off on every reply, or `auto` mode for gated auto-sends.
+- **Multi-Tenant Auth & Hardening:** Neon Auth + HMAC-signed Next.js BFF proxy (`/api/backend/[...path]`) with Postgres nonce replay protection (`proxy_nonces`), scrypt Bearer tokens, `X-Superadmin-Key` / `X-Service-Key` separation, Fernet-encrypted OAuth tokens at rest, and strict production `CORS_ORIGINS` enforcement.
+- **Observability, Analytics & Evals:** End-to-end Langfuse tracing with PII redaction, per-tenant token/cost/accuracy reporting, 3-bucket (`correct`/`partial`/`wrong`) LLM-judge evals, and cached regression checks gating dashboard config updates.
 
-## Architecture
+---
 
-| Layer | Responsibility |
+## Tech Stack
+
+| Layer | Technology |
 |---|---|
-| Triage node | Classifies incoming ticket text into one or more issues, each with a category, urgency, and a standalone summary used later for retrieval |
-| Retrieval node | Runs one vector search per issue, scoped to `tenant_id`, against that tenant's `document_chunks` |
-| Drafting node | Writes a proposed reply per issue, grounded only in the chunks retrieval actually returned |
-| Confidence gate | Combines retrieval similarity and model self-confidence into a single send/hold decision, with no code path that bypasses it |
-| HITL layer | Pauses the graph on a held ticket via Postgres checkpointing, resumes it on approval through a signed HMAC link |
-| Dashboard | Tenant-scoped admin UI: review queue, knowledge base management, per-tenant config, usage and cost reporting |
+| **Backend API** | FastAPI, Python 3.12, `psycopg` 3 (`AsyncConnectionPool`) |
+| **Agent Orchestration** | LangGraph + `AsyncPostgresSaver` checkpointing |
+| **LLM & Embeddings** | Google Gemini (`LLM_MODEL_NAME`, `gemini-embedding-001` at 384 dims) |
+| **Database & Search** | Neon Postgres + `pgvector` (HNSW cosine) + `ts_rank_cd` GIN full-text |
+| **Background Jobs** | Postgres `FOR UPDATE SKIP LOCKED` queue (`backend/worker.py`) |
+| **Storage & Email** | Cloudflare R2 (raw docs), Gmail API, Resend (`EmailForwardAdapter`) |
+| **Frontend** | Next.js 16, React, TypeScript, Tailwind CSS, shadcn/ui, React Query |
+| **Authentication** | Neon Auth (`@neondatabase/auth`) + HMAC-signed BFF proxy + scrypt JWT |
+| **Observability** | Langfuse (`CallbackHandler` with PII redaction) |
 
-Every table (`tickets`, `ticket_issues`, `documents`, `document_chunks`) carries `tenant_id` from the very first schema migration, even before multi-tenancy was actually exercised, so proving isolation later was enforcement work, not a rewrite.
+---
 
-## Tech stack
+## Project Structure
 
-| Concern | Choice |
-|---|---|
-| Agent orchestration | LangGraph |
-| Database | Postgres (Neon), with the `pgvector` extension |
-| Vector search | HNSW index, cosine distance |
-| Embeddings | sentence-transformers/all-MiniLM-L6-v2 |
-| Tracing | Langfuse |
-| HITL persistence | LangGraph's interrupt/resume with Postgres checkpointing |
-| Backend | FastAPI, async throughout, psycopg 3 connection pool |
-| Deployment | Backend and frontend deployed as separate services |
-
-## Multi-tenancy
-
-Isolation is not "the application code always adds a tenant filter." It's tested directly: given tenant A's ticket, an automated regression suite asserts that zero chunks from tenant B or C can ever appear in retrieval results, run across every tenant-scoped query in the codebase, not just the ones that looked obviously risky.
-
-A single shared vector index across tenants doesn't automatically understand a `tenant_id` filter the way a normal indexed column does. Approximate nearest-neighbor search runs first, then the tenant filter is applied, then the result limit, which means a tenant with a small slice of a large shared table can, in principle, get weaker results than a tenant with a large slice. This is a known tuning point (raising `hnsw.ef_search` for filtered queries), documented here rather than left as a silent surprise for whoever scales this past a handful of demo tenants.
-
-## Getting started
-
-```bash
-# clone and install
-git clone <repo-url>
-cd triax-agent
-pip install -r requirements.txt
-
-# environment
-cp .env.example .env
-# fill in: DATABASE_URL, embedding model config, Langfuse keys, HMAC secret for approval links
-
-# database
-psql "$DATABASE_URL" -f migrations/001_initial_schema.sql
-psql "$DATABASE_URL" -f migrations/002_ticket_issues.sql
-
-# run
-uvicorn main:app --reload
-```
-
-<!-- Add real setup steps here once the dashboard's own install path exists -->
-
-## Project structure
-
-```
+```text
 triax-agent/
 ├── backend/
+│   ├── api/
+│   │   ├── main.py                # FastAPI app, CORS, webhooks, ticket & tenant endpoints
+│   │   └── dashboard_routes.py    # Tenant-scoped /auth/* and /dashboard/* endpoints
+│   ├── config/                    # Settings (env-configurable RPM/model), LLM limiter, TenantConfig
+│   ├── evals/                     # 3-bucket LLM judge evals & cached config regression checks
 │   ├── graph/
-│   │   ├── nodes/          # triage, retrieval, drafting, confidence gate
-│   │   ├── state/          # AgentState and related types
-│   │   ├── schemas/        # structured LLM output schemas
-│   │   └── prompts/        # prompt templates per node
-│   ├── tools/
-│   │   ├── database/       # ticket_actions, retrieve_chunks, chunking
-│   │   └── db_pool.py      # shared async Postgres connection pool
-│   ├── config/              # settings, LLM client config
-│   └── main.py
-├── frontend/                 # dashboard: review queue, KB management, config, usage
-├── migrations/
-└── tests/
+│   │   ├── graph_builder.py       # LangGraph state graph wiring
+│   │   ├── graph_executor.py      # Execution, resume, and failure-to-job-queue recovery
+│   │   ├── gate.py                # Deterministic confidence gate & draft_hash verification
+│   │   ├── assembler.py           # Deterministic multi-issue reply assembler & final_hash
+│   │   ├── nodes/                 # triage, retrieval, draft, confidence_gate, auto_send, human_review
+│   │   ├── prompts/               # Triage and grounded drafting prompts
+│   │   ├── schemas/               # Pydantic structured output schemas
+│   │   └── state/                 # AgentState TypedDict
+│   ├── integrations/              # ChannelAdapter registry: gmail, email_forward, slack, webhook
+│   ├── migrations/                # Additive SQL migrations (001 through 017)
+│   ├── tools/                     # db_pool, chunking, hybrid retrieval, proposals, jobs, analytics
+│   ├── utils/                     # Auth, crypto (Fernet), resilience (429 retryDelay), safety, embeddings
+│   ├── tests/                     # Pytest suite (unit, contract, auth audit, isolation, concurrency)
+│   ├── worker.py                  # Background job & Gmail poller worker
+│   └── run_tests.sh               # Default test suite runner (excludes live_llm)
+└── frontend/
+    ├── app/
+    │   ├── (marketing)/           # Landing page & legal/pricing pages
+    │   ├── (auth)/                # Sign-in, sign-up, OTP, password reset
+    │   ├── api/backend/[...path]/ # Signed BFF proxy to FastAPI
+    │   └── dashboard/             # Overview, Review Queue, Tickets, KB, Analytics, Evals, Settings
+    ├── components/                # Sidebar, shadcn/ui primitives, charts, marketing components
+    └── lib/                       # Typed API client, React Query hooks, review helpers & unit tests
 ```
 
-## Evaluation
+---
 
-Draft quality is scored against real, previously resolved tickets using a judge LLM, graded on a three-bucket scale, correct, partial, or wrong, rather than a raw pass/fail, since "close but missing a caveat" and "confidently wrong" are very different failures that a binary score would hide from each other.
+## Getting Started
 
-<!-- Fill in actual eval set size and score once Phase 9/10 (evals and demo) is run -->
+### Prerequisites
+- Python 3.12+ (`uv` or `venv`)
+- Node.js 20+
+- Neon Postgres (or Postgres 15+ with `pgvector`)
+- Google Gemini API key
 
-## Known limitations
+### 1. Database Migrations
+Apply all SQL migrations in `backend/migrations/` in numeric order (`001` through `017`) against your Postgres database:
 
-- Retrieval currently issues one embedding query per detected issue. It does not yet reason across issues, so two issues that are actually related (a plan downgrade that caused both a billing question and an access question) are still researched independently.
-- The confidence gate's threshold is tuned empirically against real distance and confidence data, not derived analytically, and needs revisiting any time the embedding model or chunking strategy changes.
-- Chunk size is currently fixed per tenant rather than tuned per document type; a knowledge base with very short, dense sections and one with long narrative sections may not be equally well served by the same setting.
+```bash
+for f in backend/migrations/*.sql; do
+  psql "$POSTGRES_URI" -f "$f"
+done
+```
 
-## License
+### 2. Backend Setup
+Create `backend/.env` with your environment configuration:
 
-<!-- Choose a license and update this section -->
+```env
+POSTGRES_URI=postgresql://...
+GEMINI_API_KEY=...
+LLM_MODEL_NAME=gemini-2.5-flash-lite
+GEMINI_RPM=15
+GEMINI_EMBEDDING_RPM=60
+GEMINI_EMBEDDING_CONCURRENCY=5
+
+DASHBOARD_AUTH_SECRET=<high-entropy-secret>
+SUPERADMIN_API_KEY=<high-entropy-secret>
+SERVICE_API_KEY=<high-entropy-secret>
+APPROVAL_HMAC_SECRET=<high-entropy-secret>
+CREDENTIALS_ENCRYPTION_KEY=<fernet-key>
+
+CORS_ORIGINS=http://localhost:3000
+ENVIRONMENT=development
+```
+
+Install dependencies and start the API + worker:
+
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+
+uvicorn api.main:app --reload --port 8000
+# In a separate terminal:
+python worker.py
+```
+
+### 3. Frontend Setup
+Configure `frontend/.env.local` (Neon Auth URL/keys, `BACKEND_API_URL=http://localhost:8000`, and the same `DASHBOARD_AUTH_SECRET`), then run:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+---
+
+## Testing & Verification
+
+- **Backend default suite** (skips `@pytest.mark.live_llm` by default in `pyproject.toml`):
+  ```bash
+  cd backend
+  pytest -v --tb=short
+  ```
+  *Latest verified run:* `131 passed, 0 failed` (covering gate invariants, AST send-path contract, route auth audit, 3-tenant isolation + SQL audit, per-issue review & send-race locks, `429` retry/dead-letter recovery, proxy nonce replay, and DB pool concurrency).
+
+- **Frontend checks:**
+  ```bash
+  cd frontend
+  npm run typecheck
+  npm run lint
+  npm test
+  ```
+  *Latest verified run:* `0` TypeScript errors, `0` ESLint errors, `4 passed` unit tests.
+
+---
+
+## Known Limitations
+
+- **Single-turn ticket workflow:** Designed for asynchronous email/Slack/webhook tickets rather than stateful multi-turn live web chat.
+- **Checkpointer lock under high concurrency:** LangGraph's `AsyncPostgresSaver` uses a single `asyncio.Lock` per saver instance, which serializes checkpoint DB writes across concurrent requests.
+- **Shared HNSW post-filtering:** Global `pgvector` HNSW indexes apply `WHERE tenant_id = %s` after ANN traversal; high-scale multi-tenancy should tune `hnsw.ef_search` or partition `document_chunks` by `tenant_id`.
+- **Action tools are interfaces/mocks:** `CustomerContextProvider` and `ActionTool` interfaces exist in `backend/integrations/context_and_actions.py`, but live external refund/CRM connectors are not yet wired.
