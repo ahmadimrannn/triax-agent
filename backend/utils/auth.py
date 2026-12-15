@@ -23,6 +23,12 @@ class AuthenticatedAdmin:
     role: str
 
 
+@dataclass(frozen=True)
+class ProcessTicketAuth:
+    is_service: bool
+    admin: AuthenticatedAdmin | None = None
+
+
 def _get_auth_secret() -> bytes:
     secret = os.getenv("DASHBOARD_AUTH_SECRET") or os.getenv("APPROVAL_HMAC_SECRET") or os.getenv("CREDENTIALS_ENCRYPTION_KEY")
     if not secret:
@@ -151,3 +157,42 @@ async def get_current_admin(
         )
 
     raise HTTPException(status_code=401, detail="Missing authorization credentials.")
+
+
+async def require_superadmin(
+    x_superadmin_key: str | None = Header(default=None),
+) -> bool:
+    """Verify X-Superadmin-Key header against SUPERADMIN_API_KEY in constant time."""
+    expected = os.getenv("SUPERADMIN_API_KEY", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="SUPERADMIN_API_KEY is not configured.")
+    if not x_superadmin_key or not hmac.compare_digest(x_superadmin_key, expected):
+        raise HTTPException(status_code=403, detail="Invalid superadmin key.")
+    return True
+
+
+async def get_process_ticket_auth(
+    x_service_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+    x_neon_user_email: str | None = Header(default=None),
+    x_neon_user_name: str | None = Header(default=None),
+    x_neon_ts: str | None = Header(default=None),
+    x_neon_sig: str | None = Header(default=None),
+) -> ProcessTicketAuth:
+    """Allow either X-Service-Key (for scripts/tests) or an authenticated admin."""
+    if x_service_key is not None:
+        expected = os.getenv("SERVICE_API_KEY", "")
+        if not expected:
+            raise HTTPException(status_code=503, detail="SERVICE_API_KEY is not configured.")
+        if not hmac.compare_digest(x_service_key, expected):
+            raise HTTPException(status_code=403, detail="Invalid service key.")
+        return ProcessTicketAuth(is_service=True, admin=None)
+
+    admin = await get_current_admin(
+        authorization=authorization,
+        x_neon_user_email=x_neon_user_email,
+        x_neon_user_name=x_neon_user_name,
+        x_neon_ts=x_neon_ts,
+        x_neon_sig=x_neon_sig,
+    )
+    return ProcessTicketAuth(is_service=False, admin=admin)

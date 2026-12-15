@@ -99,6 +99,7 @@ async def test_three_tenant_vector_and_pipeline_isolation():
             assert "SECRET_ALPHA" in a_chunks[0]["chunk_text"]
     finally:
         for tid in created_tenants:
+            await db_pool.execute("DELETE FROM tenant_admins WHERE tenant_id = %s", (tid,))
             await db_pool.execute("DELETE FROM proposals WHERE tenant_id = %s", (tid,))
             await db_pool.execute("DELETE FROM ticket_issues WHERE ticket_id IN (SELECT id FROM tickets WHERE tenant_id = %s)", (tid,))
             await db_pool.execute("DELETE FROM tickets WHERE tenant_id = %s", (tid,))
@@ -129,7 +130,16 @@ async def test_cross_tenant_api_and_decision_isolation():
         # Cross-tenant claim_proposal_decision must return False
         assert await claim_proposal_decision(ticket_a, t_b, "approved", "attacker") is False
 
+        import os
         from api.main import app
+        from tools.database.admins import create_tenant_admin, get_admin_by_email
+        from utils.auth import create_access_token
+
+        os.environ.setdefault("DASHBOARD_AUTH_SECRET", "test-isolation-secret")
+        email_b = f"iso_b_{uuid.uuid4().hex[:8]}@example.com"
+        await create_tenant_admin(t_b, email_b, "pw12345678", "Iso B")
+        admin_b = await get_admin_by_email(email_b)
+        hdr_b = {"Authorization": f"Bearer {create_access_token(admin_b)}"}
 
         with (
             patch("api.main.init_db_pool", new=AsyncMock()),
@@ -137,20 +147,25 @@ async def test_cross_tenant_api_and_decision_isolation():
             patch("api.main.build_graph", return_value=MagicMock()),
         ):
             with TestClient(app) as client:
-                resp_list_b = client.get(f"/tickets?tenant_id={t_b}")
+                resp_list_b = client.get(f"/tickets?tenant_id={t_b}", headers=hdr_b)
                 assert resp_list_b.status_code == 200
                 assert all(t["id"] != str(ticket_a) for t in resp_list_b.json()["tickets"])
 
-                resp_get_cross = client.get(f"/tickets/{ticket_a}?tenant_id={t_b}")
+                resp_get_cross = client.get(f"/tickets/{ticket_a}?tenant_id={t_b}", headers=hdr_b)
                 assert resp_get_cross.status_code == 404
 
                 resp_decide_cross = client.post(
                     f"/tickets/{ticket_a}/decide",
                     json={"tenant_id": str(t_b), "action": "approve", "reviewer": "attacker"},
+                    headers=hdr_b,
                 )
                 assert resp_decide_cross.status_code == 409
+
+                # Passing tenant A's id with tenant B's token must return 403
+                assert client.get(f"/tickets?tenant_id={t_a}", headers=hdr_b).status_code == 403
     finally:
         for tid in created_tenants:
+            await db_pool.execute("DELETE FROM tenant_admins WHERE tenant_id = %s", (tid,))
             await db_pool.execute("DELETE FROM proposals WHERE tenant_id = %s", (tid,))
             await db_pool.execute("DELETE FROM ticket_issues WHERE ticket_id IN (SELECT id FROM tickets WHERE tenant_id = %s)", (tid,))
             await db_pool.execute("DELETE FROM tickets WHERE tenant_id = %s", (tid,))

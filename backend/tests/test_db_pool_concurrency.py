@@ -14,7 +14,8 @@ from tools import db_pool
 
 
 @pytest.mark.asyncio
-async def test_15_concurrent_process_ticket_calls_no_pool_timeout():
+async def test_15_concurrent_process_ticket_calls_no_pool_timeout(monkeypatch):
+    monkeypatch.setenv("SERVICE_API_KEY", "test-service-key")
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
@@ -49,6 +50,7 @@ async def test_15_concurrent_process_ticket_calls_no_pool_timeout():
                     client.post(
                         "/tickets/process",
                         json={"tenant_id": tenant_id, "ticket_text": f"Concurrency test ticket {i} {uuid.uuid4()}"},
+                        headers={"X-Service-Key": "test-service-key"},
                     )
                     for i in range(15)
                 ]

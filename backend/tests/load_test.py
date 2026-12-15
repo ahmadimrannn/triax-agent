@@ -22,6 +22,7 @@ async def run_load_test(url: str, tenant_id: str, total: int, concurrency: int) 
                 resp = await client.post(
                     url,
                     json={"tenant_id": tenant_id, "ticket_text": f"Load test ticket #{idx}: how do rate limits work?"},
+                    headers={"X-Service-Key": os.getenv("SERVICE_API_KEY", "")},
                 )
                 dt = time.perf_counter() - t0
                 latencies.append(dt)
