@@ -33,6 +33,8 @@ export default function OverviewPage() {
     .slice(0, 5);
 
   const oldestAge = topAttention[0] ? formatRelativeTime(topAttention[0].created_at) : "None";
+  const waitingCount = usage.data?.pending_review_count ?? pendingItems.length;
+  const failedCount = usage.data?.failed_count ?? 0;
 
   return (
     <div className="space-y-6">
@@ -78,11 +80,17 @@ export default function OverviewPage() {
         />
         <KpiCard
           label="Waiting for review"
-          value={pendingItems.length}
+          value={waitingCount}
           numeric
           icon={ShieldAlert}
-          loading={queue.isPending}
-          helper={pendingItems.length > 0 ? `Oldest: ${oldestAge}` : "All caught up"}
+          loading={queue.isPending && usage.isPending}
+          helper={
+            failedCount > 0
+              ? `${failedCount} failed · ${waitingCount > 0 ? `Oldest: ${oldestAge}` : "All caught up"}`
+              : waitingCount > 0
+                ? `Oldest: ${oldestAge}`
+                : "All caught up"
+          }
         />
         <KpiCard
           label="Estimated cost"
@@ -122,27 +130,35 @@ export default function OverviewPage() {
               />
             ) : (
               <div className="divide-y">
-                {topAttention.map((item) => (
-                  <Link
-                    key={item.proposal_id}
-                    href={`/dashboard/review?ticket=${item.ticket_id}`}
-                    className="flex items-center justify-between gap-4 py-3 transition-colors hover:bg-muted/40 px-2 rounded-md"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <UrgencyBadge urgency={item.urgency} />
-                        <Badge variant="outline" className="capitalize">
-                          {item.category}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">
-                          {formatRelativeTime(item.created_at)}
-                        </span>
+                {topAttention.map((item) => {
+                  const topIssue = item.issues[0];
+                  return (
+                    <Link
+                      key={item.ticket_id}
+                      href={`/dashboard/review?ticket=${item.ticket_id}`}
+                      className="flex items-center justify-between gap-4 py-3 transition-colors hover:bg-muted/40 px-2 rounded-md"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                          {topIssue && <UrgencyBadge urgency={topIssue.urgency} />}
+                          {topIssue && (
+                            <Badge variant="outline" className="capitalize">
+                              {topIssue.category}
+                            </Badge>
+                          )}
+                          <Badge variant="secondary" className="tabular-nums">
+                            {item.decided_count}/{item.total_issues}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">
+                            {formatRelativeTime(item.created_at)}
+                          </span>
+                        </div>
+                        <p className="truncate text-sm text-foreground">{item.ticket_body}</p>
                       </div>
-                      <p className="truncate text-sm text-foreground">{item.ticket_body}</p>
-                    </div>
-                    <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  </Link>
-                ))}
+                      <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </CardContent>

@@ -18,8 +18,11 @@ function signNeonProxyHeaders(email: string, name: string): Record<string, strin
 }
 
 async function proxyRequest(request: NextRequest, params: Promise<{ path: string[] }>) {
-  const sessionResult = await auth.getSession();
-  const user = (sessionResult as any)?.data?.user || (sessionResult as any)?.user;
+  const sessionResult = (await auth.getSession()) as {
+    data?: { user?: { email?: string; name?: string } };
+    user?: { email?: string; name?: string };
+  } | null;
+  const user = sessionResult?.data?.user || sessionResult?.user;
   if (!user?.email) {
     return NextResponse.json({ detail: "Unauthorized. Please sign in." }, { status: 401 });
   }
@@ -51,9 +54,10 @@ async function proxyRequest(request: NextRequest, params: Promise<{ path: string
       status: backendResp.status,
       headers: { "content-type": backendResp.headers.get("content-type") || "application/json" },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "connection failed";
     return NextResponse.json(
-      { detail: `Backend unreachable at ${BACKEND_URL}: ${err?.message || "connection failed"}` },
+      { detail: `Backend unreachable at ${BACKEND_URL}: ${msg}` },
       { status: 502 }
     );
   }

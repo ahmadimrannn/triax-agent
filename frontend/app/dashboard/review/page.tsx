@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Clock,
   HelpCircle,
@@ -28,77 +30,117 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useDecideReview, useReviewQueue } from "@/lib/api/queries";
-import type { ReviewQueueItem } from "@/lib/api/types";
-import { ageMinutes, formatRelativeTime } from "@/lib/format";
+import { useDecideReview, useReviewPreview, useReviewQueue } from "@/lib/api/queries";
+import type { ReviewIssueItem, ReviewQueueTicket } from "@/lib/api/types";
+import { formatRelativeTime } from "@/lib/format";
+import {
+  canApproveIssue,
+  canSubmitReject,
+  formatDecisionProgress,
+  sortReviewTickets,
+} from "@/lib/review-utils";
 import { cn } from "@/lib/utils";
-
-const URGENCY_ORDER: Record<string, number> = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-};
-
-const SLA_WARNING_MINUTES = 60;
 
 export default function ReviewQueuePage() {
   const queue = useReviewQueue();
   const decideMutation = useDecideReview();
 
-  const sortedItems = useMemo(() => {
-    const raw = queue.data?.items ?? [];
-    return [...raw].sort((a, b) => {
-      const ua = URGENCY_ORDER[a.urgency?.toLowerCase()] ?? 9;
-      const ub = URGENCY_ORDER[b.urgency?.toLowerCase()] ?? 9;
-      if (ua !== ub) return ua - ub;
-      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-    });
-  }, [queue.data?.items]);
+  const sortedTickets = useMemo(
+    () => sortReviewTickets(queue.data?.items ?? []),
+    [queue.data?.items]
+  );
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [hoveredChunkId, setHoveredChunkId] = useState<string | null>(null);
-  const [rejectOpen, setRejectOpen] = useState(false);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
+  const [activeIssueId, setActiveIssueId] = useState<string>("0");
+  const [editingIssueId, setEditingIssueId] = useState<string | null>(null);
+  const [editDraftMap, setEditDraftMap] = useState<Record<string, string>>({});
+  const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
+  const [rejectTargetIssue, setRejectTargetIssue] = useState<ReviewIssueItem | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
-  const selected: ReviewQueueItem | null = useMemo(() => {
-    if (!sortedItems.length) return null;
-    return sortedItems.find((i) => i.proposal_id === selectedId) ?? sortedItems[0];
-  }, [sortedItems, selectedId]);
+  const chunkRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  const selectedIndex = selected
-    ? sortedItems.findIndex((i) => i.proposal_id === selected.proposal_id)
-    : -1;
+  const selected: ReviewQueueTicket | null = useMemo(() => {
+    if (!sortedTickets.length) return null;
+    return sortedTickets.find((t) => t.ticket_id === selectedTicketId) ?? sortedTickets[0];
+  }, [sortedTickets, selectedTicketId]);
 
-  const handleApprove = useCallback(
-    async (item: ReviewQueueItem) => {
+  const activeIssue: ReviewIssueItem | null = useMemo(() => {
+    if (!selected?.issues?.length) return null;
+    return selected.issues.find((i) => i.issue_id === activeIssueId) ?? selected.issues[0];
+  }, [selected, activeIssueId]);
+
+  const preview = useReviewPreview(selected?.ticket_id);
+
+  const handleSelectTicket = useCallback((ticketId: string) => {
+    setSelectedTicketId(ticketId);
+    setActiveIssueId("0");
+    setEditingIssueId(null);
+    setHighlightedChunkId(null);
+    setMobileShowDetail(true);
+  }, []);
+
+  const handleApproveIssue = useCallback(
+    async (ticket: ReviewQueueTicket, issue: ReviewIssueItem, editedText?: string) => {
+      if (!canApproveIssue(issue, editedText)) {
+        toast.error("Cannot approve an empty draft. Edit the draft or reject the issue.");
+        return;
+      }
       try {
-        await decideMutation.mutateAsync({ ticketId: item.ticket_id, action: "approve" });
-        toast.success("Draft approved and sent to customer.");
+        const res = await decideMutation.mutateAsync({
+          ticketId: ticket.ticket_id,
+          issue_id: issue.issue_id,
+          action: "approve",
+          edited_text: editedText !== undefined ? editedText : undefined,
+        });
+        setEditingIssueId(null);
+        if (res.all_decided) {
+          toast.success("All issues decided — final reply processed.");
+          setMobileShowDetail(false);
+        } else {
+          toast.success(`Issue ${Number(issue.issue_id) + 1} approved (${res.decided_count} of ${res.total_issues} decided).`);
+        }
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to approve draft.");
+        toast.error(err instanceof Error ? err.message : "Failed to approve issue.");
       }
     },
     [decideMutation]
   );
 
   const handleConfirmReject = useCallback(async () => {
-    if (!selected) return;
+    if (!selected || !rejectTargetIssue || !canSubmitReject(rejectReason)) return;
     try {
-      await decideMutation.mutateAsync({ ticketId: selected.ticket_id, action: "reject" });
-      toast.success("Draft rejected.");
-      setRejectOpen(false);
+      const res = await decideMutation.mutateAsync({
+        ticketId: selected.ticket_id,
+        issue_id: rejectTargetIssue.issue_id,
+        action: "reject",
+        reject_reason: rejectReason.trim(),
+      });
+      setRejectTargetIssue(null);
       setRejectReason("");
+      if (res.all_decided) {
+        toast.success("All issues decided — ticket finalized.");
+        setMobileShowDetail(false);
+      } else {
+        toast.success(`Issue ${Number(rejectTargetIssue.issue_id) + 1} rejected (${res.decided_count} of ${res.total_issues} decided).`);
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to reject draft.");
+      toast.error(err instanceof Error ? err.message : "Failed to reject issue.");
     }
-  }, [decideMutation, selected]);
+  }, [decideMutation, selected, rejectTargetIssue, rejectReason]);
+
+  const handleCitationClick = useCallback((chunkId: string) => {
+    setHighlightedChunkId(chunkId);
+    const el = chunkRefs.current[chunkId];
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, []);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -112,38 +154,39 @@ export default function ReviewQueuePage() {
         setShortcutsOpen((v) => !v);
         return;
       }
-      if (!sortedItems.length) return;
+      if (!selected || !selected.issues.length) return;
 
+      const idx = selected.issues.findIndex((i) => i.issue_id === activeIssue?.issue_id);
       if (e.key.toLowerCase() === "j") {
         e.preventDefault();
-        const next = sortedItems[Math.min(sortedItems.length - 1, selectedIndex + 1)];
-        if (next) setSelectedId(next.proposal_id);
+        const next = selected.issues[Math.min(selected.issues.length - 1, Math.max(0, idx) + 1)];
+        if (next) setActiveIssueId(next.issue_id);
       } else if (e.key.toLowerCase() === "k") {
         e.preventDefault();
-        const prev = sortedItems[Math.max(0, selectedIndex - 1)];
-        if (prev) setSelectedId(prev.proposal_id);
-      } else if (e.key.toLowerCase() === "a" && selected && !rejectOpen) {
+        const prev = selected.issues[Math.max(0, idx - 1)];
+        if (prev) setActiveIssueId(prev.issue_id);
+      } else if (e.key.toLowerCase() === "a" && activeIssue && !rejectTargetIssue) {
         e.preventDefault();
-        handleApprove(selected);
-      } else if (e.key.toLowerCase() === "r" && selected && !rejectOpen) {
+        handleApproveIssue(selected, activeIssue);
+      } else if (e.key.toLowerCase() === "r" && activeIssue && !rejectTargetIssue) {
         e.preventDefault();
-        setRejectOpen(true);
+        setRejectTargetIssue(activeIssue);
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [sortedItems, selectedIndex, selected, rejectOpen, handleApprove]);
+  }, [selected, activeIssue, rejectTargetIssue, handleApproveIssue]);
 
   return (
     <div className="space-y-4">
       <PageHeader
         title="Review Queue"
-        description="Inspect held drafts, verify cited sources, and approve or reject before anything reaches a customer."
+        description="Decide every issue on a ticket. Nothing is sent until all issues are decided."
         actions={
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="tabular-nums">
-              {sortedItems.length} pending
+              {sortedTickets.length} pending tickets
             </Badge>
             <Button
               variant="outline"
@@ -164,269 +207,466 @@ export default function ReviewQueuePage() {
 
       {queue.isPending ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <Skeleton className="h-[520px] rounded-xl" />
-          <Skeleton className="h-[520px] rounded-xl lg:col-span-2" />
+          <Skeleton className="h-96 rounded-xl" />
+          <Skeleton className="h-96 rounded-xl lg:col-span-2" />
         </div>
-      ) : sortedItems.length === 0 ? (
+      ) : sortedTickets.length === 0 ? (
         <EmptyState
           icon={Inbox}
           title="Inbox zero"
           description="Nothing is waiting for human review right now."
         />
       ) : (
-        <div className="rounded-xl border bg-card">
-          <ResizablePanelGroup orientation="horizontal" className="min-h-[600px]">
-            {/* Left: Queue list */}
-            <ResizablePanel defaultSize={28} minSize={20}>
-              <ScrollArea className="h-[600px]">
-                <div className="divide-y p-2">
-                  {sortedItems.map((item) => {
-                    const isSelected = selected?.proposal_id === item.proposal_id;
-                    const age = ageMinutes(item.created_at);
-                    const slaWarn = age >= SLA_WARNING_MINUTES;
-                    return (
-                      <button
-                        key={item.proposal_id}
-                        type="button"
-                        onClick={() => setSelectedId(item.proposal_id)}
-                        className={cn(
-                          "w-full rounded-lg p-3 text-left transition-colors",
-                          isSelected
-                            ? "bg-primary/10 ring-1 ring-primary/40"
-                            : "hover:bg-muted/60"
-                        )}
-                      >
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <UrgencyBadge urgency={item.urgency} />
-                            <Badge variant="outline" className="capitalize">
-                              {item.category}
-                            </Badge>
-                          </div>
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 text-xs tabular-nums",
-                              slaWarn ? "font-medium text-status-warning" : "text-muted-foreground"
-                            )}
-                          >
-                            <Clock className="size-3" aria-hidden="true" />
-                            {formatRelativeTime(item.created_at)}
-                          </span>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:h-[calc(100vh-11rem)] lg:min-h-96">
+          {/* Left: Ticket List */}
+          <div
+            className={cn(
+              "rounded-xl border bg-card lg:col-span-3 lg:flex lg:flex-col lg:min-h-0",
+              mobileShowDetail ? "hidden lg:flex" : "block"
+            )}
+          >
+            <ScrollArea className="h-full max-h-96 lg:max-h-none lg:flex-1">
+              <div className="divide-y p-2">
+                {sortedTickets.map((ticket) => {
+                  const isSelected = selected?.ticket_id === ticket.ticket_id;
+                  const topIssue = ticket.issues[0];
+                  return (
+                    <button
+                      key={ticket.ticket_id}
+                      type="button"
+                      onClick={() => handleSelectTicket(ticket.ticket_id)}
+                      className={cn(
+                        "w-full rounded-lg p-3 text-left transition-colors",
+                        isSelected ? "bg-primary/10 ring-1 ring-primary/40" : "hover:bg-muted/60"
+                      )}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {topIssue && <UrgencyBadge urgency={topIssue.urgency} />}
+                          <Badge variant="outline" className="tabular-nums">
+                            {ticket.decided_count}/{ticket.total_issues} decided
+                          </Badge>
                         </div>
-                        <p className="line-clamp-2 text-sm text-foreground">{item.ticket_body}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {item.grounding_status === "grounded"
-                            ? "Held by category policy"
-                            : item.grounding_status === "partial"
-                              ? "Partial doc coverage"
-                              : "Insufficient evidence"}
-                        </p>
-                      </button>
-                    );
-                  })}
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 text-xs tabular-nums",
+                            ticket.sla_breached
+                              ? "font-medium text-status-warning"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          <Clock className="size-3" aria-hidden="true" />
+                          {formatRelativeTime(ticket.created_at)}
+                        </span>
+                      </div>
+                      {ticket.subject && (
+                        <p className="truncate text-xs font-medium text-foreground">{ticket.subject}</p>
+                      )}
+                      <p className="line-clamp-2 text-sm text-foreground">{ticket.ticket_body}</p>
+                      {ticket.sender && (
+                        <p className="mt-1 truncate text-xs text-muted-foreground">{ticket.sender}</p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </ScrollArea>
+          </div>
+
+          {/* Center: Ticket + Per-Issue Breakdown + Final Message Preview */}
+          <div
+            className={cn(
+              "rounded-xl border bg-card lg:col-span-6 lg:flex lg:flex-col lg:min-h-0",
+              mobileShowDetail ? "block" : "hidden lg:flex"
+            )}
+          >
+            {selected && (
+              <>
+                <div className="flex items-center justify-between border-b px-4 py-2.5 lg:hidden">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setMobileShowDetail(false)}
+                    className="gap-1.5"
+                  >
+                    <ArrowLeft className="size-4" aria-hidden="true" />
+                    Back to queue
+                  </Button>
+                  <Badge variant="outline" className="tabular-nums">
+                    {selected.decided_count}/{selected.total_issues} decided
+                  </Badge>
                 </div>
-              </ScrollArea>
-            </ResizablePanel>
 
-            <ResizableHandle withHandle />
-
-            {/* Center: Ticket + Draft + Actions */}
-            <ResizablePanel defaultSize={44} minSize={30}>
-              {selected && (
-                <div className="flex h-[600px] flex-col justify-between">
-                  <ScrollArea className="flex-1 p-5">
-                    <div className="space-y-5">
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between">
-                          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Customer message
-                          </span>
+                <ScrollArea className="lg:flex-1 p-4">
+                  <div className="space-y-5">
+                    {/* Customer message + sender/subject */}
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Customer message
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {selected.sender && (
+                            <span className="text-xs text-muted-foreground">{selected.sender}</span>
+                          )}
                           {selected.ticket_source && (
                             <Badge variant="outline" className="capitalize">
                               {selected.ticket_source}
                             </Badge>
                           )}
                         </div>
-                        <div className="rounded-lg border bg-muted/40 p-3.5 text-sm leading-relaxed whitespace-pre-wrap">
-                          {selected.ticket_body}
-                        </div>
                       </div>
-
-                      {selected.issue_summary && (
-                        <div>
-                          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Triaged issue
-                          </span>
-                          <p className="mt-1 text-sm text-foreground">{selected.issue_summary}</p>
-                        </div>
+                      {selected.subject && (
+                        <p className="text-sm font-medium text-foreground">{selected.subject}</p>
                       )}
-
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Proposed reply
-                          </span>
-                          <GroundingBadge status={selected.grounding_status} />
-                        </div>
-                        <div className="rounded-lg border bg-background p-3.5 text-sm leading-relaxed whitespace-pre-wrap">
-                          {selected.draft_text?.trim() ? (
-                            selected.draft_text
-                          ) : (
-                            <span className="italic text-muted-foreground">
-                              No draft generated — not enough matching documentation.
-                            </span>
-                          )}
-                        </div>
-
-                        {(selected.citations?.length ?? 0) > 0 && (
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs text-muted-foreground">Citations:</span>
-                            {selected.citations.map((cid, idx) => (
-                              <button
-                                key={cid}
-                                type="button"
-                                onMouseEnter={() => setHoveredChunkId(cid)}
-                                onMouseLeave={() => setHoveredChunkId(null)}
-                                className="inline-flex items-center rounded-md border bg-brand-accent/15 px-2 py-0.5 font-mono text-xs text-foreground transition-colors hover:bg-brand-accent/30"
-                              >
-                                [{idx + 1}]
-                              </button>
-                            ))}
-                          </div>
-                        )}
+                      <div className="rounded-lg border bg-muted/40 p-3.5 text-sm leading-relaxed whitespace-pre-wrap">
+                        {selected.ticket_body}
                       </div>
-
-                      {(selected.uncovered_aspects?.length ?? 0) > 0 && (
-                        <div className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-3.5">
-                          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-status-warning">
-                            <ShieldAlert className="size-4" aria-hidden="true" />
-                            Why held / uncovered aspects
-                          </div>
-                          <ul className="list-disc space-y-1 pl-4 text-xs text-foreground">
-                            {selected.uncovered_aspects.map((u, idx) => (
-                              <li key={idx}>{u}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  </ScrollArea>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/20 p-4">
-                    <div className="flex items-center gap-2">
-                      <Button
-                        disabled={decideMutation.isPending}
-                        onClick={() => handleApprove(selected)}
-                        className="gap-1.5"
-                      >
-                        <CheckCircle2 className="size-4" aria-hidden="true" />
-                        Approve & send
-                        <Kbd className="ml-1 hidden sm:inline-flex">A</Kbd>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        disabled={decideMutation.isPending}
-                        onClick={() => setRejectOpen(true)}
-                        className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <XCircle className="size-4" aria-hidden="true" />
-                        Reject
-                        <Kbd className="ml-1 hidden sm:inline-flex">R</Kbd>
-                      </Button>
                     </div>
 
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button variant="ghost" size="sm" disabled className="gap-1.5" />
-                        }
-                      >
-                        <Pencil className="size-3.5" aria-hidden="true" />
-                        Edit draft
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        Inline editing unlocks after backend draft-hash support lands.
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-                </div>
-              )}
-            </ResizablePanel>
-
-            <ResizableHandle withHandle />
-
-            {/* Right: Cited Sources */}
-            <ResizablePanel defaultSize={28} minSize={20}>
-              <div className="flex h-[600px] flex-col">
-                <div className="border-b px-4 py-3">
-                  <h2 className="text-sm font-medium text-foreground">
-                    Cited sources ({selected?.retrieved_chunks?.length ?? 0})
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Hover a citation chip to highlight its passage.
-                  </p>
-                </div>
-                <ScrollArea className="flex-1 p-4">
-                  {selected?.retrieved_chunks?.length ? (
+                    {/* Per-issue cards */}
                     <div className="space-y-3">
-                      {selected.retrieved_chunks.map((chunk, idx) => {
-                        const highlighted = hoveredChunkId === chunk.id;
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Issues ({selected.issues.length})
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {formatDecisionProgress(selected.decided_count, selected.total_issues)}
+                        </span>
+                      </div>
+
+                      {selected.issues.map((issue) => {
+                        const isFocused = activeIssue?.issue_id === issue.issue_id;
+                        const isEditing = editingIssueId === issue.issue_id;
+                        const currentEditText =
+                          editDraftMap[issue.issue_id] ?? issue.edited_text ?? issue.draft_text ?? "";
+                        const approvable = canApproveIssue(issue, isEditing ? currentEditText : issue.edited_text);
+
                         return (
                           <Card
-                            key={chunk.id}
+                            key={issue.issue_id}
+                            onClick={() => setActiveIssueId(issue.issue_id)}
                             className={cn(
-                              "transition-all",
-                              highlighted && "ring-2 ring-brand-accent"
+                              "cursor-pointer transition-all",
+                              isFocused && "ring-2 ring-primary/40"
                             )}
                           >
                             <CardHeader className="pb-2">
-                              <CardTitle className="flex items-center justify-between text-xs font-mono text-muted-foreground">
-                                <span>Source [{idx + 1}]</span>
-                                <span className="truncate max-w-[140px]">{chunk.id.slice(0, 8)}</span>
-                              </CardTitle>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Badge variant="secondary">Issue {Number(issue.issue_id) + 1}</Badge>
+                                  <UrgencyBadge urgency={issue.urgency} />
+                                  <Badge variant="outline" className="capitalize">
+                                    {issue.category}
+                                  </Badge>
+                                  <GroundingBadge status={issue.grounding_status} />
+                                </div>
+                                {issue.decision === "approved" && (
+                                  <Badge className="bg-status-success/15 text-status-success border-status-success/30">
+                                    Approved
+                                  </Badge>
+                                )}
+                                {issue.decision === "rejected" && (
+                                  <Badge variant="destructive">Rejected</Badge>
+                                )}
+                                {!issue.decision && (
+                                  <Badge variant="outline" className="text-muted-foreground">
+                                    Pending
+                                  </Badge>
+                                )}
+                              </div>
+                              {issue.summary && (
+                                <p className="mt-1.5 text-sm font-medium text-foreground">{issue.summary}</p>
+                              )}
                             </CardHeader>
-                            <CardContent className="text-xs leading-relaxed text-foreground">
-                              {chunk.chunk_text}
+
+                            <CardContent className="space-y-3">
+                              {issue.status === "failed" && (
+                                <div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                                  Draft failed — write a reply via Edit or reject this issue.
+                                </div>
+                              )}
+
+                              {isEditing ? (
+                                <div className="space-y-2" onClick={(e) => e.stopPropagation()}>
+                                  <Textarea
+                                    value={currentEditText}
+                                    onChange={(e) =>
+                                      setEditDraftMap((prev) => ({
+                                        ...prev,
+                                        [issue.issue_id]: e.target.value,
+                                      }))
+                                    }
+                                    rows={4}
+                                    placeholder="Write the reply for this issue..."
+                                  />
+                                  <div className="flex items-center gap-2">
+                                    <Button
+                                      size="sm"
+                                      disabled={decideMutation.isPending || !currentEditText.trim()}
+                                      onClick={() => handleApproveIssue(selected, issue, currentEditText)}
+                                    >
+                                      Save & Approve
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => setEditingIssueId(null)}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="rounded-md border bg-background p-3 text-sm whitespace-pre-wrap">
+                                  {(issue.edited_text || issue.draft_text)?.trim() ? (
+                                    issue.edited_text || issue.draft_text
+                                  ) : (
+                                    <span className="italic text-muted-foreground">
+                                      No draft generated — edit to write a reply, or reject.
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {issue.citations.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs text-muted-foreground">Citations:</span>
+                                  {issue.citations.map((cid, idx) => (
+                                    <button
+                                      key={cid}
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveIssueId(issue.issue_id);
+                                        handleCitationClick(cid);
+                                      }}
+                                      className={cn(
+                                        "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-xs transition-colors",
+                                        highlightedChunkId === cid
+                                          ? "bg-brand-accent/30 border-brand-accent text-foreground"
+                                          : "bg-brand-accent/15 text-foreground hover:bg-brand-accent/30"
+                                      )}
+                                    >
+                                      [{idx + 1}]
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {issue.uncovered_aspects.length > 0 && (
+                                <div className="rounded-md border border-status-warning/30 bg-status-warning/10 p-2.5 text-xs">
+                                  <div className="mb-1 flex items-center gap-1 font-medium text-status-warning">
+                                    <ShieldAlert className="size-3.5" aria-hidden="true" />
+                                    Uncovered / hold notes
+                                  </div>
+                                  <ul className="list-disc space-y-0.5 pl-4">
+                                    {issue.uncovered_aspects.map((u, idx) => (
+                                      <li key={idx}>{u}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              {issue.decision === "rejected" && issue.reject_reason && (
+                                <p className="text-xs text-destructive">
+                                  Reject reason: {issue.reject_reason}
+                                </p>
+                              )}
+
+                              <div
+                                className="flex flex-wrap items-center gap-2 pt-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <Button
+                                  size="sm"
+                                  disabled={decideMutation.isPending || !approvable}
+                                  onClick={() => handleApproveIssue(selected, issue, issue.edited_text ?? undefined)}
+                                  className="gap-1.5"
+                                >
+                                  <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                                  Approve
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={decideMutation.isPending}
+                                  onClick={() => {
+                                    setActiveIssueId(issue.issue_id);
+                                    setEditDraftMap((prev) => ({
+                                      ...prev,
+                                      [issue.issue_id]: issue.edited_text ?? issue.draft_text ?? "",
+                                    }));
+                                    setEditingIssueId(issue.issue_id);
+                                  }}
+                                  className="gap-1.5"
+                                >
+                                  <Pencil className="size-3.5" aria-hidden="true" />
+                                  Edit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={decideMutation.isPending}
+                                  onClick={() => {
+                                    setActiveIssueId(issue.issue_id);
+                                    setRejectTargetIssue(issue);
+                                  }}
+                                  className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                >
+                                  <XCircle className="size-3.5" aria-hidden="true" />
+                                  Reject
+                                </Button>
+                              </div>
                             </CardContent>
                           </Card>
                         );
                       })}
                     </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center py-12 text-center text-xs text-muted-foreground">
-                      <HelpCircle className="mb-2 size-5 opacity-60" aria-hidden="true" />
-                      No document chunks were cited for this draft.
-                    </div>
-                  )}
+
+                    {/* Final assembled message preview */}
+                    <Card className="border-primary/20 bg-muted/20">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm">Final message to customer</CardTitle>
+                        <p className="text-xs text-muted-foreground">
+                          {formatDecisionProgress(selected.decided_count, selected.total_issues)}
+                        </p>
+                      </CardHeader>
+                      <CardContent className="text-sm whitespace-pre-wrap">
+                        {preview.isPending ? (
+                          <Skeleton className="h-20 w-full" />
+                        ) : preview.data?.final_message ? (
+                          preview.data.final_message
+                        ) : selected.decided_count === 0 ? (
+                          <span className="italic text-muted-foreground">
+                            Approve or reject issues above to preview the final customer reply.
+                          </span>
+                        ) : (
+                          <span className="italic text-muted-foreground">
+                            All decided issues are rejected — nothing will be sent; ticket moves to Needs human reply.
+                          </span>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </div>
                 </ScrollArea>
-              </div>
-            </ResizablePanel>
-          </ResizablePanelGroup>
+              </>
+            )}
+          </div>
+
+          {/* Right: Retrieved & Cited Sources for active issue */}
+          <div
+            className={cn(
+              "rounded-xl border bg-card lg:col-span-3 lg:flex lg:flex-col lg:min-h-0",
+              mobileShowDetail ? "block" : "hidden lg:flex"
+            )}
+          >
+            <div className="border-b px-4 py-3">
+              <h2 className="text-sm font-medium text-foreground">
+                Sources — Issue {activeIssue ? Number(activeIssue.issue_id) + 1 : 1} (
+                {activeIssue?.retrieved_chunks?.length ?? 0})
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Threshold: {selected?.threshold?.toFixed(2) ?? "0.50"} · Click a citation chip to scroll.
+              </p>
+            </div>
+            <ScrollArea className="h-full max-h-96 lg:max-h-none lg:flex-1 p-4">
+              {activeIssue?.retrieved_chunks?.length ? (
+                <div className="space-y-3">
+                  {activeIssue.retrieved_chunks.map((chunk, idx) => {
+                    const isCited = activeIssue.citations.includes(chunk.id);
+                    const highlighted = highlightedChunkId === chunk.id;
+                    return (
+                      <div
+                        key={chunk.id}
+                        ref={(el) => {
+                          chunkRefs.current[chunk.id] = el;
+                        }}
+                      >
+                        <Card
+                          className={cn(
+                            "transition-all",
+                            highlighted && "ring-2 ring-brand-accent"
+                          )}
+                        >
+                          <CardHeader className="pb-2">
+                            <CardTitle className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                              <span className="font-medium text-foreground truncate">
+                                {chunk.document_title || "Knowledge doc"}
+                              </span>
+                              {isCited && (
+                                <Badge variant="secondary" className="font-mono text-xs">
+                                  Cited
+                                </Badge>
+                              )}
+                            </CardTitle>
+                            <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
+                              <span>
+                                Section #{chunk.chunk_index !== null && chunk.chunk_index !== undefined ? chunk.chunk_index + 1 : idx + 1}
+                              </span>
+                              <span>
+                                dist {typeof chunk.distance === "number" ? chunk.distance.toFixed(3) : "—"} / {selected?.threshold?.toFixed(2) ?? "0.50"}
+                              </span>
+                            </div>
+                          </CardHeader>
+                          <CardContent className="text-xs leading-relaxed text-foreground">
+                            {chunk.chunk_text}
+                          </CardContent>
+                        </Card>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-12 text-center text-xs text-muted-foreground">
+                  <HelpCircle className="mb-2 size-5 opacity-60" aria-hidden="true" />
+                  No document chunks were retrieved for this issue.
+                </div>
+              )}
+            </ScrollArea>
+          </div>
         </div>
       )}
 
-      {/* Reject confirmation dialog */}
-      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+      {/* Reject confirmation dialog (reason required) */}
+      <Dialog
+        open={Boolean(rejectTargetIssue)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRejectTargetIssue(null);
+            setRejectReason("");
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reject this draft?</DialogTitle>
+            <DialogTitle>
+              Reject Issue {rejectTargetIssue ? Number(rejectTargetIssue.issue_id) + 1 : ""}?
+            </DialogTitle>
             <DialogDescription>
-              Nothing will be sent to the customer. This removes the draft from the queue.
+              A reason is required. If other issues are approved, the customer receives a follow-up placeholder line for this issue.
             </DialogDescription>
           </DialogHeader>
           <Textarea
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="Optional note (e.g. wrong policy, missing context)..."
+            placeholder="Required reason (e.g. wrong policy, missing account context)..."
             rows={3}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRejectOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRejectTargetIssue(null);
+                setRejectReason("");
+              }}
+            >
               Cancel
             </Button>
             <Button
               variant="destructive"
-              disabled={decideMutation.isPending}
+              disabled={decideMutation.isPending || !canSubmitReject(rejectReason)}
               onClick={handleConfirmReject}
             >
               Confirm reject
@@ -440,22 +680,22 @@ export default function ReviewQueuePage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Keyboard shortcuts</DialogTitle>
-            <DialogDescription>Navigate and decide tickets without a mouse.</DialogDescription>
+            <DialogDescription>Navigate and decide the selected issue without a mouse.</DialogDescription>
           </DialogHeader>
           <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between py-1">
-              <span>Next / previous item</span>
+              <span>Next / previous issue</span>
               <div className="flex gap-1">
                 <Kbd>J</Kbd>
                 <Kbd>K</Kbd>
               </div>
             </div>
             <div className="flex items-center justify-between py-1">
-              <span>Approve & send selected</span>
+              <span>Approve selected issue</span>
               <Kbd>A</Kbd>
             </div>
             <div className="flex items-center justify-between py-1">
-              <span>Reject selected</span>
+              <span>Reject selected issue</span>
               <Kbd>R</Kbd>
             </div>
             <div className="flex items-center justify-between py-1">

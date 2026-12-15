@@ -101,7 +101,7 @@ export default function ChannelsPage() {
                   {(match?.scopes?.length ?? 0) > 0 && (
                     <div className="flex flex-wrap gap-1 pt-1">
                       {match?.scopes?.map((s) => (
-                        <Badge key={s} variant="secondary" className="font-mono text-[10px]">
+                        <Badge key={s} variant="secondary" className="font-mono text-xs">
                           {s.split("/").pop()}
                         </Badge>
                       ))}

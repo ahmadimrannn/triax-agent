@@ -38,7 +38,7 @@ export function ChannelsBeam() {
         className="z-10 flex size-16 flex-col items-center justify-center rounded-2xl border-2 border-primary bg-primary text-primary-foreground shadow-sm"
       >
         <ShieldCheck className="size-6" aria-hidden="true" />
-        <span className="mt-0.5 text-[10px] font-semibold">Triax</span>
+        <span className="mt-0.5 text-xs font-semibold">Triax</span>
       </div>
 
       <div className="z-10 flex flex-col gap-8">
