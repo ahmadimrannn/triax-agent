@@ -6,6 +6,7 @@ from typing import Literal
 from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
+from graph.gate import draft_fingerprint
 from graph.state.state import AgentState
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
 from utils.approval_tokens import create_approval_token
@@ -97,17 +98,31 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
 
     action = (resume_payload or {}).get("action") if isinstance(resume_payload, dict) else None
     reviewer = (resume_payload or {}).get("reviewer", "unknown") if isinstance(resume_payload, dict) else "unknown"
+    edited_text = (resume_payload or {}).get("edited_text") if isinstance(resume_payload, dict) else None
 
     if action == "approve":
+        updated_drafts = list(state.get("draft_results") or [])
+        final_hash = draft_hash
+        if isinstance(edited_text, str) and edited_text.strip():
+            clean_edit = edited_text.strip()
+            if updated_drafts:
+                updated_drafts = [{**updated_drafts[0], "draft_text": clean_edit}] + [
+                    {**d, "draft_text": ""} for d in updated_drafts[1:]
+                ]
+            else:
+                updated_drafts = [{"issue_id": "0", "draft_text": clean_edit}]
+            final_hash = draft_fingerprint(updated_drafts)
+
         approved_decision = {
             **decision,
             "route": "auto_send",
             "reasons": [],
-            "draft_hash": draft_hash,
+            "draft_hash": final_hash,
         }
         return Command(
             goto="auto_send",
             update={
+                "draft_results": updated_drafts,
                 "gate_decision": approved_decision,
                 "human_review_reason": f"Approved by {reviewer}",
             },

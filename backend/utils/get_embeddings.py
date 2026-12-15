@@ -1,11 +1,14 @@
 import asyncio
 import os
+import weakref
 
 import numpy as np
+from aiolimiter import AsyncLimiter
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from config.settings import GEMINI_EMBEDDING_CONCURRENCY, GEMINI_EMBEDDING_RPM
 from utils.resilience import with_resilience
 
 load_dotenv()
@@ -13,6 +16,23 @@ load_dotenv()
 _MODEL = "gemini-embedding-001"
 _EMBED_DIM = 384
 _client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+
+# Dedicated embedding rate limiter and concurrency semaphore (separate from chat GEMINI_RPM)
+_limiters: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, AsyncLimiter] = weakref.WeakKeyDictionary()
+_semaphores: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+
+
+def _get_embedding_controls() -> tuple[AsyncLimiter, asyncio.Semaphore]:
+    loop = asyncio.get_running_loop()
+    limiter = _limiters.get(loop)
+    if limiter is None:
+        limiter = AsyncLimiter(GEMINI_EMBEDDING_RPM, time_period=60)
+        _limiters[loop] = limiter
+    semaphore = _semaphores.get(loop)
+    if semaphore is None:
+        semaphore = asyncio.Semaphore(GEMINI_EMBEDDING_CONCURRENCY)
+        _semaphores[loop] = semaphore
+    return limiter, semaphore
 
 
 def _embed_sync(chunk: str) -> list[float]:
@@ -33,7 +53,10 @@ def _embed_sync(chunk: str) -> list[float]:
 async def get_embeddings(chunk: str) -> list[float]:
     if not chunk:
         raise ValueError("Cannot generate an embedding for empty text.")
-    return await asyncio.to_thread(_embed_sync, chunk)
+    limiter, semaphore = _get_embedding_controls()
+    async with semaphore:
+        async with limiter:
+            return await asyncio.to_thread(_embed_sync, chunk)
 
 
 if __name__ == "__main__":

@@ -119,5 +119,6 @@ async def triage_agent_node(state: AgentState):
         "ticket_id": ticket_id,
         "tenant_name": tenant_name,
         "tenant_config": tenant_cfg.model_dump(),
+        "language": response.language,
         "issues": issues,
     }

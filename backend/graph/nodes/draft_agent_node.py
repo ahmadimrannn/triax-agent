@@ -4,10 +4,12 @@ from config.llm import model, rate_limited_ainvoke
 from config.settings import LLM_MODEL_NAME
 
 from graph.state.state import AgentState
+from graph.gate import normalize_uncovered_aspects
 from graph.prompts.prompts import generate_draft_agent_prompt
 from graph.schemas.schemas import DraftedAgentResolution
 from tools.database.create_proposal import upsert_draft_proposal
 from tools.database.token_usage import log_token_usage
+from utils.safety import redact_pii
 
 
 logger = logging.getLogger(__name__)
@@ -94,6 +96,7 @@ async def draft_agent_node(state: AgentState):
                 tenant_name,
             )
 
+        tenant_cfg = state.get("tenant_config") or {}
         prompt = generate_draft_agent_prompt(
             tenant_name=tenant_name,
             formatted_chunks=formatted_chunks,
@@ -101,6 +104,9 @@ async def draft_agent_node(state: AgentState):
             urgency=urgency,
             issue_summary=issue_summary,
             ticket_text=ticket_text,
+            language=state.get("language") or "en",
+            tone=tenant_cfg.get("tone") or "",
+            sign_off=tenant_cfg.get("sign_off") or "",
         )
 
         token_usage: dict[str, int] = {}
@@ -132,7 +138,7 @@ async def draft_agent_node(state: AgentState):
                 category,
                 drafted.get("grounding_status"),
                 drafted.get("citations"),
-                drafted.get("draft_text"),
+                redact_pii(drafted.get("draft_text")),
                 drafted.get("uncovered_aspects"),
             )
 
@@ -144,15 +150,14 @@ async def draft_agent_node(state: AgentState):
             )
 
             drafted["citations"] = valid_citations
+            drafted["uncovered_aspects"] = normalize_uncovered_aspects(
+                drafted.get("uncovered_aspects")
+            )
+            original_grounding_status = drafted.get("grounding_status")
 
             if invalid_citations:
-                original_grounding_status = drafted.get("grounding_status")
-
                 drafted["grounding_status"] = "insufficient_evidence"
-
-                existing_uncovered = (
-                    drafted.get("uncovered_aspects") or ""
-                ).strip()
+                drafted["invalid_citations"] = invalid_citations
 
                 citation_note = (
                     "One or more generated citations did not exactly match "
@@ -160,12 +165,7 @@ async def draft_agent_node(state: AgentState):
                     "cannot be auto-sent until its evidence is validated."
                 )
 
-                if existing_uncovered:
-                    drafted["uncovered_aspects"] = (
-                        f"{existing_uncovered} {citation_note}"
-                    )
-                else:
-                    drafted["uncovered_aspects"] = citation_note
+                drafted["uncovered_aspects"].append(citation_note)
 
                 logger.warning(
                     "Citation validation failed | "
@@ -183,25 +183,19 @@ async def draft_agent_node(state: AgentState):
             draft_text = drafted.get("draft_text") or ""
             citations = drafted.get("citations") or []
 
-            if grounding_status == "insufficient_evidence":
+            if original_grounding_status == "insufficient_evidence" and not invalid_citations:
                 drafted["draft_text"] = ""
                 drafted["citations"] = []
 
             elif draft_text.strip() and not citations:
                 drafted["grounding_status"] = "insufficient_evidence"
 
-                existing_uncovered = (
-                    drafted.get("uncovered_aspects") or ""
-                ).strip()
-
                 citation_note = (
                     "The draft contains no valid citations to retrieved "
                     "evidence."
                 )
 
-                drafted["uncovered_aspects"] = (
-                    f"{existing_uncovered} {citation_note}".strip()
-                )
+                drafted["uncovered_aspects"].append(citation_note)
 
             await upsert_draft_proposal(
                 tenant_id=tenant_id,
