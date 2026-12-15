@@ -49,10 +49,11 @@ async def test_multi_issue_ticket_returns_one_row_per_proposal_with_matching_sum
         res = await get_review_queue(admin=admin_a)
         items = res["items"]
 
-        assert len(items) == 2
-        by_issue = {item["issue_id"]: item for item in items}
-        assert by_issue["0"]["issue_summary"] == "Webhook delivery failing"
-        assert by_issue["1"]["issue_summary"] == "Charged twice on invoice"
+        assert len(items) == 1
+        assert len(items[0]["issues"]) == 2
+        by_issue = {item["issue_id"]: item for item in items[0]["issues"]}
+        assert by_issue["0"]["summary"] == "Webhook delivery failing"
+        assert by_issue["1"]["summary"] == "Charged twice on invoice"
     finally:
         for tid in created_tenants:
             await db_pool.execute("DELETE FROM proposals WHERE tenant_id = %s", (tid,))

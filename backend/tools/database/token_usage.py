@@ -112,8 +112,15 @@ async def get_tenant_billing_report(
     split_row = await fetch_one(
         f"""
         SELECT
-            COUNT(DISTINCT CASE WHEN o.id IS NOT NULL AND p.decided_by IS NULL THEN t.id END)::bigint AS auto_sent_count,
-            COUNT(DISTINCT CASE WHEN p.status IN ('drafted', 'approved', 'rejected') THEN t.id END)::bigint AS reviewed_count
+            COUNT(DISTINCT CASE
+                WHEN p.would_auto_send IS TRUE AND p.decided_by IS NULL AND t.status != 'failed' THEN t.id
+                WHEN o.id IS NOT NULL AND p.decided_by IS NULL THEN t.id
+            END)::bigint AS auto_sent_count,
+            COUNT(DISTINCT CASE
+                WHEN p.status IN ('drafted', 'failed') AND NOT EXISTS (
+                    SELECT 1 FROM ticket_send_claims tsc WHERE tsc.ticket_id = t.id
+                ) THEN t.id
+            END)::bigint AS pending_review_count
         FROM tickets t
         LEFT JOIN proposals p ON p.ticket_id = t.id AND p.tenant_id = t.tenant_id
         LEFT JOIN outbound_log o ON o.ticket_id = t.id

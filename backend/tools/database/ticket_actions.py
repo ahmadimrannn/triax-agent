@@ -17,12 +17,14 @@ async def write_ticket(
     external_id: str | None = None,
     thread_ref: str | None = None,
     thread_id: str | None = None,
+    sender: str | None = None,
+    subject: str | None = None,
 ):
     try:
         return await insert_and_return_id(
             """
-            INSERT INTO tickets (body, tenant_id, category, urgency, source, external_id, thread_ref, thread_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO tickets (body, tenant_id, category, urgency, source, external_id, thread_ref, thread_id, sender, subject)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -34,6 +36,8 @@ async def write_ticket(
                 external_id,
                 thread_ref,
                 thread_id,
+                sender,
+                subject,
             ),
         )
 

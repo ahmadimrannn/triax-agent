@@ -20,6 +20,9 @@ async def upsert_draft_proposal(
     citations: list[str],
     grounding_status: str | None,
     uncovered_aspects: list[str] | str | None,
+    retrieved_chunk_ids: list[str] | None = None,
+    retrieved_distances: dict[str, float] | None = None,
+    status: str = "drafted",
 ) -> None:
     """
     Writes a draft into the proposals table. If a proposal already exists
@@ -29,27 +32,34 @@ async def upsert_draft_proposal(
     silently ignored at the DB level and we log that it happened.
     """
     normalized_uncovered = json.dumps(normalize_uncovered_aspects(uncovered_aspects))
+    chunk_ids_list = [str(cid) for cid in (retrieved_chunk_ids or [])]
+    distances_map = {str(k): float(v) for k, v in (retrieved_distances or {}).items()}
 
     try:
         await execute(
             """
             INSERT INTO proposals (
                 tenant_id, ticket_id, issue_id, category, urgency,
-                draft_text, citations, grounding_status, uncovered_aspects
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                draft_text, citations, grounding_status, uncovered_aspects,
+                retrieved_chunk_ids, retrieved_distances, status
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (ticket_id, issue_id) DO UPDATE SET
                 draft_text = EXCLUDED.draft_text,
                 citations = EXCLUDED.citations,
                 grounding_status = EXCLUDED.grounding_status,
                 uncovered_aspects = EXCLUDED.uncovered_aspects,
+                retrieved_chunk_ids = EXCLUDED.retrieved_chunk_ids,
+                retrieved_distances = EXCLUDED.retrieved_distances,
+                status = EXCLUDED.status,
                 updated_at = now()
-            WHERE proposals.status = 'drafted'
+            WHERE proposals.status IN ('drafted', 'failed')
               AND proposals.tenant_id = EXCLUDED.tenant_id
             RETURNING proposal_id
             """,
             (
                 tenant_id, ticket_id, issue_id, category, urgency,
                 draft_text, Json(citations), grounding_status, normalized_uncovered,
+                Json(chunk_ids_list), Json(distances_map), status,
             ),
         )
     except Exception:

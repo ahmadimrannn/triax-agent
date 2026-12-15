@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import hashlib
 import logging
 from uuid import UUID
@@ -7,6 +8,7 @@ from pydantic import BaseModel
 
 from config.tenant_config import TenantConfig, get_tenant_config
 from evals.regression import list_eval_runs, run_tenant_regression_eval
+from graph.assembler import assemble_ticket_reply, message_fingerprint
 from graph.gate import normalize_uncovered_aspects
 from graph.graph_executor import execute_graph, resume_graph
 from tools import db_pool
@@ -20,8 +22,12 @@ from tools.database.documents import (
 from tools.database.outbound_log import get_outbound_logs
 from tools.database.proposals import (
     claim_proposal_decision,
+    finalize_ticket_send_state,
+    get_issue_decisions,
     get_ticket_thread_id,
     label_proposal_shadow,
+    try_claim_ticket_send,
+    upsert_issue_decision,
 )
 from tools.database.tenants import get_tenant, update_tenant_config
 from tools.database.token_usage import get_tenant_billing_report, get_ticket_token_usage
@@ -46,8 +52,10 @@ class LoginRequest(BaseModel):
 
 
 class DashboardDecisionRequest(BaseModel):
+    issue_id: str = "0"
     action: str
     edited_text: str | None = None
+    reject_reason: str | None = None
     note: str | None = None
 
 
@@ -102,9 +110,44 @@ async def get_me(admin: AuthenticatedAdmin = Depends(get_current_admin)):
     }
 
 
+_URGENCY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+
+async def _fetch_chunks_with_docs(
+    tenant_id: UUID,
+    chunk_ids: list[str],
+    distances: dict[str, float],
+) -> list[dict]:
+    if not chunk_ids:
+        return []
+    rows = await db_pool.fetch_all(
+        """
+        SELECT dc.id, dc.chunk_text, dc.chunk_index, d.title AS document_title
+        FROM document_chunks dc
+        LEFT JOIN documents d ON d.id = dc.document_id AND d.tenant_id = dc.tenant_id
+        WHERE dc.tenant_id = %s AND dc.id = ANY(%s::uuid[])
+        """,
+        (tenant_id, chunk_ids),
+    )
+    by_id = {str(r["id"]): r for r in rows}
+    ordered = []
+    for cid in chunk_ids:
+        row = by_id.get(str(cid))
+        if row:
+            ordered.append({
+                "id": str(row["id"]),
+                "chunk_text": row["chunk_text"],
+                "chunk_index": row["chunk_index"],
+                "document_title": row.get("document_title"),
+                "distance": distances.get(str(cid)),
+            })
+    return ordered
+
+
 @router.get("/dashboard/review-queue")
 async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin)):
-    """Phase 24: List pending human-review proposals scoped exclusively to admin.tenant_id."""
+    """Phase 3: List pending human-review tickets (one row per ticket) with per-issue details."""
+    cfg = await get_tenant_config(admin.tenant_id)
     rows = await db_pool.fetch_all(
         """
         SELECT
@@ -117,13 +160,25 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             p.citations,
             p.grounding_status,
             p.uncovered_aspects,
+            p.retrieved_chunk_ids,
+            p.retrieved_distances,
             p.status,
             p.created_at,
             t.body AS ticket_body,
             t.source AS ticket_source,
-            ti.summary AS issue_summary
+            t.sender,
+            t.subject,
+            t.created_at AS ticket_created_at,
+            ti.summary AS issue_summary,
+            d.decision,
+            d.edited_text,
+            d.reject_reason,
+            d.decided_by,
+            d.decided_at
         FROM proposals p
         JOIN tickets t ON t.id = p.ticket_id AND t.tenant_id = p.tenant_id
+        LEFT JOIN issue_decisions d
+          ON d.ticket_id = p.ticket_id AND d.issue_id = p.issue_id AND d.tenant_id = p.tenant_id
         LEFT JOIN (
             SELECT
                 ti.ticket_id,
@@ -134,32 +189,132 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             WHERE t2.tenant_id = %s
         ) ti ON ti.ticket_id = p.ticket_id AND ti.issue_id = p.issue_id
         WHERE p.tenant_id = %s
-          AND p.status = 'drafted'
-        ORDER BY p.created_at DESC
+          AND p.status IN ('drafted', 'failed')
+          AND NOT EXISTS (
+              SELECT 1 FROM ticket_send_claims tsc
+              WHERE tsc.ticket_id = p.ticket_id AND tsc.tenant_id = p.tenant_id
+          )
+        ORDER BY p.ticket_id, p.issue_id ASC
         """,
         (admin.tenant_id, admin.tenant_id),
     )
 
-    items = []
+    now_utc = datetime.now(timezone.utc)
+    tickets_map: dict[str, dict] = {}
     for row in rows:
-        cited_ids = row.get("citations") or []
-        chunks = []
-        if cited_ids:
-            chunks = await db_pool.fetch_all(
-                """
-                SELECT id, chunk_text
-                FROM document_chunks
-                WHERE tenant_id = %s AND id = ANY(%s::uuid[])
-                """,
-                (admin.tenant_id, cited_ids),
-            )
-        items.append({
-            **row,
+        tid_str = str(row["ticket_id"])
+        raw_ret_ids = row.get("retrieved_chunk_ids") or []
+        cited_ids = [str(c) for c in (row.get("citations") or [])]
+        chunk_ids = [str(c) for c in raw_ret_ids] if raw_ret_ids else cited_ids
+        distances = row.get("retrieved_distances") or {}
+        chunks = await _fetch_chunks_with_docs(admin.tenant_id, chunk_ids, distances)
+
+        issue_obj = {
+            "issue_id": str(row["issue_id"]),
+            "proposal_id": str(row["proposal_id"]),
+            "category": row["category"],
+            "urgency": row["urgency"],
+            "summary": row.get("issue_summary"),
+            "draft_text": row.get("draft_text"),
+            "grounding_status": row.get("grounding_status"),
+            "status": row.get("status"),
+            "citations": cited_ids,
             "uncovered_aspects": normalize_uncovered_aspects(row.get("uncovered_aspects")),
             "retrieved_chunks": chunks,
-        })
+            "decision": row.get("decision"),
+            "edited_text": row.get("edited_text"),
+            "reject_reason": row.get("reject_reason"),
+            "decided_by": row.get("decided_by"),
+            "decided_at": row.get("decided_at"),
+        }
+
+        if tid_str not in tickets_map:
+            t_created = row.get("ticket_created_at") or row.get("created_at")
+            tickets_map[tid_str] = {
+                "ticket_id": tid_str,
+                "ticket_body": row["ticket_body"],
+                "ticket_source": row.get("ticket_source"),
+                "sender": row.get("sender"),
+                "subject": row.get("subject"),
+                "created_at": t_created,
+                "threshold": cfg.auto_send_max_distance,
+                "issues": [],
+            }
+        tickets_map[tid_str]["issues"].append(issue_obj)
+
+    items = []
+    for ticket in tickets_map.values():
+        issues = ticket["issues"]
+        decided_count = sum(1 for i in issues if i["decision"] in ("approved", "rejected"))
+        created_dt = ticket["created_at"]
+        if isinstance(created_dt, datetime):
+            dt_aware = created_dt if created_dt.tzinfo else created_dt.replace(tzinfo=timezone.utc)
+            age_min = (now_utc - dt_aware).total_seconds() / 60.0
+        else:
+            age_min = 0.0
+        sla_breached = age_min >= 60.0 and decided_count < len(issues)
+        ticket["sla_breached"] = sla_breached
+        ticket["decided_count"] = decided_count
+        ticket["total_issues"] = len(issues)
+        best_urgency = min((_URGENCY_RANK.get(str(i["urgency"]).lower(), 9) for i in issues), default=9)
+        ticket["_sort_key"] = (
+            0 if sla_breached else 1,
+            best_urgency,
+            created_dt.isoformat() if isinstance(created_dt, datetime) else str(created_dt),
+        )
+        items.append(ticket)
+
+    items.sort(key=lambda t: t["_sort_key"])
+    for t in items:
+        t.pop("_sort_key", None)
 
     return {"items": items}
+
+
+@router.get("/dashboard/review-queue/{ticket_id}/preview")
+async def preview_review_reply(
+    ticket_id: UUID,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
+    """Return the assembled reply preview from current per-issue decisions."""
+    proposals = await db_pool.fetch_all(
+        """
+        SELECT p.issue_id, p.category, p.draft_text, ti.summary
+        FROM proposals p
+        LEFT JOIN (
+            SELECT
+                ti.ticket_id,
+                (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
+                ti.summary
+            FROM ticket_issues ti
+            JOIN tickets t2 ON t2.id = ti.ticket_id
+            WHERE t2.tenant_id = %s
+        ) ti ON ti.ticket_id = p.ticket_id AND ti.issue_id = p.issue_id
+        WHERE p.ticket_id = %s AND p.tenant_id = %s
+        ORDER BY p.issue_id ASC
+        """,
+        (admin.tenant_id, ticket_id, admin.tenant_id),
+    )
+    if not proposals:
+        raise HTTPException(status_code=404, detail="Ticket proposals not found for your tenant.")
+
+    decisions = await get_issue_decisions(ticket_id, admin.tenant_id)
+    cfg = await get_tenant_config(admin.tenant_id)
+    proposals_by_issue = {str(p["issue_id"]): p for p in proposals}
+    final_message, target_status = assemble_ticket_reply(
+        issues=proposals,
+        proposals_by_issue=proposals_by_issue,
+        decisions_by_issue=decisions,
+        tenant_config=cfg.model_dump(),
+    )
+    return {
+        "ticket_id": str(ticket_id),
+        "final_message": final_message,
+        "ticket_status": target_status,
+        "decided_count": len(decisions),
+        "total_issues": len(proposals),
+        "all_decided": len(decisions) >= len(proposals),
+    }
 
 
 @router.post("/dashboard/review-queue/{ticket_id}/decide")
@@ -169,22 +324,102 @@ async def decide_review_item(
     body: DashboardDecisionRequest,
     admin: AuthenticatedAdmin = Depends(get_current_admin),
 ):
-    """Phase 24: Approve or reject a pending proposal as the authenticated tenant admin."""
+    """Phase 3: Record per-issue decision; assemble & send once when all issues are decided."""
     if body.action not in {"approve", "reject"}:
         raise HTTPException(status_code=400, detail="action must be 'approve' or 'reject'.")
 
-    new_status = "approved" if body.action == "approve" else "rejected"
+    reason = (body.reject_reason or body.note or "").strip()
+    if body.action == "reject" and not reason:
+        raise HTTPException(status_code=422, detail="reject_reason is required when rejecting an issue.")
+
+    claimed_row = await db_pool.fetch_one(
+        "SELECT ticket_id FROM ticket_send_claims WHERE ticket_id = %s AND tenant_id = %s",
+        (ticket_id, admin.tenant_id),
+    )
+    if claimed_row:
+        raise HTTPException(status_code=409, detail="Ticket decisions are locked after send.")
+
+    proposals = await db_pool.fetch_all(
+        """
+        SELECT p.issue_id, p.category, p.draft_text, ti.summary
+        FROM proposals p
+        LEFT JOIN (
+            SELECT
+                ti.ticket_id,
+                (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
+                ti.summary
+            FROM ticket_issues ti
+            JOIN tickets t2 ON t2.id = ti.ticket_id
+            WHERE t2.tenant_id = %s
+        ) ti ON ti.ticket_id = p.ticket_id AND ti.issue_id = p.issue_id
+        WHERE p.ticket_id = %s AND p.tenant_id = %s AND p.status IN ('drafted', 'failed')
+        ORDER BY p.issue_id ASC
+        """,
+        (admin.tenant_id, ticket_id, admin.tenant_id),
+    )
+    if not proposals:
+        raise HTTPException(status_code=404, detail="Pending proposal not found for your tenant.")
+
+    proposals_by_issue = {str(p["issue_id"]): p for p in proposals}
+    target_issue = proposals_by_issue.get(str(body.issue_id))
+    if not target_issue:
+        raise HTTPException(status_code=404, detail=f"Issue '{body.issue_id}' not found on ticket.")
+
+    if body.action == "approve":
+        effective_text = (body.edited_text if body.edited_text is not None else target_issue.get("draft_text")) or ""
+        if not effective_text.strip():
+            raise HTTPException(
+                status_code=422,
+                detail="Cannot approve an empty draft. Edit the draft or reject the issue.",
+            )
+
     decided_by = f"admin:{admin.email}"
-    claimed = await claim_proposal_decision(
-        ticket_id,
-        admin.tenant_id,
-        new_status,
+    decision_str = "approved" if body.action == "approve" else "rejected"
+    ok = await upsert_issue_decision(
+        ticket_id=ticket_id,
+        issue_id=str(body.issue_id),
+        tenant_id=admin.tenant_id,
+        decision=decision_str,
         decided_by=decided_by,
-        note=body.note,
         edited_text=body.edited_text if body.action == "approve" else None,
+        reject_reason=reason if body.action == "reject" else None,
+    )
+    if not ok:
+        raise HTTPException(status_code=409, detail="Ticket decisions are locked after send.")
+
+    decisions = await get_issue_decisions(ticket_id, admin.tenant_id)
+    if len(decisions) < len(proposals):
+        return {
+            "ok": True,
+            "ticket_id": str(ticket_id),
+            "issue_id": str(body.issue_id),
+            "status": decision_str,
+            "all_decided": False,
+            "decided_count": len(decisions),
+            "total_issues": len(proposals),
+            "resumed": False,
+        }
+
+    cfg = await get_tenant_config(admin.tenant_id)
+    final_message, target_status = assemble_ticket_reply(
+        issues=proposals,
+        proposals_by_issue=proposals_by_issue,
+        decisions_by_issue=decisions,
+        tenant_config=cfg.model_dump(),
+    )
+    final_hash = message_fingerprint(final_message) if final_message else ""
+    claim_status = "claimed" if final_message else "no_send"
+
+    claimed = await try_claim_ticket_send(
+        ticket_id=ticket_id,
+        tenant_id=admin.tenant_id,
+        status=claim_status,
+        final_message=final_message,
+        final_hash=final_hash,
+        claimed_by=decided_by,
     )
     if not claimed:
-        raise HTTPException(status_code=404, detail="Pending proposal not found for your tenant.")
+        raise HTTPException(status_code=409, detail="Ticket send has already been claimed.")
 
     thread_id = await get_ticket_thread_id(ticket_id, admin.tenant_id)
     resumed = None
@@ -192,30 +427,76 @@ async def decide_review_item(
         resumed = await resume_graph(
             request.app.state.graph,
             thread_id,
-            body.action,
+            "approve" if final_message else "reject",
             decided_by,
-            edited_text=body.edited_text if body.action == "approve" else None,
+            final_message=final_message,
+            final_hash=final_hash,
+            use_final_message=True,
         )
 
-    return {"ok": True, "ticket_id": str(ticket_id), "status": new_status, "resumed": bool(resumed)}
+    await finalize_ticket_send_state(
+        ticket_id=ticket_id,
+        tenant_id=admin.tenant_id,
+        ticket_status=target_status,
+        decisions_by_issue=decisions,
+        claim_status="sent" if final_message else "no_send",
+    )
+
+    return {
+        "ok": True,
+        "ticket_id": str(ticket_id),
+        "issue_id": str(body.issue_id),
+        "status": decision_str,
+        "all_decided": True,
+        "decided_count": len(decisions),
+        "total_issues": len(proposals),
+        "ticket_status": target_status,
+        "final_message": final_message,
+        "resumed": bool(resumed),
+    }
 
 
 @router.get("/dashboard/tickets")
 async def list_dashboard_tickets(
     limit: int = 25,
+    status: str | None = None,
     admin: AuthenticatedAdmin = Depends(get_current_admin),
 ):
     """Phase 24: List recent tickets for the authenticated admin's tenant."""
-    rows = await db_pool.fetch_all(
-        """
-        SELECT id, body, category, urgency, status, source, created_at
-        FROM tickets
-        WHERE tenant_id = %s
-        ORDER BY created_at DESC
-        LIMIT %s
-        """,
-        (admin.tenant_id, limit),
-    )
+    if status == "needs_human_reply":
+        rows = await db_pool.fetch_all(
+            """
+            SELECT id, body, category, urgency, status, source, sender, subject, last_error, created_at
+            FROM tickets
+            WHERE tenant_id = %s
+              AND status IN ('needs_human_reply', 'partially_resolved', 'failed')
+            ORDER BY created_at DESC
+            LIMIT %s
+            """,
+            (admin.tenant_id, limit),
+        )
+    elif status:
+        rows = await db_pool.fetch_all(
+            """
+            SELECT id, body, category, urgency, status, source, sender, subject, last_error, created_at
+            FROM tickets
+            WHERE tenant_id = %s AND status = %s
+            ORDER BY created_at DESC
+            LIMIT %s
+            """,
+            (admin.tenant_id, status, limit),
+        )
+    else:
+        rows = await db_pool.fetch_all(
+            """
+            SELECT id, body, category, urgency, status, source, sender, subject, last_error, created_at
+            FROM tickets
+            WHERE tenant_id = %s
+            ORDER BY created_at DESC
+            LIMIT %s
+            """,
+            (admin.tenant_id, limit),
+        )
     return {"tickets": rows}
 
 

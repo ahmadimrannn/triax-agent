@@ -39,6 +39,7 @@ class AgentState(TypedDict):
     draft_results: list[dict]
 
     gate_decision: dict[GateDecision]
+    final_reply_text: str | None
 
     auto_send_reason: str
     human_review_reason: str

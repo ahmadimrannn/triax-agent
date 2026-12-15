@@ -6,7 +6,8 @@ from typing import Literal
 from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
-from graph.gate import draft_fingerprint
+from graph.assembler import message_fingerprint
+from graph.gate import GateBypassError, draft_fingerprint
 from graph.state.state import AgentState
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
 from utils.approval_tokens import create_approval_token
@@ -99,6 +100,34 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
     action = (resume_payload or {}).get("action") if isinstance(resume_payload, dict) else None
     reviewer = (resume_payload or {}).get("reviewer", "unknown") if isinstance(resume_payload, dict) else "unknown"
     edited_text = (resume_payload or {}).get("edited_text") if isinstance(resume_payload, dict) else None
+
+    if isinstance(resume_payload, dict) and "final_message" in resume_payload:
+        final_msg = resume_payload.get("final_message")
+        if not final_msg:
+            return Command(
+                goto=END,
+                update={
+                    "human_review_reason": f"Rejected by {reviewer}: " + "; ".join(reasons),
+                },
+            )
+        final_hash = message_fingerprint(final_msg)
+        expected_hash = resume_payload.get("final_hash")
+        if expected_hash and expected_hash != final_hash:
+            raise GateBypassError("Final assembled message hash mismatch.")
+        approved_decision = {
+            **decision,
+            "route": "auto_send",
+            "reasons": [],
+            "draft_hash": final_hash,
+        }
+        return Command(
+            goto="auto_send",
+            update={
+                "final_reply_text": final_msg,
+                "gate_decision": approved_decision,
+                "human_review_reason": f"Approved by {reviewer}",
+            },
+        )
 
     if action == "approve":
         updated_drafts = list(state.get("draft_results") or [])

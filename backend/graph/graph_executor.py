@@ -147,6 +147,9 @@ async def resume_graph(
     action: str,
     reviewer: str,
     edited_text: str | None = None,
+    final_message: str | None = None,
+    final_hash: str | None = None,
+    use_final_message: bool = False,
 ) -> dict[str, Any]:
     """Resume a paused HITL graph checkpoint via Command(resume=...)."""
     config = {
@@ -156,6 +159,9 @@ async def resume_graph(
     payload: dict[str, Any] = {"action": action, "reviewer": reviewer}
     if edited_text is not None:
         payload["edited_text"] = edited_text
+    if use_final_message:
+        payload["final_message"] = final_message
+        payload["final_hash"] = final_hash
     final_state: dict[str, Any] = {}
     async for state_snapshot in graph.astream(
         Command(resume=payload),

@@ -24,11 +24,14 @@ async def auto_send_node(state: AgentState):
     ticket_id = state.get("ticket_id")
     draft_results = state.get("draft_results") or []
 
-    reply_text = "\n\n".join(
-        (d.get("draft_text") or "").strip()
-        for d in draft_results
-        if (d.get("draft_text") or "").strip()
-    )
+    if state.get("final_reply_text") is not None:
+        reply_text = str(state["final_reply_text"]).strip()
+    else:
+        reply_text = "\n\n".join(
+            (d.get("draft_text") or "").strip()
+            for d in draft_results
+            if (d.get("draft_text") or "").strip()
+        )
 
     if source and source in ADAPTER_REGISTRY and reply_text and state.get("external_id"):
         adapter = get_adapter(source, tenant_id)
