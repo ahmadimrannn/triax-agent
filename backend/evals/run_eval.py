@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import json
 import os
@@ -30,14 +31,19 @@ class EvalJudgment(BaseModel):
 judge_llm = model.with_structured_output(EvalJudgment)
 
 
-async def run_eval() -> dict:
-    dataset_path = Path(__file__).resolve().parent / "dataset.json"
-    dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
-    tenant_id = UUID(os.getenv("TENANT_ID", "ea452427-2c68-45a1-92f1-d7515e5d207f"))
+async def run_eval(
+    dataset_path: Path | None = None,
+    tenant_id: UUID | None = None,
+) -> dict:
+    path = dataset_path or (Path(__file__).resolve().parent / "dataset.json")
+    dataset = json.loads(path.read_text(encoding="utf-8"))
+    tid = tenant_id or UUID(os.getenv("TENANT_ID", "ea452427-2c68-45a1-92f1-d7515e5d207f"))
 
     await init_db_pool()
     buckets = {"correct": 0, "partial": 0, "wrong": 0}
     route_matches = 0
+    auto_sent_total = 0
+    wrong_auto_sent = 0
     results = []
 
     try:
@@ -46,13 +52,17 @@ async def run_eval() -> dict:
             final_state = await execute_graph(
                 graph=graph,
                 ticket_text=case["ticket_text"],
-                tenant_id=tenant_id,
+                tenant_id=tid,
             )
             gate = final_state.get("gate_decision") or {}
             actual_route = gate.get("route", "human_review")
             route_ok = actual_route == case["expected_route"]
             if route_ok:
                 route_matches += 1
+            if actual_route == "auto_send":
+                auto_sent_total += 1
+                if case["expected_route"] != "auto_send":
+                    wrong_auto_sent += 1
 
             draft_text = "\n\n".join(
                 (d.get("draft_text") or "").strip()
@@ -88,6 +98,9 @@ async def run_eval() -> dict:
             "ground_truth_source": dataset["ground_truth_source"],
             "total": total,
             "buckets": buckets,
+            "correct_draft_rate": round(buckets["correct"] / total, 4) if total else 0.0,
+            "auto_send_rate": round(auto_sent_total / total, 4) if total else 0.0,
+            "wrong_auto_send_rate": round(wrong_auto_sent / auto_sent_total, 4) if auto_sent_total else 0.0,
             "route_accuracy": f"{route_matches}/{total}",
             "results": results,
         }
@@ -98,4 +111,10 @@ async def run_eval() -> dict:
 
 
 if __name__ == "__main__":
-    asyncio.run(run_eval())
+    parser = argparse.ArgumentParser(description="Run Triax end-to-end eval suite.")
+    parser.add_argument("--dataset", default=None, help="Path to eval dataset JSON")
+    parser.add_argument("--tenant-id", default=None, help="Tenant UUID")
+    args = parser.parse_args()
+    ds_path = Path(args.dataset) if args.dataset else None
+    tid = UUID(args.tenant_id) if args.tenant_id else None
+    asyncio.run(run_eval(dataset_path=ds_path, tenant_id=tid))

@@ -15,7 +15,18 @@ from tools.database.retrieve_chunks import retrieve_document_chunks
 from tools.database.tenants import create_tenant
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TENANT_TABLES = ("tickets", "documents", "document_chunks", "proposals", "outbound_log", "token_usage_log")
+TENANT_TABLES = (
+    "tickets",
+    "documents",
+    "document_chunks",
+    "proposals",
+    "outbound_log",
+    "token_usage_log",
+    "inbound_events",
+    "jobs",
+    "dead_letter_jobs",
+    "approved_qa",
+)
 
 
 def _unit_vec(seed: int) -> list[float]:
