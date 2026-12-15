@@ -80,6 +80,8 @@ async def triage_agent_node(state: AgentState):
             external_id=external_id,
             thread_ref=thread_ref,
             thread_id=state.get("thread_id"),
+            sender=state.get("sender"),
+            subject=state.get("subject"),
         )
 
         await write_ticket_issues(

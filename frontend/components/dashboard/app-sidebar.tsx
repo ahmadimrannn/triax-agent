@@ -115,7 +115,7 @@ export function AppSidebar({ userEmail }: { userEmail?: string | null }) {
         </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarContent>
+      <SidebarContent className="min-h-0 flex-1 overflow-y-auto">
         {NAV_GROUPS.map((group) => (
           <SidebarGroup key={group.label}>
             <SidebarGroupLabel>{group.label}</SidebarGroupLabel>

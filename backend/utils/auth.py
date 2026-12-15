@@ -23,10 +23,16 @@ class AuthenticatedAdmin:
     role: str
 
 
+@dataclass(frozen=True)
+class ProcessTicketAuth:
+    is_service: bool
+    admin: AuthenticatedAdmin | None = None
+
+
 def _get_auth_secret() -> bytes:
-    secret = os.getenv("DASHBOARD_AUTH_SECRET") or os.getenv("APPROVAL_HMAC_SECRET") or os.getenv("CREDENTIALS_ENCRYPTION_KEY")
+    secret = os.getenv("DASHBOARD_AUTH_SECRET")
     if not secret:
-        raise RuntimeError("DASHBOARD_AUTH_SECRET or CREDENTIALS_ENCRYPTION_KEY must be configured.")
+        raise RuntimeError("DASHBOARD_AUTH_SECRET must be configured.")
     return secret.encode("utf-8")
 
 
@@ -96,18 +102,21 @@ async def get_current_admin(
     x_neon_user_email: str | None = Header(default=None),
     x_neon_user_name: str | None = Header(default=None),
     x_neon_ts: str | None = Header(default=None),
+    x_neon_nonce: str | None = Header(default=None),
     x_neon_sig: str | None = Header(default=None),
 ) -> AuthenticatedAdmin:
     """
     FastAPI dependency extracting tenant_id strictly from either:
     1) Verified Bearer token (scrypt login / API tests), OR
-    2) Verified Neon Auth Next.js server proxy headers (signed HMAC + 60s window).
+    2) Verified Neon Auth Next.js server proxy headers (signed HMAC + 60s window + nonce replay check).
     """
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1].strip()
         return verify_access_token(token)
 
     if x_neon_user_email and x_neon_ts and x_neon_sig:
+        if not x_neon_nonce or not x_neon_nonce.strip():
+            raise HTTPException(status_code=401, detail="Missing Neon proxy nonce.")
         try:
             ts = int(x_neon_ts)
         except ValueError as exc:
@@ -115,10 +124,21 @@ async def get_current_admin(
         if abs(time.time() - ts) > 60:
             raise HTTPException(status_code=401, detail="Expired Neon proxy signature.")
 
-        basestring = f"{x_neon_user_email.strip().lower()}:{ts}".encode("utf-8")
+        nonce = x_neon_nonce.strip()
+        basestring = f"{x_neon_user_email.strip().lower()}:{ts}:{nonce}".encode("utf-8")
         expected = hmac.new(_get_auth_secret(), basestring, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, x_neon_sig):
             raise HTTPException(status_code=401, detail="Invalid Neon proxy signature.")
+
+        from tools import db_pool
+
+        await db_pool.execute("DELETE FROM proxy_nonces WHERE created_at < now() - interval '5 minutes'")
+        claimed = await db_pool.fetch_one(
+            "INSERT INTO proxy_nonces (nonce) VALUES (%s) ON CONFLICT (nonce) DO NOTHING RETURNING nonce",
+            (nonce,),
+        )
+        if not claimed:
+            raise HTTPException(status_code=401, detail="Replayed Neon proxy nonce.")
 
         from tools.database.admins import create_tenant_admin, get_admin_by_email
 
@@ -151,3 +171,44 @@ async def get_current_admin(
         )
 
     raise HTTPException(status_code=401, detail="Missing authorization credentials.")
+
+
+async def require_superadmin(
+    x_superadmin_key: str | None = Header(default=None),
+) -> bool:
+    """Verify X-Superadmin-Key header against SUPERADMIN_API_KEY in constant time."""
+    expected = os.getenv("SUPERADMIN_API_KEY", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="SUPERADMIN_API_KEY is not configured.")
+    if not x_superadmin_key or not hmac.compare_digest(x_superadmin_key, expected):
+        raise HTTPException(status_code=403, detail="Invalid superadmin key.")
+    return True
+
+
+async def get_process_ticket_auth(
+    x_service_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+    x_neon_user_email: str | None = Header(default=None),
+    x_neon_user_name: str | None = Header(default=None),
+    x_neon_ts: str | None = Header(default=None),
+    x_neon_nonce: str | None = Header(default=None),
+    x_neon_sig: str | None = Header(default=None),
+) -> ProcessTicketAuth:
+    """Allow either X-Service-Key (for scripts/tests) or an authenticated admin."""
+    if x_service_key is not None:
+        expected = os.getenv("SERVICE_API_KEY", "")
+        if not expected:
+            raise HTTPException(status_code=503, detail="SERVICE_API_KEY is not configured.")
+        if not hmac.compare_digest(x_service_key, expected):
+            raise HTTPException(status_code=403, detail="Invalid service key.")
+        return ProcessTicketAuth(is_service=True, admin=None)
+
+    admin = await get_current_admin(
+        authorization=authorization,
+        x_neon_user_email=x_neon_user_email,
+        x_neon_user_name=x_neon_user_name,
+        x_neon_ts=x_neon_ts,
+        x_neon_nonce=x_neon_nonce,
+        x_neon_sig=x_neon_sig,
+    )
+    return ProcessTicketAuth(is_service=False, admin=admin)

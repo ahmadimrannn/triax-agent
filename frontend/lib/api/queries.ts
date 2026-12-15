@@ -2,12 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "./client";
-import type { ReviewQueueItem, TenantConfig } from "./types";
+import type { TenantConfig } from "./types";
 
 export const queryKeys = {
   me: ["me"] as const,
   reviewQueue: ["reviewQueue"] as const,
-  tickets: (limit = 100) => ["tickets", limit] as const,
+  reviewPreview: (ticketId: string) => ["reviewPreview", ticketId] as const,
+  tickets: (limit = 100, status?: string) => ["tickets", limit, status ?? "all"] as const,
   ticketDetail: (id: string) => ["ticketDetail", id] as const,
   documents: ["documents"] as const,
   config: ["config"] as const,
@@ -31,38 +32,43 @@ export function useReviewQueue() {
   });
 }
 
+export function useReviewPreview(ticketId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.reviewPreview(ticketId ?? ""),
+    queryFn: () => apiClient.getReviewPreview(ticketId!),
+    enabled: Boolean(ticketId),
+  });
+}
+
 export function useDecideReview() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ ticketId, action }: { ticketId: string; action: "approve" | "reject" }) =>
-      apiClient.decideReview(ticketId, action),
-    onMutate: async ({ ticketId }) => {
-      await qc.cancelQueries({ queryKey: queryKeys.reviewQueue });
-      const prev = qc.getQueryData<{ items: ReviewQueueItem[] }>(queryKeys.reviewQueue);
-      if (prev) {
-        qc.setQueryData<{ items: ReviewQueueItem[] }>(queryKeys.reviewQueue, {
-          items: prev.items.filter((item) => item.ticket_id !== ticketId),
-        });
-      }
-      return { prev };
-    },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.prev) {
-        qc.setQueryData(queryKeys.reviewQueue, ctx.prev);
-      }
-    },
-    onSettled: () => {
+    mutationFn: ({
+      ticketId,
+      issue_id,
+      action,
+      edited_text,
+      reject_reason,
+    }: {
+      ticketId: string;
+      issue_id: string;
+      action: "approve" | "reject";
+      edited_text?: string;
+      reject_reason?: string;
+    }) => apiClient.decideReview(ticketId, { issue_id, action, edited_text, reject_reason }),
+    onSettled: (_data, _err, vars) => {
       qc.invalidateQueries({ queryKey: queryKeys.reviewQueue });
+      qc.invalidateQueries({ queryKey: queryKeys.reviewPreview(vars.ticketId) });
       qc.invalidateQueries({ queryKey: ["tickets"] });
       qc.invalidateQueries({ queryKey: ["usage"] });
     },
   });
 }
 
-export function useTickets(limit = 100) {
+export function useTickets(limit = 100, status?: string) {
   return useQuery({
-    queryKey: queryKeys.tickets(limit),
-    queryFn: () => apiClient.listTickets(limit),
+    queryKey: queryKeys.tickets(limit, status),
+    queryFn: () => apiClient.listTickets(limit, status),
   });
 }
 

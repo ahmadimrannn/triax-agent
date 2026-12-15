@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from config.llm import gemini_limiter
+from config.llm import _get_llm_limiter
 from config.settings import GEMINI_EMBEDDING_CONCURRENCY
 from utils import get_embeddings as emb_mod
 
@@ -28,7 +28,7 @@ async def test_50_chunks_respect_concurrency_and_separate_limiter():
         return [0.1] * 384
 
     limiter, _ = emb_mod._get_embedding_controls()
-    assert limiter is not gemini_limiter
+    assert limiter is not _get_llm_limiter()
 
     with (
         patch.object(emb_mod, "_embed_sync", side_effect=fake_embed_sync),

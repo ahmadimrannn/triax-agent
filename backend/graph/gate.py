@@ -243,10 +243,14 @@ def verify_approval(state):
         raise GateBypassError("auto_send was reached without an auto_send decision from the gate")
     if decision.get("reasons"):
         raise GateBypassError("gate decision says auto_send but still lists review reasons")
-    try:
-        current_hash = draft_fingerprint(state.get("draft_results"))
-    except Exception as e:
-        raise GateBypassError(f"could not fingerprint the drafts: {e!r}") from e
+    final_reply_text = state.get("final_reply_text")
+    if final_reply_text is not None:
+        current_hash = hashlib.sha256(str(final_reply_text).encode("utf-8")).hexdigest()
+    else:
+        try:
+            current_hash = draft_fingerprint(state.get("draft_results"))
+        except Exception as e:
+            raise GateBypassError(f"could not fingerprint the drafts: {e!r}") from e
     if decision.get("draft_hash") != current_hash:
         raise GateBypassError("the drafts changed after the gate approved them")
     return decision

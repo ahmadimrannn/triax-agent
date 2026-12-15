@@ -1,9 +1,10 @@
+import os
 import re
 
-LLM_MODEL_NAME="gemini-3.5-flash-lite"
-GEMINI_RPM = 15
-GEMINI_EMBEDDING_RPM = 60
-GEMINI_EMBEDDING_CONCURRENCY = 5
+LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-3.5-flash-lite")
+GEMINI_RPM = int(os.getenv("GEMINI_RPM", "15"))
+GEMINI_EMBEDDING_RPM = int(os.getenv("GEMINI_EMBEDDING_RPM", "60"))
+GEMINI_EMBEDDING_CONCURRENCY = int(os.getenv("GEMINI_EMBEDDING_CONCURRENCY", "5"))
 MIN_CHUNK_SIZE = 50
 
 URGENCY_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}

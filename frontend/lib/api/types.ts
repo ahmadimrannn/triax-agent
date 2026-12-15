@@ -10,25 +10,51 @@ export interface AdminProfile {
 export interface RetrievedChunk {
   id: string;
   chunk_text: string;
+  chunk_index?: number | null;
   document_title?: string | null;
+  distance?: number | null;
 }
 
-export interface ReviewQueueItem {
-  proposal_id: string;
-  ticket_id: string;
+export interface ReviewIssueItem {
   issue_id: string;
+  proposal_id: string;
   category: string;
   urgency: "low" | "medium" | "high" | "critical" | string;
+  summary: string | null;
   draft_text: string | null;
-  citations: string[];
   grounding_status: "grounded" | "partial" | "insufficient_evidence" | string | null;
-  uncovered_aspects: string[];
   status: string;
-  created_at: string;
+  citations: string[];
+  uncovered_aspects: string[];
+  retrieved_chunks: RetrievedChunk[];
+  decision?: "approved" | "rejected" | null;
+  edited_text?: string | null;
+  reject_reason?: string | null;
+  decided_by?: string | null;
+  decided_at?: string | null;
+}
+
+export interface ReviewQueueTicket {
+  ticket_id: string;
   ticket_body: string;
   ticket_source: string | null;
-  issue_summary: string | null;
-  retrieved_chunks: RetrievedChunk[];
+  sender?: string | null;
+  subject?: string | null;
+  created_at: string;
+  threshold: number;
+  sla_breached: boolean;
+  decided_count: number;
+  total_issues: number;
+  issues: ReviewIssueItem[];
+}
+
+export interface ReviewPreviewResponse {
+  ticket_id: string;
+  final_message: string | null;
+  ticket_status: string;
+  decided_count: number;
+  total_issues: number;
+  all_decided: boolean;
 }
 
 export interface TicketSummary {
@@ -38,6 +64,9 @@ export interface TicketSummary {
   urgency: "low" | "medium" | "high" | "critical" | string;
   status: string;
   source: string | null;
+  sender?: string | null;
+  subject?: string | null;
+  last_error?: string | null;
   created_at: string;
 }
 
@@ -152,6 +181,8 @@ export interface UsageReport {
   ticket_volume: number;
   auto_sent_count: number;
   human_review_count: number;
+  pending_review_count?: number;
+  failed_count?: number;
   auto_send_rate_pct: number;
   input_tokens: number;
   output_tokens: number;

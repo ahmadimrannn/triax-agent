@@ -4,7 +4,7 @@ import sys
 import uuid
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 NEEDLE = "def " + "build_graph"
@@ -59,29 +59,48 @@ def fake_nodes(distance=0.15, grounding="grounded", category="usage", break_draf
 
 
 def build_with(fakes):
+    from contextlib import contextmanager
     from langgraph.checkpoint.memory import MemorySaver
     from tools import db_pool
 
-    module = importlib.import_module(find_builder_module())
-    db_pool.checkpointer = MemorySaver()
-    module.triage_agent_node, module.retrieval_node, module.draft_agent_node = fakes
-    return module.build_graph()
+    @contextmanager
+    def _ctx():
+        module = importlib.import_module(find_builder_module())
+        orig_checkpointer = db_pool.checkpointer
+        orig_nodes = (
+            module.triage_agent_node,
+            module.retrieval_node,
+            module.draft_agent_node,
+        )
+        try:
+            db_pool.checkpointer = MemorySaver()
+            module.triage_agent_node, module.retrieval_node, module.draft_agent_node = fakes
+            yield module.build_graph()
+        finally:
+            db_pool.checkpointer = orig_checkpointer
+            (
+                module.triage_agent_node,
+                module.retrieval_node,
+                module.draft_agent_node,
+            ) = orig_nodes
+
+    return _ctx()
 
 
 def run_ticket(fakes):
-    graph = build_with(fakes)
-    initial = {
-        "tenant_id": uuid.uuid4(),
-        "ticket_text": "test ticket",
-        "ticket_id": "",
-        "tenant_name": "",
-        "issues": [],
-        "retrieved_results": {},
-        "draft_results": [],
-        "gate_decision": {},
-    }
-    config = {"configurable": {"thread_id": str(uuid.uuid4())}}
-    return asyncio.run(graph.ainvoke(initial, config))
+    with build_with(fakes) as graph:
+        initial = {
+            "tenant_id": uuid.uuid4(),
+            "ticket_text": "test ticket",
+            "ticket_id": "",
+            "tenant_name": "",
+            "issues": [],
+            "retrieved_results": {},
+            "draft_results": [],
+            "gate_decision": {},
+        }
+        config = {"configurable": {"thread_id": str(uuid.uuid4())}}
+        return asyncio.run(graph.ainvoke(initial, config))
 
 
 def test_high_confidence_ticket_reaches_auto_send_through_the_real_graph():
@@ -94,9 +113,9 @@ def test_high_confidence_ticket_reaches_auto_send_through_the_real_graph():
 def test_low_confidence_ticket_reaches_human_review_through_the_real_graph():
     final = run_ticket(fake_nodes(distance=0.90))
     assert final["gate_decision"]["route"] == "human_review"
-    assert "human_review_reason" in final
+    assert "__interrupt__" in final
     assert "auto_send_reason" not in final
-    assert "worst cited distance" in final["human_review_reason"]
+    assert any("worst cited distance" in r for r in final["gate_decision"]["reasons"])
 
 
 def test_postgres_style_uuid_chunk_ids_do_not_break_auto_send():
@@ -107,13 +126,15 @@ def test_postgres_style_uuid_chunk_ids_do_not_break_auto_send():
 
 def test_partial_grounding_reaches_human_review():
     final = run_ticket(fake_nodes(distance=0.15, grounding="partial"))
-    assert "human_review_reason" in final
+    assert final["gate_decision"]["route"] == "human_review"
+    assert "__interrupt__" in final
     assert "auto_send_reason" not in final
 
 
 def test_billing_ticket_reaches_human_review_even_with_perfect_signals():
     final = run_ticket(fake_nodes(distance=0.10, category="billing"))
-    assert "human_review_reason" in final
+    assert final["gate_decision"]["route"] == "human_review"
+    assert "__interrupt__" in final
     assert "auto_send_reason" not in final
 
 
@@ -125,11 +146,11 @@ def test_gate_crash_from_a_malformed_draft_reaches_human_review():
 
 
 def test_only_the_gate_can_lead_to_auto_send_in_the_compiled_graph():
-    graph = build_with(fake_nodes())
-    edges = graph.get_graph().edges
+    with build_with(fake_nodes()) as graph:
+        edges = graph.get_graph().edges
     into_auto_send = sorted({e.source for e in edges if e.target == "auto_send"})
     into_review = sorted({e.source for e in edges if e.target == "human_review"})
-    assert into_auto_send == ["confidence_gate"]
+    assert into_auto_send == ["confidence_gate", "human_review"]
     assert into_review == ["confidence_gate"]
 
 

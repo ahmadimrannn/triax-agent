@@ -18,6 +18,7 @@ from integrations.gmail.adapter import GmailAdapter
 from integrations.gmail.auth import get_gmail_service
 from integrations.gmail.client import fetch_unread_messages
 from tools.database.integrations import ticket_exists
+from tools.database.jobs import enqueue_job
 from tools.db_pool import close_db_pool, init_db_pool
 
 load_dotenv()
@@ -77,7 +78,21 @@ async def poll_once(
                 logger.info("Concurrent duplicate ignored for Gmail message %s", external_id)
                 stats["skipped_duplicate"] += 1
             else:
+                await enqueue_job(
+                    tenant_id=tenant_id,
+                    job_type="inbound_ticket",
+                    idempotency_key=f"gmail:{external_id}",
+                    payload={"source": "gmail", "raw": raw},
+                )
                 raise
+        except Exception:
+            await enqueue_job(
+                tenant_id=tenant_id,
+                job_type="inbound_ticket",
+                idempotency_key=f"gmail:{external_id}",
+                payload={"source": "gmail", "raw": raw},
+            )
+            raise
 
     return stats
 

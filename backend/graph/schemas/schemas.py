@@ -1,5 +1,7 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Literal
+
+from graph.gate import normalize_uncovered_aspects
 
 class TicketIssue(BaseModel):
     category: str = Field(
@@ -34,3 +36,8 @@ class DraftedAgentResolution(BaseModel):
         default_factory=list,
         description="List of specific unresolved aspects not covered by the retrieved chunks. Return an empty list [] if everything is covered.",
     )
+
+    @field_validator("uncovered_aspects", mode="before")
+    @classmethod
+    def _coerce_uncovered_aspects(cls, value):
+        return normalize_uncovered_aspects(value)

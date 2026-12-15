@@ -118,6 +118,7 @@ async def main():
                     "tenant_id": TENANT_ID,
                     "ticket_text": ticket_text,
                 },
+                headers={"X-Service-Key": os.getenv("SERVICE_API_KEY", "")},
             )
 
             if resp.status_code != 200:

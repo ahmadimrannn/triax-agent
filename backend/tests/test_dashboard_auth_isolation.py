@@ -10,7 +10,8 @@ from tools.database.tenants import create_tenant
 
 
 @pytest.mark.asyncio
-async def test_phase23_dashboard_auth_isolation():
+async def test_phase23_dashboard_auth_isolation(monkeypatch):
+    monkeypatch.setenv("DASHBOARD_AUTH_SECRET", "test-dashboard-secret")
     await db_pool.init_db_pool()
     created_tenants: list[uuid.UUID] = []
     try:
@@ -96,11 +97,12 @@ async def test_neon_proxy_signature_enforced(monkeypatch):
 
     from api.main import app
 
-    monkeypatch.setenv("CREDENTIALS_ENCRYPTION_KEY", "unit-test-secret")
+    monkeypatch.setenv("DASHBOARD_AUTH_SECRET", "unit-test-secret")
     ts = str(int(time.time()))
     bad_headers = {
         "x-neon-user-email": "user@example.com",
         "x-neon-ts": ts,
+        "x-neon-nonce": "nonce-bad-1",
         "x-neon-sig": "deadbeef",
     }
 
@@ -113,5 +115,21 @@ async def test_neon_proxy_signature_enforced(monkeypatch):
             assert client.get("/auth/me", headers=bad_headers).status_code == 401
 
             stale_ts = str(int(time.time()) - 120)
-            stale_sig = hmac.new(b"unit-test-secret", f"user@example.com:{stale_ts}".encode(), hashlib.sha256).hexdigest()
-            assert client.get("/auth/me", headers={"x-neon-user-email": "user@example.com", "x-neon-ts": stale_ts, "x-neon-sig": stale_sig}).status_code == 401
+            stale_nonce = "nonce-stale-1"
+            stale_sig = hmac.new(
+                b"unit-test-secret",
+                f"user@example.com:{stale_ts}:{stale_nonce}".encode(),
+                hashlib.sha256,
+            ).hexdigest()
+            assert (
+                client.get(
+                    "/auth/me",
+                    headers={
+                        "x-neon-user-email": "user@example.com",
+                        "x-neon-ts": stale_ts,
+                        "x-neon-nonce": stale_nonce,
+                        "x-neon-sig": stale_sig,
+                    },
+                ).status_code
+                == 401
+            )

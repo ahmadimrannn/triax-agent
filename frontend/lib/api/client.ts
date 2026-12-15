@@ -4,7 +4,8 @@ import type {
   IntegrationInfo,
   KnowledgeDocument,
   PlaygroundSubmitResponse,
-  ReviewQueueItem,
+  ReviewPreviewResponse,
+  ReviewQueueTicket,
   TeamMember,
   TenantConfig,
   TicketDetailResponse,
@@ -54,19 +55,39 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const apiClient = {
   me: () => apiFetch<AdminProfile>("/auth/me"),
 
-  getReviewQueue: () => apiFetch<{ items: ReviewQueueItem[] }>("/dashboard/review-queue"),
+  getReviewQueue: () => apiFetch<{ items: ReviewQueueTicket[] }>("/dashboard/review-queue"),
 
-  decideReview: (ticketId: string, action: "approve" | "reject") =>
-    apiFetch<{ ok: boolean; ticket_id: string; status: string; resumed: boolean }>(
-      `/dashboard/review-queue/${ticketId}/decide`,
-      {
-        method: "POST",
-        body: JSON.stringify({ action }),
-      }
-    ),
+  getReviewPreview: (ticketId: string) =>
+    apiFetch<ReviewPreviewResponse>(`/dashboard/review-queue/${ticketId}/preview`),
 
-  listTickets: (limit = 100) =>
-    apiFetch<{ tickets: TicketSummary[] }>(`/dashboard/tickets?limit=${limit}`),
+  decideReview: (
+    ticketId: string,
+    payload: {
+      issue_id: string;
+      action: "approve" | "reject";
+      edited_text?: string;
+      reject_reason?: string;
+    }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      ticket_id: string;
+      issue_id: string;
+      status: string;
+      all_decided: boolean;
+      decided_count: number;
+      total_issues: number;
+      resumed: boolean;
+    }>(`/dashboard/review-queue/${ticketId}/decide`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listTickets: (limit = 100, status?: string) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (status) q.set("status", status);
+    return apiFetch<{ tickets: TicketSummary[] }>(`/dashboard/tickets?${q.toString()}`);
+  },
 
   getTicketDetail: (ticketId: string) =>
     apiFetch<TicketDetailResponse>(`/dashboard/tickets/${ticketId}`),

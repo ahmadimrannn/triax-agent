@@ -45,9 +45,8 @@ class SlackAdapter(ChannelAdapter):
                 bot_token = bot_token or creds.get("bot_token") or creds.get("token")
                 review_channel = review_channel or meta.get("review_channel_id")
 
-        bot_token = bot_token or os.getenv("SLACK_BOT_TOKEN", "")
         review_channel = review_channel or os.getenv("SLACK_REVIEW_CHANNEL_ID", "")
-        return bot_token, review_channel
+        return bot_token or "", review_channel
 
     def verify_request(self, headers: dict[str, str], body: bytes) -> bool:
         """

@@ -9,7 +9,7 @@ if sys.platform == "win32":
 from dotenv import load_dotenv
 
 from graph.graph_builder import build_graph
-from graph.graph_executor import execute_normalized_ticket
+from graph.graph_executor import execute_graph, execute_normalized_ticket
 from integrations.gmail.poller import poll_once
 from integrations.registry import get_adapter
 from tools import db_pool
@@ -35,6 +35,13 @@ async def process_one_job(graph, job: dict) -> None:
             ticket = adapter.parse_inbound(raw)
             if not await ticket_exists(tenant_id, source, ticket.external_id):
                 await execute_normalized_ticket(graph, ticket)
+        elif job_type == "process_ticket":
+            await execute_graph(
+                graph=graph,
+                ticket_text=payload["ticket_text"],
+                tenant_id=tenant_id,
+                thread_id=payload.get("thread_id"),
+            )
         elif job_type == "gmail_poll":
             await poll_once(tenant_id=tenant_id, graph=graph)
         else:

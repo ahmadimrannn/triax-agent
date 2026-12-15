@@ -40,7 +40,9 @@ class TenantConfig(BaseModel):
     vip_senders: list[str] = Field(default_factory=list)
     escalation_keywords: list[str] = Field(default_factory=lambda: list(DEFAULT_ESCALATION_KEYWORDS))
     tone: str = ""
+    greeting: str = "Hi there,"
     sign_off: str = ""
+    rejected_issue_line: str = "We are looking into {summary} and a team member will follow up with you directly."
     banned_phrases: list[str] = Field(default_factory=list)
 
 

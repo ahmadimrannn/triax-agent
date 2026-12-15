@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Ticket } from "lucide-react";
@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TicketStatusBadge, UrgencyBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTickets } from "@/lib/api/queries";
 import type { TicketSummary } from "@/lib/api/types";
@@ -17,7 +18,8 @@ import { formatRelativeTime } from "@/lib/format";
 
 export default function TicketsPage() {
   const router = useRouter();
-  const tickets = useTickets(100);
+  const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
+  const tickets = useTickets(100, statusFilter);
 
   const columns = useMemo<ColumnDef<TicketSummary>[]>(
     () => [
@@ -74,6 +76,31 @@ export default function TicketsPage() {
       <PageHeader
         title="Tickets"
         description="All inbound customer tickets processed for your workspace."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant={statusFilter === undefined ? "default" : "outline"}
+              onClick={() => setStatusFilter(undefined)}
+            >
+              All
+            </Button>
+            <Button
+              size="sm"
+              variant={statusFilter === "needs_human_reply" ? "default" : "outline"}
+              onClick={() => setStatusFilter("needs_human_reply")}
+            >
+              Needs human reply
+            </Button>
+            <Button
+              size="sm"
+              variant={statusFilter === "failed" ? "default" : "outline"}
+              onClick={() => setStatusFilter("failed")}
+            >
+              Failed
+            </Button>
+          </div>
+        }
       />
 
       {tickets.isError && (

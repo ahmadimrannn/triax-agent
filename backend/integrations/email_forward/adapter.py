@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import os
+import time
 from typing import Any
 from uuid import UUID
 
@@ -28,6 +29,13 @@ class EmailForwardAdapter(ChannelAdapter):
         if not secret:
             return False
         norm = {k.lower(): v for k, v in headers.items()}
+        ts_raw = norm.get("x-email-timestamp")
+        if ts_raw is not None:
+            try:
+                if abs(time.time() - int(ts_raw)) > 300:
+                    return False
+            except ValueError:
+                return False
         sig = norm.get("x-email-signature", "")
         if not sig.startswith("sha256="):
             return False

@@ -149,13 +149,14 @@ def test_phase15_hmac_token_roundtrip_and_tamper(monkeypatch):
 
 def test_phase16_slack_interactions_single_use_and_update(monkeypatch):
     monkeypatch.setenv("SLACK_SIGNING_SECRET", "slack-sec")
-    monkeypatch.setenv("TENANT_ID", "ea452427-2c68-45a1-92f1-d7515e5d207f")
-    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-test")
+    monkeypatch.delenv("SLACK_BOT_TOKEN", raising=False)
 
     from api.main import app
 
+    tenant_id = uuid.UUID("ea452427-2c68-45a1-92f1-d7515e5d207f")
     tid = uuid.uuid4()
     interaction_payload = {
+        "team": {"id": "T_TEAM_1"},
         "user": {"id": "U_REVIEWER"},
         "channel": {"id": "C_REVIEW"},
         "message": {"ts": "1700000010.000100"},
@@ -172,6 +173,7 @@ def test_phase16_slack_interactions_single_use_and_update(monkeypatch):
         patch("api.main.init_db_pool", new=AsyncMock()),
         patch("api.main.close_db_pool", new=AsyncMock()),
         patch("api.main.build_graph", return_value=MagicMock()),
+        patch("api.main.get_slack_tenant_by_team_id", new=AsyncMock(return_value=tenant_id)),
         patch("api.main.claim_proposal_decision", new=AsyncMock(side_effect=[True, False])) as claim_mock,
         patch("api.main.resume_graph", new=AsyncMock()) as resume_mock,
         patch.object(SlackAdapter, "update_review_message", new=AsyncMock()) as update_msg_mock,

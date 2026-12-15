@@ -117,13 +117,14 @@ def test_phase12_slack_verify_request_rejects_stale_timestamp(monkeypatch):
 
 def test_phase12_slack_webhook_401_and_dedupe(monkeypatch):
     monkeypatch.setenv("SLACK_SIGNING_SECRET", "slack-sec")
-    monkeypatch.setenv("TENANT_ID", "ea452427-2c68-45a1-92f1-d7515e5d207f")
     monkeypatch.setenv("SLACK_SUPPORT_CHANNEL_ID", "C_SUP")
 
     from api.main import app
 
+    tenant_id = uuid.UUID("ea452427-2c68-45a1-92f1-d7515e5d207f")
     payload = {
         "type": "event_callback",
+        "team_id": "T_TEAM_1",
         "event_id": f"Ev-{uuid.uuid4()}",
         "event": {
             "type": "message",
@@ -141,6 +142,7 @@ def test_phase12_slack_webhook_401_and_dedupe(monkeypatch):
         patch("api.main.close_db_pool", new=AsyncMock()),
         patch("api.main.build_graph", return_value=MagicMock()),
         patch("api.main._sweep_pending_inbound_events", new=AsyncMock(return_value=0)),
+        patch("api.main.get_slack_tenant_by_team_id", new=AsyncMock(return_value=tenant_id)),
         patch("api.main.record_inbound_event", new=AsyncMock(side_effect=[uuid.uuid4(), None])),
         patch("api.main._process_inbound_slack_event", new=AsyncMock()) as bg_mock,
     ):
@@ -164,7 +166,7 @@ def test_phase12_slack_webhook_401_and_dedupe(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_phase13_slack_auto_send_and_human_review_notify(monkeypatch):
-    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-test")
+    monkeypatch.delenv("SLACK_BOT_TOKEN", raising=False)
     monkeypatch.setenv("SLACK_REVIEW_CHANNEL_ID", "C_REVIEW")
     tenant_id = uuid.uuid4()
     ticket_id = uuid.uuid4()
@@ -181,9 +183,14 @@ async def test_phase13_slack_auto_send_and_human_review_notify(monkeypatch):
         posted.append(json)
         return FakeResp()
 
+    fake_integration = {
+        "credentials": {"bot_token": "xoxb-encrypted-row"},
+        "metadata": {"review_channel_id": "C_REVIEW"},
+    }
+
     with (
         patch("httpx.AsyncClient.post", side_effect=fake_post),
-        patch("integrations.slack.adapter.get_integration", new=AsyncMock(return_value=None)),
+        patch("integrations.slack.adapter.get_integration", new=AsyncMock(return_value=fake_integration)),
         patch("graph.nodes.auto_send.log_outbound_send", new=AsyncMock()) as log_mock,
     ):
         # 1. Auto-send posts into customer thread
@@ -230,3 +237,50 @@ async def test_phase13_slack_auto_send_and_human_review_notify(monkeypatch):
         assert "0.3000" in posted[-1]["text"]
         assert any(b.get("type") == "actions" for b in posted[-1].get("blocks", []))
         assert log_mock.call_count == 1
+
+
+def test_slack_two_tenants_route_by_team_id_and_unknown_ignored(monkeypatch):
+    monkeypatch.setenv("SLACK_SIGNING_SECRET", "slack-sec")
+    monkeypatch.setenv("SLACK_SUPPORT_CHANNEL_ID", "C_SUP")
+
+    from api.main import app
+
+    t1 = uuid.uuid4()
+    t2 = uuid.uuid4()
+    team_map = {"T_ONE": t1, "T_TWO": t2}
+
+    async def fake_lookup(team_id: str):
+        return team_map.get(team_id)
+
+    def make_body(team_id: str):
+        return json.dumps({
+            "type": "event_callback",
+            "team_id": team_id,
+            "event_id": f"Ev-{uuid.uuid4()}",
+            "event": {"type": "message", "user": "U1", "text": "Hi", "ts": "1700000001.1", "channel": "C_SUP"},
+        }).encode("utf-8")
+
+    with (
+        patch("api.main.init_db_pool", new=AsyncMock()),
+        patch("api.main.close_db_pool", new=AsyncMock()),
+        patch("api.main.build_graph", return_value=MagicMock()),
+        patch("api.main._sweep_pending_inbound_events", new=AsyncMock(return_value=0)),
+        patch("api.main.get_slack_tenant_by_team_id", side_effect=fake_lookup),
+        patch("api.main.record_inbound_event", new=AsyncMock(return_value=uuid.uuid4())) as rec_mock,
+        patch("api.main._process_inbound_slack_event", new=AsyncMock()),
+    ):
+        with TestClient(app) as client:
+            b1 = make_body("T_ONE")
+            r1 = client.post("/webhooks/slack/events", content=b1, headers=_sign_slack("slack-sec", int(time.time()), b1))
+            assert r1.status_code == 200 and r1.json() == {"ok": True}
+            assert rec_mock.call_args_list[0].args[0] == t1
+
+            b2 = make_body("T_TWO")
+            r2 = client.post("/webhooks/slack/events", content=b2, headers=_sign_slack("slack-sec", int(time.time()), b2))
+            assert r2.status_code == 200 and r2.json() == {"ok": True}
+            assert rec_mock.call_args_list[1].args[0] == t2
+
+            b_unk = make_body("T_UNKNOWN")
+            r_unk = client.post("/webhooks/slack/events", content=b_unk, headers=_sign_slack("slack-sec", int(time.time()), b_unk))
+            assert r_unk.status_code == 200 and r_unk.json() == {"ok": True, "ignored": "unknown_team_id"}
+            assert rec_mock.call_count == 2

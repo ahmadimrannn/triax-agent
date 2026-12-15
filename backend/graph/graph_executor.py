@@ -8,6 +8,7 @@ from langgraph.types import Command
 
 from config.langfuse_config.handler import langfuse_handler
 from integrations.base import NormalizedTicket
+from tools.database.ticket_actions import mark_ticket_failed
 from utils.safety import redact_pii
 
 logger = logging.getLogger(__name__)
@@ -103,6 +104,11 @@ async def execute_graph(
             setattr(exc, "_triax_failed_node", failed_node)
         except Exception:
             pass
+        if last_ticket_id:
+            try:
+                await mark_ticket_failed(UUID(last_ticket_id), tenant_id, f"{type(exc).__name__}: {exc}")
+            except Exception:
+                logger.debug("Failed to mark ticket %s as failed", last_ticket_id, exc_info=True)
         logger.exception(
             "Graph execution failed | thread_id=%s tenant_id=%s ticket_id=%s failed_node=%s",
             active_thread_id,
@@ -147,6 +153,9 @@ async def resume_graph(
     action: str,
     reviewer: str,
     edited_text: str | None = None,
+    final_message: str | None = None,
+    final_hash: str | None = None,
+    use_final_message: bool = False,
 ) -> dict[str, Any]:
     """Resume a paused HITL graph checkpoint via Command(resume=...)."""
     config = {
@@ -156,6 +165,9 @@ async def resume_graph(
     payload: dict[str, Any] = {"action": action, "reviewer": reviewer}
     if edited_text is not None:
         payload["edited_text"] = edited_text
+    if use_final_message:
+        payload["final_message"] = final_message
+        payload["final_hash"] = final_hash
     final_state: dict[str, Any] = {}
     async for state_snapshot in graph.astream(
         Command(resume=payload),

@@ -17,12 +17,14 @@ async def write_ticket(
     external_id: str | None = None,
     thread_ref: str | None = None,
     thread_id: str | None = None,
+    sender: str | None = None,
+    subject: str | None = None,
 ):
     try:
         return await insert_and_return_id(
             """
-            INSERT INTO tickets (body, tenant_id, category, urgency, source, external_id, thread_ref, thread_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO tickets (body, tenant_id, category, urgency, source, external_id, thread_ref, thread_id, sender, subject)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -34,6 +36,8 @@ async def write_ticket(
                 external_id,
                 thread_ref,
                 thread_id,
+                sender,
+                subject,
             ),
         )
 
@@ -81,3 +85,17 @@ async def write_ticket_issues(ticket_id: UUID, issues: list[dict]):
             },
         )
         raise
+
+
+@with_resilience()
+async def mark_ticket_failed(ticket_id: UUID, tenant_id: UUID, error_msg: str) -> None:
+    """Mark a ticket as failed and record last_error when pipeline execution crashes."""
+    await execute(
+        """
+        UPDATE tickets
+        SET status = 'failed',
+            last_error = %s
+        WHERE id = %s AND tenant_id = %s
+        """,
+        (error_msg[:1000], ticket_id, tenant_id),
+    )

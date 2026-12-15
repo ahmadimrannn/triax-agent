@@ -13,10 +13,13 @@ from graph.schemas.schemas import DraftedAgentResolution, TicketIssue, TriageAge
 from tools import db_pool
 
 
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+
 @pytest.mark.asyncio
-async def test_15_concurrent_process_ticket_calls_no_pool_timeout():
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+async def test_15_concurrent_process_ticket_calls_no_pool_timeout(monkeypatch):
+    monkeypatch.setenv("SERVICE_API_KEY", "test-service-key")
 
     tenant_id = os.getenv("TENANT_ID", "ea452427-2c68-45a1-92f1-d7515e5d207f")
     await db_pool.init_db_pool()
@@ -49,6 +52,7 @@ async def test_15_concurrent_process_ticket_calls_no_pool_timeout():
                     client.post(
                         "/tickets/process",
                         json={"tenant_id": tenant_id, "ticket_text": f"Concurrency test ticket {i} {uuid.uuid4()}"},
+                        headers={"X-Service-Key": "test-service-key"},
                     )
                     for i in range(15)
                 ]
@@ -61,8 +65,8 @@ async def test_15_concurrent_process_ticket_calls_no_pool_timeout():
                 created_ticket_ids.append(tid)
         assert len(created_ticket_ids) == 15
     finally:
-        for tid in created_ticket_ids:
-            await db_pool.execute("DELETE FROM proposals WHERE ticket_id = %s", (tid,))
-            await db_pool.execute("DELETE FROM ticket_issues WHERE ticket_id = %s", (tid,))
-            await db_pool.execute("DELETE FROM tickets WHERE id = %s", (tid,))
+        if created_ticket_ids:
+            await db_pool.execute("DELETE FROM proposals WHERE ticket_id = ANY(%s::uuid[])", (created_ticket_ids,))
+            await db_pool.execute("DELETE FROM ticket_issues WHERE ticket_id = ANY(%s::uuid[])", (created_ticket_ids,))
+            await db_pool.execute("DELETE FROM tickets WHERE id = ANY(%s::uuid[])", (created_ticket_ids,))
         await db_pool.close_db_pool()

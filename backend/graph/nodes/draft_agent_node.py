@@ -197,6 +197,15 @@ async def draft_agent_node(state: AgentState):
 
                 drafted["uncovered_aspects"].append(citation_note)
 
+            retrieved_chunk_ids = [
+                str(c["chunk_id"]) for c in formatted_chunks if c.get("chunk_id") is not None
+            ]
+            retrieved_distances = {
+                str(c["chunk_id"]): float(c["distance"])
+                for c in formatted_chunks
+                if c.get("chunk_id") is not None and c.get("distance") is not None
+            }
+
             await upsert_draft_proposal(
                 tenant_id=tenant_id,
                 ticket_id=ticket_id,
@@ -207,6 +216,8 @@ async def draft_agent_node(state: AgentState):
                 citations=drafted.get("citations", []),
                 grounding_status=drafted.get("grounding_status"),
                 uncovered_aspects=drafted.get("uncovered_aspects"),
+                retrieved_chunk_ids=retrieved_chunk_ids,
+                retrieved_distances=retrieved_distances,
             )
 
             draft_results.append(
@@ -226,6 +237,31 @@ async def draft_agent_node(state: AgentState):
                 category,
                 tenant_name,
             )
+
+            if ticket_id and tenant_id:
+                try:
+                    await upsert_draft_proposal(
+                        tenant_id=tenant_id,
+                        ticket_id=ticket_id,
+                        issue_id=issue_id,
+                        category=category,
+                        urgency=urgency,
+                        draft_text="",
+                        citations=[],
+                        grounding_status="insufficient_evidence",
+                        uncovered_aspects=[f"Draft failed ({type(exc).__name__}): write a reply manually."],
+                        retrieved_chunk_ids=[
+                            str(c["chunk_id"]) for c in formatted_chunks if c.get("chunk_id") is not None
+                        ],
+                        retrieved_distances={
+                            str(c["chunk_id"]): float(c["distance"])
+                            for c in formatted_chunks
+                            if c.get("chunk_id") is not None and c.get("distance") is not None
+                        },
+                        status="failed",
+                    )
+                except Exception:
+                    logger.debug("Failed to persist failed proposal row", exc_info=True)
 
             draft_results.append(
                 {

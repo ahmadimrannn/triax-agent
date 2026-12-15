@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import os
+import time
 from typing import Any
 from uuid import UUID
 
@@ -23,6 +24,13 @@ class WebhookAdapter(ChannelAdapter):
             return False
 
         norm_headers = {k.lower(): v for k, v in headers.items()}
+        ts_raw = norm_headers.get("x-webhook-timestamp")
+        if ts_raw is not None:
+            try:
+                if abs(time.time() - int(ts_raw)) > 300:
+                    return False
+            except ValueError:
+                return False
         sig = norm_headers.get("x-webhook-signature", "")
         if not sig:
             return False

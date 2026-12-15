@@ -54,7 +54,11 @@ async def run_one(client, gate, ticket):
     ticket_id, label, text = ticket
     async with gate:
         try:
-            resp = await client.post(URL, json={"tenant_id": TENANT_ID, "ticket_text": text})
+            resp = await client.post(
+                URL,
+                json={"tenant_id": TENANT_ID, "ticket_text": text},
+                headers={"X-Service-Key": os.getenv("SERVICE_API_KEY", "")},
+            )
         except Exception as e:
             return failed(ticket_id, label, f"{type(e).__name__}: {e!r}")
     if resp.status_code != 200:

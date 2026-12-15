@@ -15,8 +15,9 @@ import logging
 from contextlib import asynccontextmanager
 
 from urllib.parse import parse_qs
-from fastapi import BackgroundTasks, FastAPI, Request, UploadFile, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from http import HTTPStatus
 
 from tools import db_pool
@@ -27,7 +28,8 @@ from tools.database.inbound_events import (
     mark_inbound_event_failed,
     record_inbound_event,
 )
-from tools.database.integrations import ticket_exists
+from tools.database.integrations import get_slack_tenant_by_team_id, ticket_exists
+from tools.database.jobs import enqueue_job
 from tools.database.outbound_log import get_outbound_logs
 from tools.database.proposals import claim_proposal_decision, get_ticket_thread_id
 from tools.database.tenants import create_tenant, get_tenant, list_tenants, update_tenant_config
@@ -40,6 +42,13 @@ from graph.graph_builder import build_graph
 from integrations.email_forward.adapter import EmailForwardAdapter
 from integrations.slack.adapter import SlackAdapter
 from utils.approval_tokens import verify_approval_token
+from utils.auth import (
+    AuthenticatedAdmin,
+    ProcessTicketAuth,
+    get_current_admin,
+    get_process_ticket_auth,
+    require_superadmin,
+)
 
 from utils.chunk_text import chunk_text
 from utils.get_embeddings import get_embeddings
@@ -62,7 +71,20 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Triax Agent - Agentic AI System for Customer Support", lifespan=lifespan)
 
-cors_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
+def get_cors_origins() -> list[str]:
+    env = (os.getenv("ENVIRONMENT") or os.getenv("ENV") or "development").strip().lower()
+    raw = os.getenv("CORS_ORIGINS", "").strip()
+    if env == "production" and (not raw or raw == "*"):
+        raise RuntimeError("CORS_ORIGINS must be explicitly configured (not '*') in production.")
+    if not raw:
+        return ["http://localhost:3000"]
+    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    if env == "production" and "*" in origins:
+        raise RuntimeError("CORS_ORIGINS must not contain '*' in production.")
+    return origins
+
+
+cors_origins = get_cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
@@ -74,7 +96,7 @@ app.include_router(dashboard_router)
 
 
 class ProcessTicketRequest(BaseModel):
-    tenant_id: str
+    tenant_id: str | None = None
     ticket_text: str
 
 
@@ -93,8 +115,12 @@ r2 = boto3.client(
 async def upload_document(
     file: UploadFile,
     title: str,
-    tenant_id: UUID,
+    tenant_id: UUID | None = None,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
 ):
+    if tenant_id is not None and tenant_id != admin.tenant_id:
+        raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
+    effective_tenant_id = admin.tenant_id
     try:
         file_bytes = await file.read()
 
@@ -114,7 +140,7 @@ async def upload_document(
             WHERE tenant_id = %s
               AND content_hash = %s
             """,
-            (tenant_id, content_hash),
+            (effective_tenant_id, content_hash),
         )
 
         if existing:
@@ -124,7 +150,7 @@ async def upload_document(
             )
 
         # Store the original document.
-        r2_key = f"/tenants/{tenant_id}/docs/{file.filename}"
+        r2_key = f"/tenants/{effective_tenant_id}/docs/{file.filename}"
 
         r2.put_object(
             Bucket="triax-tenant-docs",
@@ -141,7 +167,7 @@ async def upload_document(
             RETURNING id
             """,
             (
-                tenant_id,
+                effective_tenant_id,
                 title,
                 r2_key,
                 content_hash,
@@ -164,7 +190,7 @@ async def upload_document(
                 VALUES (%s, %s, %s, %s, %s)
                 """,
                 (
-                    tenant_id,
+                    effective_tenant_id,
                     document_id,
                     chunk_text_value,
                     embedding,
@@ -183,7 +209,7 @@ async def upload_document(
     except Exception:
         logger.exception(
             "Document upload failed | tenant_id=%s filename=%s",
-            tenant_id,
+            effective_tenant_id,
             file.filename,
         )
         raise HTTPException(
@@ -195,14 +221,25 @@ async def upload_document(
 async def process_ticket(
     request: Request,
     payload: ProcessTicketRequest,
+    auth_ctx: ProcessTicketAuth = Depends(get_process_ticket_auth),
 ):
+    if auth_ctx.is_service:
+        if not payload.tenant_id:
+            raise HTTPException(status_code=400, detail="tenant_id is required when using service key.")
+        effective_tenant_id = payload.tenant_id
+    else:
+        assert auth_ctx.admin is not None
+        if payload.tenant_id is not None and str(payload.tenant_id) != str(auth_ctx.admin.tenant_id):
+            raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
+        effective_tenant_id = auth_ctx.admin.tenant_id
+
     thread_id = str(uuid.uuid4())
 
     try:
         return await execute_graph(
             graph=request.app.state.graph,
             ticket_text=payload.ticket_text,
-            tenant_id=payload.tenant_id,
+            tenant_id=effective_tenant_id,
             thread_id=thread_id,
         )
 
@@ -210,17 +247,37 @@ async def process_ticket(
         raise
 
     except Exception as exc:
+        ticket_id_str = getattr(exc, "_triax_ticket_id", "") or ""
+        failed_node = getattr(exc, "_triax_failed_node", "") or "unknown"
         logger.exception(
             "Ticket processing failed | thread_id=%s tenant_id=%s ticket_id=%s failed_node=%s",
             thread_id,
-            payload.tenant_id,
-            getattr(exc, "_triax_ticket_id", "") or "unknown",
-            getattr(exc, "_triax_failed_node", "") or "unknown",
+            effective_tenant_id,
+            ticket_id_str or "unknown",
+            failed_node,
         )
+        try:
+            await enqueue_job(
+                tenant_id=UUID(str(effective_tenant_id)),
+                job_type="process_ticket",
+                idempotency_key=f"process:{thread_id}",
+                payload={
+                    "ticket_text": payload.ticket_text,
+                    "thread_id": thread_id,
+                    "existing_ticket_id": ticket_id_str or None,
+                },
+            )
+        except Exception:
+            logger.debug("Failed to enqueue retry job for thread_id=%s", thread_id, exc_info=True)
 
-        raise HTTPException(
+        return JSONResponse(
             status_code=500,
-            detail="Failed to process the ticket.",
+            content={
+                "detail": f"Failed to process the ticket ({type(exc).__name__} at {failed_node}). Queued for retry.",
+                "ticket_id": ticket_id_str or None,
+                "failed_node": failed_node,
+                "error": str(exc)[:300],
+            },
         )
 
 
@@ -262,13 +319,8 @@ async def slack_events_webhook(
     background_tasks: BackgroundTasks,
 ):
     body = await request.body()
-    tenant_id_str = os.getenv("TENANT_ID")
-    if not tenant_id_str:
-        raise HTTPException(status_code=500, detail="TENANT_ID is not configured.")
-    tenant_id = UUID(tenant_id_str)
-
-    adapter = SlackAdapter(tenant_id=tenant_id)
-    if not adapter.verify_request(dict(request.headers), body):
+    verifier = SlackAdapter(tenant_id=UUID(int=0))
+    if not verifier.verify_request(dict(request.headers), body):
         raise HTTPException(status_code=401, detail="Invalid Slack signature.")
 
     payload = json.loads(body.decode("utf-8"))
@@ -276,6 +328,13 @@ async def slack_events_webhook(
     if payload.get("type") == "url_verification":
         return {"challenge": payload.get("challenge", "")}
 
+    team_id = str(payload.get("team_id") or (payload.get("event") or {}).get("team") or "").strip()
+    tenant_id = await get_slack_tenant_by_team_id(team_id)
+    if not tenant_id:
+        logger.warning("Ignoring Slack event for unknown team_id=%s", team_id or "<missing>")
+        return {"ok": True, "ignored": "unknown_team_id"}
+
+    adapter = SlackAdapter(tenant_id=tenant_id)
     support_channel_id = os.getenv("SLACK_SUPPORT_CHANNEL_ID")
     bot_user_id = os.getenv("SLACK_BOT_USER_ID")
     skip, reason = adapter.should_skip_event(
@@ -353,7 +412,7 @@ async def email_forward_inbound_webhook(
 
 
 class ManualDecisionRequest(BaseModel):
-    tenant_id: UUID
+    tenant_id: UUID | None = None
     action: str
     reviewer: str = "demo_ui"
 
@@ -405,13 +464,8 @@ async def slack_interactions_webhook(
 ):
     """Phase 16: Slack Block Kit Approve/Reject button handler."""
     body = await request.body()
-    tenant_id_str = os.getenv("TENANT_ID")
-    if not tenant_id_str:
-        raise HTTPException(status_code=500, detail="TENANT_ID is not configured.")
-    tenant_id = UUID(tenant_id_str)
-
-    adapter = SlackAdapter(tenant_id=tenant_id)
-    if not adapter.verify_request(dict(request.headers), body):
+    verifier = SlackAdapter(tenant_id=UUID(int=0))
+    if not verifier.verify_request(dict(request.headers), body):
         raise HTTPException(status_code=401, detail="Invalid Slack signature.")
 
     form = parse_qs(body.decode("utf-8"))
@@ -422,113 +476,18 @@ async def slack_interactions_webhook(
     if not actions:
         return {"ok": True}
 
-
-async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
-    adapter = EmailForwardAdapter(tenant_id=tenant_id)
-    ticket = adapter.parse_inbound(payload)
-    try:
-        if not await ticket_exists(tenant_id, "email_forward", ticket.external_id):
-            await execute_normalized_ticket(graph, ticket)
-        await mark_inbound_event_done(event_row_id, tenant_id)
-    except Exception as exc:
-        logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
-        await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
-
-
-@app.post("/webhooks/email/inbound/{tenant_slug}")
-async def email_forward_inbound_webhook(
-    tenant_slug: str,
-    request: Request,
-    background_tasks: BackgroundTasks,
-):
-    """Inbound email forwarding webhook scoped by tenant slug (avoids Gmail restricted OAuth)."""
-    tenant_row = await db_pool.fetch_one(
-        "SELECT id FROM tenants WHERE slug = %s AND status = 'active'",
-        (tenant_slug,),
-    )
-    if not tenant_row:
-        raise HTTPException(status_code=404, detail="Tenant not found.")
-    tenant_id = tenant_row["id"]
-
-    body = await request.body()
-    adapter = EmailForwardAdapter(tenant_id=tenant_id)
-    if not adapter.verify_request(dict(request.headers), body):
-        raise HTTPException(status_code=401, detail="Invalid email webhook signature.")
-
-    payload = json.loads(body.decode("utf-8"))
-    ticket = adapter.parse_inbound(payload)
-    if not ticket.external_id:
-        raise HTTPException(status_code=400, detail="Missing MessageID.")
-
-    event_row_id = await record_inbound_event(tenant_id, "email_forward", ticket.external_id, payload)
-    if event_row_id is None:
-        return {"ok": True, "duplicate": True}
-
-    background_tasks.add_task(
-        _process_inbound_email_forward,
-        request.app.state.graph,
-        tenant_id,
-        event_row_id,
-        payload,
-    )
-    return {"ok": True}
-
     act = actions[0]
     action_id = act.get("action_id")
     if action_id not in {"approve_proposal", "reject_proposal"}:
         return {"ok": True}
 
+    team_id = str((payload.get("team") or {}).get("id") or payload.get("team_id") or "").strip()
+    tenant_id = await get_slack_tenant_by_team_id(team_id)
+    if not tenant_id:
+        logger.warning("Ignoring Slack interaction for unknown team_id=%s", team_id or "<missing>")
+        return {"ok": True, "ignored": "unknown_team_id"}
 
-async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
-    adapter = EmailForwardAdapter(tenant_id=tenant_id)
-    ticket = adapter.parse_inbound(payload)
-    try:
-        if not await ticket_exists(tenant_id, "email_forward", ticket.external_id):
-            await execute_normalized_ticket(graph, ticket)
-        await mark_inbound_event_done(event_row_id, tenant_id)
-    except Exception as exc:
-        logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
-        await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
-
-
-@app.post("/webhooks/email/inbound/{tenant_slug}")
-async def email_forward_inbound_webhook(
-    tenant_slug: str,
-    request: Request,
-    background_tasks: BackgroundTasks,
-):
-    """Inbound email forwarding webhook scoped by tenant slug (avoids Gmail restricted OAuth)."""
-    tenant_row = await db_pool.fetch_one(
-        "SELECT id FROM tenants WHERE slug = %s AND status = 'active'",
-        (tenant_slug,),
-    )
-    if not tenant_row:
-        raise HTTPException(status_code=404, detail="Tenant not found.")
-    tenant_id = tenant_row["id"]
-
-    body = await request.body()
-    adapter = EmailForwardAdapter(tenant_id=tenant_id)
-    if not adapter.verify_request(dict(request.headers), body):
-        raise HTTPException(status_code=401, detail="Invalid email webhook signature.")
-
-    payload = json.loads(body.decode("utf-8"))
-    ticket = adapter.parse_inbound(payload)
-    if not ticket.external_id:
-        raise HTTPException(status_code=400, detail="Missing MessageID.")
-
-    event_row_id = await record_inbound_event(tenant_id, "email_forward", ticket.external_id, payload)
-    if event_row_id is None:
-        return {"ok": True, "duplicate": True}
-
-    background_tasks.add_task(
-        _process_inbound_email_forward,
-        request.app.state.graph,
-        tenant_id,
-        event_row_id,
-        payload,
-    )
-    return {"ok": True}
-
+    adapter = SlackAdapter(tenant_id=tenant_id)
     btn_data = json.loads(act.get("value") or "{}")
     ticket_id = UUID(btn_data["ticket_id"])
     action = "approve" if action_id == "approve_proposal" else "reject"
@@ -559,21 +518,29 @@ async def email_forward_inbound_webhook(
 
 
 @app.post("/tenants")
-async def create_tenant_endpoint(payload: CreateTenantRequest):
+async def create_tenant_endpoint(
+    payload: CreateTenantRequest,
+    _: bool = Depends(require_superadmin),
+):
     """Phase 19/20: Create a new tenant."""
     tenant_id = await create_tenant(name=payload.name, slug=payload.slug, config=payload.config)
     return {"id": str(tenant_id), "name": payload.name, "slug": payload.slug}
 
 
 @app.get("/tenants")
-async def list_tenants_endpoint():
+async def list_tenants_endpoint(_: bool = Depends(require_superadmin)):
     """Phase 19: List tenants."""
     return {"tenants": await list_tenants()}
 
 
 @app.get("/tenants/{tenant_id}/usage")
-async def get_tenant_usage_endpoint(tenant_id: UUID):
+async def get_tenant_usage_endpoint(
+    tenant_id: UUID,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
     """Phase 22: Roll up token usage across all tickets for a tenant."""
+    if tenant_id != admin.tenant_id:
+        raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
     tenant = await get_tenant(tenant_id)
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found.")
@@ -581,8 +548,14 @@ async def get_tenant_usage_endpoint(tenant_id: UUID):
 
 
 @app.patch("/tenants/{tenant_id}/config")
-async def update_tenant_config_endpoint(tenant_id: UUID, config: dict):
+async def update_tenant_config_endpoint(
+    tenant_id: UUID,
+    config: dict,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
     """Phase 22: Update per-tenant config."""
+    if tenant_id != admin.tenant_id:
+        raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
     updated = await update_tenant_config(tenant_id, config)
     if not updated:
         raise HTTPException(status_code=404, detail="Tenant not found.")
@@ -590,7 +563,10 @@ async def update_tenant_config_endpoint(tenant_id: UUID, config: dict):
 
 
 @app.delete("/tenants/{tenant_id}")
-async def delete_tenant_endpoint(tenant_id: UUID):
+async def delete_tenant_endpoint(
+    tenant_id: UUID,
+    _: bool = Depends(require_superadmin),
+):
     """GDPR/retention delete cascading across all tenant-scoped tables."""
     tenant = await get_tenant(tenant_id)
     if not tenant:
@@ -621,8 +597,15 @@ async def delete_tenant_endpoint(tenant_id: UUID):
 
 
 @app.get("/tickets")
-async def list_recent_tickets(tenant_id: UUID, limit: int = 20):
+async def list_recent_tickets(
+    tenant_id: UUID | None = None,
+    limit: int = 20,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
     """Phase 18/19: list recent tickets strictly scoped by tenant_id."""
+    if tenant_id is not None and tenant_id != admin.tenant_id:
+        raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
+    effective_tenant_id = admin.tenant_id
     rows = await db_pool.fetch_all(
         """
         SELECT id, tenant_id, body, category, urgency, status, source, external_id, thread_ref, created_at
@@ -631,21 +614,28 @@ async def list_recent_tickets(tenant_id: UUID, limit: int = 20):
         ORDER BY created_at DESC
         LIMIT %s
         """,
-        (tenant_id, limit),
+        (effective_tenant_id, limit),
     )
     return {"tickets": rows}
 
 
 @app.get("/tickets/{ticket_id}")
-async def get_ticket_details(ticket_id: UUID, tenant_id: UUID):
+async def get_ticket_details(
+    ticket_id: UUID,
+    tenant_id: UUID | None = None,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
     """Phase 18/19: inspect a tenant-scoped ticket across triage, proposals, outbound_log, and token usage."""
+    if tenant_id is not None and tenant_id != admin.tenant_id:
+        raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
+    effective_tenant_id = admin.tenant_id
     ticket = await db_pool.fetch_one(
         """
         SELECT id, tenant_id, body, category, urgency, status, source, external_id, thread_ref, thread_id, created_at
         FROM tickets
         WHERE id = %s AND tenant_id = %s
         """,
-        (ticket_id, tenant_id),
+        (ticket_id, effective_tenant_id),
     )
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found.")
@@ -657,7 +647,7 @@ async def get_ticket_details(ticket_id: UUID, tenant_id: UUID):
         JOIN tickets t ON t.id = ti.ticket_id
         WHERE ti.ticket_id = %s AND t.tenant_id = %s
         """,
-        (ticket_id, tenant_id),
+        (ticket_id, effective_tenant_id),
     )
     proposals = await db_pool.fetch_all(
         """
@@ -667,12 +657,12 @@ async def get_ticket_details(ticket_id: UUID, tenant_id: UUID):
         WHERE ticket_id = %s AND tenant_id = %s
         ORDER BY issue_id ASC
         """,
-        (ticket_id, tenant_id),
+        (ticket_id, effective_tenant_id),
     )
     for p in proposals:
         p["uncovered_aspects"] = normalize_uncovered_aspects(p.get("uncovered_aspects"))
-    outbound = await get_outbound_logs(ticket_id, tenant_id)
-    tokens = await get_ticket_token_usage(ticket_id, tenant_id)
+    outbound = await get_outbound_logs(ticket_id, effective_tenant_id)
+    tokens = await get_ticket_token_usage(ticket_id, effective_tenant_id)
     return {
         "ticket": ticket,
         "issues": issues,
@@ -683,16 +673,24 @@ async def get_ticket_details(ticket_id: UUID, tenant_id: UUID):
 
 
 @app.post("/tickets/{ticket_id}/decide")
-async def decide_from_ui(request: Request, ticket_id: UUID, body: ManualDecisionRequest):
+async def decide_from_ui(
+    request: Request,
+    ticket_id: UUID,
+    body: ManualDecisionRequest,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
     """Phase 18/19: approve or reject a paused tenant-scoped ticket."""
+    if body.tenant_id is not None and body.tenant_id != admin.tenant_id:
+        raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
+    effective_tenant_id = admin.tenant_id
     if body.action not in {"approve", "reject"}:
         raise HTTPException(status_code=400, detail="action must be 'approve' or 'reject'.")
     new_status = "approved" if body.action == "approve" else "rejected"
-    claimed = await claim_proposal_decision(ticket_id, body.tenant_id, new_status, decided_by=body.reviewer)
+    claimed = await claim_proposal_decision(ticket_id, effective_tenant_id, new_status, decided_by=body.reviewer)
     if not claimed:
         raise HTTPException(status_code=409, detail="Proposal has already been decided or does not belong to tenant.")
 
-    thread_id = await get_ticket_thread_id(ticket_id, body.tenant_id)
+    thread_id = await get_ticket_thread_id(ticket_id, effective_tenant_id)
     resumed = None
     if thread_id:
         resumed = await resume_graph(request.app.state.graph, thread_id, body.action, body.reviewer)

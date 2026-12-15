@@ -343,6 +343,7 @@ def generate_draft_agent_prompt(
         10. SUPPORT RESPONSE STYLE
 
         Write in a direct, professional support tone.
+        Do NOT include a greeting (like "Hi" or "Hello") or a sign-off (like "Best regards") — the system adds one greeting and one sign-off around all issue sections automatically.
 
         State what the customer can do or what the available evidence shows.
 
