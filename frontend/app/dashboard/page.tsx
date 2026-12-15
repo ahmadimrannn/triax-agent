@@ -1,206 +1,186 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { CheckCircle, PaperPlaneTilt, XCircle } from "@phosphor-icons/react";
-import { DashboardShell } from "@/components/dashboard-shell";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Coins,
+  FlaskConical,
+  Inbox,
+  ShieldAlert,
+  Ticket,
+} from "lucide-react";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { ErrorState } from "@/components/dashboard/error-state";
+import { KpiCard } from "@/components/dashboard/kpi-card";
+import { PageHeader } from "@/components/dashboard/page-header";
+import { UrgencyBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
-import { api } from "@/lib/api";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useReviewQueue, useUsage } from "@/lib/api/queries";
+import { formatCurrency, formatRelativeTime } from "@/lib/format";
 
-export default function ReviewQueuePage() {
-  const [items, setItems] = useState<any[]>([]);
-  const [selected, setSelected] = useState<any | null>(null);
-  const [ticketText, setTicketText] = useState("");
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+export default function OverviewPage() {
+  const usage = useUsage();
+  const queue = useReviewQueue();
 
-  const loadQueue = useCallback(async () => {
-    const res = await api.getReviewQueue();
-    setItems(res.items || []);
-    if (res.items?.length && !selected) {
-      setSelected(res.items[0]);
-    } else if (!res.items?.length) {
-      setSelected(null);
-    }
-  }, [selected]);
+  const pendingItems = queue.data?.items ?? [];
+  const topAttention = [...pendingItems]
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    .slice(0, 5);
 
-  useEffect(() => {
-    loadQueue().catch(() => {});
-  }, [loadQueue]);
-
-  async function handleDecide(ticketId: string, action: "approve" | "reject") {
-    setBusy(true);
-    setStatusMsg(null);
-    try {
-      await api.decideReview(ticketId, action);
-      setStatusMsg(`Proposal ${action === "approve" ? "approved & sent" : "rejected"}.`);
-      setSelected(null);
-      await loadQueue();
-    } catch (err: any) {
-      setStatusMsg(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSubmitTicket(e: React.FormEvent) {
-    e.preventDefault();
-    if (!ticketText.trim()) return;
-    setBusy(true);
-    setStatusMsg(null);
-    try {
-      const res = await api.submitTicket(ticketText.trim());
-      setTicketText("");
-      setStatusMsg(`Ticket processed (${res.gate_decision?.route || "done"}).`);
-      await loadQueue();
-    } catch (err: any) {
-      setStatusMsg(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const oldestAge = topAttention[0] ? formatRelativeTime(topAttention[0].created_at) : "None";
 
   return (
-    <DashboardShell>
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <h1 className="font-heading text-3xl text-slate-900">Review Queue</h1>
-            <p className="text-sm text-slate-500">Approve or reject held drafts before they reach customers.</p>
-          </div>
-          <Badge variant="secondary" className="w-fit bg-amber-50 text-amber-800 border-amber-200">
-            {items.length} pending
-          </Badge>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Overview"
+        description="Live support automation health, pending approvals, and token spend."
+        actions={
+          <>
+            <Button variant="outline" render={<Link href="/dashboard/playground" />} className="gap-1.5">
+              <FlaskConical className="size-4" aria-hidden="true" />
+              Test a ticket
+            </Button>
+            <Button render={<Link href="/dashboard/review" />} className="gap-1.5">
+              <Inbox className="size-4" aria-hidden="true" />
+              Open Review Queue
+            </Button>
+          </>
+        }
+      />
 
-        {statusMsg && (
-          <Alert className="bg-white border-sky-200">
-            <AlertDescription>{statusMsg}</AlertDescription>
-          </Alert>
-        )}
+      {usage.isError && (
+        <ErrorState
+          message={usage.error.message}
+          onRetry={() => usage.refetch()}
+        />
+      )}
 
-        <Card className="bg-white border-slate-200">
-          <CardHeader className="pb-3">
-            <CardTitle className="font-heading text-lg">Test Ticket Pipeline</CardTitle>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Tickets this period"
+          value={usage.data?.ticket_volume ?? 0}
+          numeric
+          icon={Ticket}
+          loading={usage.isPending}
+          helper={`${usage.data?.auto_sent_count ?? 0} auto-sent`}
+        />
+        <KpiCard
+          label="Auto-send rate"
+          value={`${usage.data?.auto_send_rate_pct ?? 0}%`}
+          icon={CheckCircle2}
+          loading={usage.isPending}
+          helper={`${usage.data?.human_review_count ?? 0} held for review`}
+        />
+        <KpiCard
+          label="Waiting for review"
+          value={pendingItems.length}
+          numeric
+          icon={ShieldAlert}
+          loading={queue.isPending}
+          helper={pendingItems.length > 0 ? `Oldest: ${oldestAge}` : "All caught up"}
+        />
+        <KpiCard
+          label="Estimated cost"
+          value={formatCurrency(usage.data?.estimated_cost_usd)}
+          icon={Coins}
+          loading={usage.isPending}
+          helper={`${(usage.data?.total_tokens ?? 0).toLocaleString()} tokens`}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Needs attention</CardTitle>
+              <CardDescription>Oldest held drafts waiting for human approval.</CardDescription>
+            </div>
+            <Button variant="ghost" size="sm" render={<Link href="/dashboard/review" />} className="gap-1">
+              View all
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Button>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmitTicket} className="flex flex-col sm:flex-row gap-3">
-              <Textarea
-                value={ticketText}
-                onChange={(e) => setTicketText(e.target.value)}
-                placeholder="Paste a customer support ticket to run through triage → retrieval → draft → gate..."
-                rows={2}
-                className="flex-1"
+            {queue.isPending ? (
+              <div className="space-y-3">
+                <Skeleton className="h-14 w-full rounded-lg" />
+                <Skeleton className="h-14 w-full rounded-lg" />
+                <Skeleton className="h-14 w-full rounded-lg" />
+              </div>
+            ) : queue.isError ? (
+              <ErrorState message={queue.error.message} onRetry={() => queue.refetch()} />
+            ) : topAttention.length === 0 ? (
+              <EmptyState
+                icon={CheckCircle2}
+                title="Inbox zero"
+                description="Nothing is waiting for human review right now."
               />
-              <Button type="submit" disabled={busy} className="bg-sky-600 hover:bg-sky-700 text-white gap-2 self-end">
-                <PaperPlaneTilt size={16} />
-                Run
-              </Button>
-            </form>
+            ) : (
+              <div className="divide-y">
+                {topAttention.map((item) => (
+                  <Link
+                    key={item.proposal_id}
+                    href={`/dashboard/review?ticket=${item.ticket_id}`}
+                    className="flex items-center justify-between gap-4 py-3 transition-colors hover:bg-muted/40 px-2 rounded-md"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <UrgencyBadge urgency={item.urgency} />
+                        <Badge variant="outline" className="capitalize">
+                          {item.category}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {formatRelativeTime(item.created_at)}
+                        </span>
+                      </div>
+                      <p className="truncate text-sm text-foreground">{item.ticket_body}</p>
+                    </div>
+                    <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <Card className="bg-white border-slate-200 lg:col-span-1">
-            <CardHeader className="pb-2">
-              <CardTitle className="font-heading text-lg">Pending Proposals</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {items.length === 0 && (
-                <p className="text-sm text-slate-500 py-4">No pending proposals right now.</p>
-              )}
-              {items.map((item) => (
-                <button
-                  key={item.proposal_id}
-                  onClick={() => setSelected(item)}
-                  className={`w-full text-left p-3 rounded-lg border transition ${
-                    selected?.proposal_id === item.proposal_id
-                      ? "border-sky-500 bg-sky-50/50"
-                      : "border-slate-200 hover:bg-slate-50"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 mb-1">
-                    <Badge variant="outline">{item.category}</Badge>
-                    <Badge variant="secondary">{item.urgency}</Badge>
-                  </div>
-                  <p className="text-sm text-slate-700 line-clamp-2">{item.ticket_body}</p>
-                </button>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card className="bg-white border-slate-200 lg:col-span-2">
-            <CardHeader className="pb-2">
-              <CardTitle className="font-heading text-lg">Inspector</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {!selected ? (
-                <p className="text-sm text-slate-500 py-8 text-center">Select a pending proposal to review.</p>
-              ) : (
-                <div className="space-y-5">
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-slate-400 mb-1">Customer Ticket</p>
-                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800 whitespace-pre-wrap">
-                      {selected.ticket_body}
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-slate-400 mb-1">
-                      Proposed Draft ({selected.grounding_status || "unknown"})
-                    </p>
-                    <div className="p-3 rounded-lg bg-sky-50/40 border border-sky-200 text-sm text-slate-900 whitespace-pre-wrap">
-                      {selected.draft_text || "(empty draft — insufficient evidence)"}
-                    </div>
-                    {selected.uncovered_aspects && (
-                      <p className="text-xs text-amber-700 mt-1.5">Uncovered: {selected.uncovered_aspects}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-slate-400 mb-1">
-                      Cited Context ({selected.retrieved_chunks?.length || 0})
-                    </p>
-                    <div className="space-y-2 max-h-48 overflow-y-auto">
-                      {(selected.retrieved_chunks || []).map((c: any) => (
-                        <div key={c.id} className="p-2.5 rounded border border-slate-200 text-xs text-slate-600 bg-white">
-                          {c.chunk_text}
-                        </div>
-                      ))}
-                      {(!selected.retrieved_chunks || selected.retrieved_chunks.length === 0) && (
-                        <p className="text-xs text-slate-500">No cited chunks.</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-3 pt-2">
-                    <Button
-                      disabled={busy}
-                      onClick={() => handleDecide(selected.ticket_id, "approve")}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
-                    >
-                      <CheckCircle size={18} />
-                      Approve & Send
-                    </Button>
-                    <Button
-                      disabled={busy}
-                      variant="destructive"
-                      onClick={() => handleDecide(selected.ticket_id, "reject")}
-                      className="gap-2"
-                    >
-                      <XCircle size={18} />
-                      Reject
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Quick actions</CardTitle>
+            <CardDescription>Common tasks for your support workspace.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <Button
+              variant="outline"
+              className="w-full justify-start gap-2"
+              render={<Link href="/dashboard/knowledge" />}
+            >
+              <BookOpen className="size-4 text-primary" aria-hidden="true" />
+              Upload knowledge base doc
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full justify-start gap-2"
+              render={<Link href="/dashboard/playground" />}
+            >
+              <FlaskConical className="size-4 text-primary" aria-hidden="true" />
+              Test ticket in Playground
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full justify-start gap-2"
+              render={<Link href="/dashboard/automation" />}
+            >
+              <ShieldAlert className="size-4 text-primary" aria-hidden="true" />
+              Adjust confidence thresholds
+            </Button>
+          </CardContent>
+        </Card>
       </div>
-    </DashboardShell>
+    </div>
   );
 }

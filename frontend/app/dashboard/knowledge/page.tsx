@@ -1,0 +1,318 @@
+"use client";
+
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import {
+  BookOpen,
+  CheckCircle2,
+  FileUp,
+  MoreHorizontal,
+  RefreshCw,
+  Trash2,
+  Upload,
+  AlertTriangle,
+} from "lucide-react";
+import { toast } from "sonner";
+import { DataTable } from "@/components/dashboard/data-table";
+import { EmptyState } from "@/components/dashboard/empty-state";
+import { ErrorState } from "@/components/dashboard/error-state";
+import { PageHeader } from "@/components/dashboard/page-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  useDeleteDocument,
+  useDocuments,
+  useUpdateDocument,
+  useUploadDocument,
+} from "@/lib/api/queries";
+import type { EvalRun, KnowledgeDocument } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
+
+export default function KnowledgePage() {
+  const docs = useDocuments();
+  const uploadMutation = useUploadDocument();
+  const updateMutation = useUpdateDocument();
+  const deleteMutation = useDeleteDocument();
+
+  const [title, setTitle] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [lastEval, setLastEval] = useState<{ label: string; evalRun: EvalRun } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<KnowledgeDocument | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleUpload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file || !title.trim()) return;
+    try {
+      const res = await uploadMutation.mutateAsync({ title: title.trim(), file });
+      toast.success(`Uploaded "${title.trim()}" (${res.chunks_created} chunks).`);
+      setTitle("");
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed.");
+    }
+  }
+
+  const handleReplace = useCallback(
+    async (doc: KnowledgeDocument, newFile: File) => {
+      try {
+        const res = await updateMutation.mutateAsync({
+          docId: doc.id,
+          title: doc.title,
+          file: newFile,
+        });
+        setLastEval({ label: `Re-embedded "${doc.title}"`, evalRun: res.eval_run });
+        toast.success(`Updated "${doc.title}" (${res.chunks_created} chunks).`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Re-embed failed.");
+      }
+    },
+    [updateMutation]
+  );
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    try {
+      const res = await deleteMutation.mutateAsync(deleteTarget.id);
+      setLastEval({ label: `Deleted "${deleteTarget.title}"`, evalRun: res.eval_run });
+      toast.success("Document and all its chunks deleted.");
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Delete failed.");
+    }
+  }
+
+  const columns = useMemo<ColumnDef<KnowledgeDocument>[]>(
+    () => [
+      {
+        accessorKey: "title",
+        header: "Title",
+        cell: ({ row }) => (
+          <span className="font-medium text-foreground">{row.original.title}</span>
+        ),
+      },
+      {
+        accessorKey: "chunk_count",
+        header: "Chunks",
+        cell: ({ row }) => (
+          <Badge variant="secondary" className="tabular-nums">
+            {row.original.chunk_count}
+          </Badge>
+        ),
+      },
+      {
+        id: "actions",
+        header: "",
+        cell: ({ row }) => {
+          const doc = row.original;
+          return (
+            <div className="flex justify-end">
+              <input
+                id={`replace-${doc.id}`}
+                type="file"
+                accept=".txt,.pdf,.docx"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleReplace(doc, f);
+                }}
+              />
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${doc.title}`} />
+                  }
+                >
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() => document.getElementById(`replace-${doc.id}`)?.click()}
+                  >
+                    <RefreshCw className="mr-2 size-4" aria-hidden="true" />
+                    Replace file
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => setDeleteTarget(doc)}
+                  >
+                    <Trash2 className="mr-2 size-4" aria-hidden="true" />
+                    Delete document
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        },
+      },
+    ],
+    [handleReplace]
+  );
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Knowledge Base"
+        description="Upload, replace, and manage the documentation Triax uses to draft and cite replies."
+      />
+
+      {lastEval && (
+        <Alert variant={lastEval.evalRun?.passed ? "default" : "destructive"} className="bg-card">
+          {lastEval.evalRun?.passed ? (
+            <CheckCircle2 className="size-4 text-status-success" aria-hidden="true" />
+          ) : (
+            <AlertTriangle className="size-4" aria-hidden="true" />
+          )}
+          <AlertTitle>{lastEval.label}</AlertTitle>
+          <AlertDescription className="text-xs">
+            Regression check {lastEval.evalRun?.passed ? "passed" : "flagged a regression"}:{" "}
+            {lastEval.evalRun?.candidate_correct ?? 0} correct,{" "}
+            {lastEval.evalRun?.candidate_partial ?? 0} partial,{" "}
+            {lastEval.evalRun?.candidate_wrong ?? 0} wrong.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Upload document</CardTitle>
+          <CardDescription>Supports .txt, .pdf, and .docx files.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleUpload} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="doc-title">Document title</FieldLabel>
+                <Input
+                  id="doc-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Billing & Refund Policy"
+                  required
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="doc-file">File</FieldLabel>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOver(true);
+                  }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOver(false);
+                    const dropped = e.dataTransfer.files?.[0];
+                    if (dropped) {
+                      setFile(dropped);
+                      if (!title) setTitle(dropped.name.replace(/\.[^.]+$/, ""));
+                    }
+                  }}
+                  className={cn(
+                    "flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-sm transition-colors",
+                    dragOver ? "border-primary bg-primary/5" : "border-border"
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                    <FileUp className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {file
+                        ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`
+                        : "Drag & drop or choose file"}
+                    </span>
+                  </div>
+                  <Input
+                    ref={fileInputRef}
+                    id="doc-file"
+                    type="file"
+                    accept=".txt,.pdf,.docx"
+                    className="max-w-[115px] cursor-pointer border-0 bg-transparent p-0 text-xs file:mr-2 file:rounded-md file:border file:bg-secondary file:px-2 file:py-1 file:text-xs"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      setFile(f);
+                      if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ""));
+                    }}
+                    required={!file}
+                  />
+                </div>
+              </Field>
+            </div>
+
+            <Button
+              type="submit"
+              disabled={uploadMutation.isPending || !file || !title.trim()}
+              className="gap-2"
+            >
+              <Upload className="size-4" aria-hidden="true" />
+              {uploadMutation.isPending ? "Embedding..." : "Upload & embed"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {docs.isError && <ErrorState message={docs.error.message} onRetry={() => docs.refetch()} />}
+
+      {docs.isPending ? (
+        <Skeleton className="h-64 rounded-xl" />
+      ) : !docs.data?.documents?.length ? (
+        <EmptyState
+          icon={BookOpen}
+          title="No documents yet"
+          description="Upload your first help article or policy PDF so Triax can cite it."
+        />
+      ) : (
+        <DataTable
+          columns={columns}
+          data={docs.data.documents}
+          searchPlaceholder="Filter documents..."
+          caption="Indexed knowledge base documents"
+        />
+      )}
+
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete &ldquo;{deleteTarget?.title}&rdquo;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the document and all {deleteTarget?.chunk_count ?? 0}{" "}
+              embedded chunks, and runs a regression check.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              className="bg-destructive text-primary-foreground hover:bg-destructive/90"
+            >
+              {deleteMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

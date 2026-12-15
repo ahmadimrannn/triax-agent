@@ -1,0 +1,171 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { ArrowLeft, CheckCircle2, Coins, Mail, ShieldAlert } from "lucide-react";
+import { ErrorState } from "@/components/dashboard/error-state";
+import { PageHeader } from "@/components/dashboard/page-header";
+import {
+  GroundingBadge,
+  TicketStatusBadge,
+  UrgencyBadge,
+} from "@/components/dashboard/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useTicketDetail } from "@/lib/api/queries";
+import { formatDateTime, formatNumber } from "@/lib/format";
+
+export default function TicketDetailPage() {
+  const params = useParams<{ id: string }>();
+  const ticketId = params?.id ?? "";
+  const detail = useTicketDetail(ticketId);
+
+  const totalTokens = (detail.data?.token_usage ?? []).reduce(
+    (acc, row) => acc + row.total_tokens,
+    0
+  );
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Ticket detail"
+        description={ticketId ? `ID: ${ticketId}` : undefined}
+        actions={
+          <Button variant="outline" size="sm" render={<Link href="/dashboard/tickets" />} className="gap-1.5">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back to tickets
+          </Button>
+        }
+      />
+
+      {detail.isError && (
+        <ErrorState message={detail.error.message} onRetry={() => detail.refetch()} />
+      )}
+
+      {detail.isPending ? (
+        <Skeleton className="h-96 rounded-xl" />
+      ) : detail.data ? (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="space-y-6 lg:col-span-2">
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center gap-2">
+                  <UrgencyBadge urgency={detail.data.ticket.urgency} />
+                  <Badge variant="outline" className="capitalize">
+                    {detail.data.ticket.category}
+                  </Badge>
+                  <TicketStatusBadge status={detail.data.ticket.status} />
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {formatDateTime(detail.data.ticket.created_at)}
+                  </span>
+                </div>
+                <CardTitle className="pt-2 text-base">Customer message</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="rounded-lg border bg-muted/40 p-4 text-sm leading-relaxed whitespace-pre-wrap">
+                  {detail.data.ticket.body}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Drafts & proposals ({detail.data.proposals.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {detail.data.proposals.map((p) => (
+                  <div key={p.proposal_id} className="space-y-2 rounded-lg border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline">Issue #{p.issue_id}</Badge>
+                        <GroundingBadge status={p.grounding_status} />
+                      </div>
+                      <TicketStatusBadge status={p.status} />
+                    </div>
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                      {p.draft_text?.trim() || "(Empty draft — insufficient evidence)"}
+                    </p>
+                    {p.decided_by && (
+                      <p className="text-xs text-muted-foreground">
+                        Decided by {p.decided_by} · {formatDateTime(p.decided_at)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Timeline</CardTitle>
+                <CardDescription>Audit trail for this ticket.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 size-4 text-status-success" aria-hidden="true" />
+                  <div>
+                    <div className="font-medium">Received via {detail.data.ticket.source || "API"}</div>
+                    <div className="text-muted-foreground">
+                      {formatDateTime(detail.data.ticket.created_at)}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2">
+                  <ShieldAlert className="mt-0.5 size-4 text-primary" aria-hidden="true" />
+                  <div>
+                    <div className="font-medium">
+                      Triaged into {detail.data.issues.length} issue(s)
+                    </div>
+                    <div className="text-muted-foreground">
+                      {detail.data.issues.map((i) => i.summary).join("; ")}
+                    </div>
+                  </div>
+                </div>
+                {detail.data.outbound_log.map((o) => (
+                  <div key={o.id} className="flex items-start gap-2">
+                    <Mail className="mt-0.5 size-4 text-status-success" aria-hidden="true" />
+                    <div>
+                      <div className="font-medium">Reply sent via {o.source}</div>
+                      <div className="font-mono text-[11px] text-muted-foreground">
+                        {o.message_id}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Coins className="size-4 text-muted-foreground" aria-hidden="true" />
+                  Token usage
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                <div className="flex justify-between font-medium">
+                  <span>Total tokens</span>
+                  <span className="tabular-nums">{formatNumber(totalTokens)}</span>
+                </div>
+                <div className="divide-y border-t pt-2">
+                  {detail.data.token_usage.map((t, idx) => (
+                    <div key={idx} className="flex justify-between py-1.5 text-muted-foreground">
+                      <span>{t.node_name}</span>
+                      <span className="tabular-nums">{formatNumber(t.total_tokens)}</span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
