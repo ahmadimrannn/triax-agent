@@ -211,3 +211,5 @@ npm run dev
 - **Checkpointer lock under high concurrency:** LangGraph's `AsyncPostgresSaver` uses a single `asyncio.Lock` per saver instance, which serializes checkpoint DB writes across concurrent requests.
 - **Shared HNSW post-filtering:** Global `pgvector` HNSW indexes apply `WHERE tenant_id = %s` after ANN traversal; high-scale multi-tenancy should tune `hnsw.ef_search` or partition `document_chunks` by `tenant_id`.
 - **Action tools are interfaces/mocks:** `CustomerContextProvider` and `ActionTool` interfaces exist in `backend/integrations/context_and_actions.py`, but live external refund/CRM connectors are not yet wired.
+
+Currently working on these limitations!
