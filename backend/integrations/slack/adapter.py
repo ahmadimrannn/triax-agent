@@ -1,20 +1,46 @@
+"""Slack channel adapter. Slack Web API calls go through integrations.slack.client."""
+
 import hashlib
 import hmac
-import json
+import logging
 import os
 import time
 from typing import Any
 from uuid import UUID
 
-import httpx
-
+from config.slack_config import get_dashboard_url, get_signing_secret
 from integrations.base import ChannelAdapter, NormalizedTicket
-from tools.database.integrations import get_integration
-from utils.resilience import with_resilience
+from integrations.slack.client import get_slack_client
+from integrations.slack.review_message import build_review_message_blocks as _build_review_message_blocks
 
-SLACK_POST_MESSAGE_URL = "https://slack.com/api/chat.postMessage"
-SLACK_UPDATE_MESSAGE_URL = "https://slack.com/api/chat.update"
+logger = logging.getLogger(__name__)
+
 MAX_TIMESTAMP_AGE_SECONDS = 300
+
+
+def verify_slack_signature(headers: dict[str, str], body: bytes, signing_secret: str | None = None) -> bool:
+    """Verify Slack's v0 HMAC-SHA256 signature and reject timestamps older than 5 minutes."""
+    secret = signing_secret or get_signing_secret() or os.getenv("SLACK_SIGNING_SECRET", "")
+    if not secret:
+        return False
+
+    norm_headers = {k.lower(): v for k, v in headers.items()}
+    ts_str = norm_headers.get("x-slack-request-timestamp", "")
+    sig = norm_headers.get("x-slack-signature", "")
+    if not ts_str or not sig:
+        return False
+
+    try:
+        ts = int(ts_str)
+    except ValueError:
+        return False
+
+    if abs(time.time() - ts) > MAX_TIMESTAMP_AGE_SECONDS:
+        return False
+
+    basestring = b"v0:" + str(ts).encode("ascii") + b":" + body
+    expected = "v0=" + hmac.new(secret.encode("utf-8"), basestring, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig)
 
 
 class SlackAdapter(ChannelAdapter):
@@ -24,63 +50,25 @@ class SlackAdapter(ChannelAdapter):
         self,
         tenant_id: UUID,
         signing_secret: str | None = None,
-        bot_token: str | None = None,
-        review_channel_id: str | None = None,
+        integration_id: UUID | None = None,
     ):
         self.tenant_id = tenant_id
         self._signing_secret = signing_secret
-        self._bot_token = bot_token
-        self._review_channel_id = review_channel_id
-
-    async def _resolve_config(self) -> tuple[str, str]:
-        """Return (bot_token, review_channel_id) from integrations table or env vars."""
-        bot_token = self._bot_token
-        review_channel = self._review_channel_id
-
-        if not bot_token or not review_channel:
-            integration = await get_integration(self.tenant_id, "slack")
-            if integration:
-                creds = integration.get("credentials") or {}
-                meta = integration.get("metadata") or {}
-                bot_token = bot_token or creds.get("bot_token") or creds.get("token")
-                review_channel = review_channel or meta.get("review_channel_id")
-
-        review_channel = review_channel or os.getenv("SLACK_REVIEW_CHANNEL_ID", "")
-        return bot_token or "", review_channel
+        self._integration_id = integration_id
 
     def verify_request(self, headers: dict[str, str], body: bytes) -> bool:
-        """
-        Verify Slack request signature (v0=HMAC_SHA256) and reject timestamps > 5 minutes old.
-        """
-        secret = self._signing_secret or os.getenv("SLACK_SIGNING_SECRET", "")
-        if not secret:
-            return False
-
-        norm_headers = {k.lower(): v for k, v in headers.items()}
-        ts_str = norm_headers.get("x-slack-request-timestamp", "")
-        sig = norm_headers.get("x-slack-signature", "")
-        if not ts_str or not sig:
-            return False
-
-        try:
-            ts = int(ts_str)
-        except ValueError:
-            return False
-
-        if abs(time.time() - ts) > MAX_TIMESTAMP_AGE_SECONDS:
-            return False
-
-        basestring = f"v0:{ts}:{body.decode('utf-8', errors='replace')}".encode("utf-8")
-        expected = "v0=" + hmac.new(secret.encode("utf-8"), basestring, hashlib.sha256).hexdigest()
-        return hmac.compare_digest(expected, sig)
+        return verify_slack_signature(headers, body, self._signing_secret)
 
     @staticmethod
     def should_skip_event(
         raw: dict[str, Any],
         support_channel_id: str | None = None,
         bot_user_id: str | None = None,
+        review_channel_id: str | None = None,
     ) -> tuple[bool, str | None]:
-        """Ignore bot's own messages, non-message events, and messages outside the support channel."""
+        """
+        Apply the D6 filters: top-level human messages only, no bot/subtype/thread/DM/review-channel messages.
+        """
         event = raw.get("event") if "event" in raw else raw
         if not isinstance(event, dict):
             return True, "invalid_event"
@@ -88,14 +76,25 @@ class SlackAdapter(ChannelAdapter):
         if event.get("type") != "message":
             return True, f"event_type:{event.get('type')}"
 
-        if event.get("bot_id") or event.get("subtype") == "bot_message":
-            return True, "bot_message"
+        if event.get("bot_id") or event.get("subtype"):
+            return True, "bot_or_subtype"
 
         if bot_user_id and event.get("user") == bot_user_id:
             return True, "own_bot_user"
 
+        if event.get("channel_type") in {"im", "mpim"}:
+            return True, "direct_message"
+
+        thread_ts = event.get("thread_ts")
+        ts = event.get("ts")
+        if thread_ts and thread_ts != ts:
+            return True, "thread_reply"
+
         if support_channel_id and event.get("channel") != support_channel_id:
             return True, "other_channel"
+
+        if review_channel_id and event.get("channel") == review_channel_id:
+            return True, "review_channel"
 
         has_files = bool(event.get("files"))
         if not (event.get("text") or "").strip() and not has_files:
@@ -106,7 +105,7 @@ class SlackAdapter(ChannelAdapter):
     def parse_inbound(self, raw: dict[str, Any]) -> NormalizedTicket:
         event = raw.get("event") if "event" in raw else raw
         external_id = str(raw.get("event_id") or event["ts"])
-        thread_ref = str(event.get("thread_ts") or event["ts"])
+        thread_ref = str(event.get("ts") or event.get("thread_ts") or "")
         has_attachments = bool(event.get("files"))
         text_body = (event.get("text") or "").strip()
         if not text_body and has_attachments:
@@ -114,6 +113,7 @@ class SlackAdapter(ChannelAdapter):
         elif has_attachments:
             text_body = f"{text_body}\n\n[Note: Customer included {len(event.get('files') or [])} attachment(s)]"
 
+        channel_id = str(event.get("channel") or "")
         return NormalizedTicket(
             tenant_id=self.tenant_id,
             source="slack",
@@ -123,118 +123,107 @@ class SlackAdapter(ChannelAdapter):
             subject="",
             body=text_body,
             has_attachments=has_attachments,
-            metadata={"channel_id": str(event.get("channel") or "")},
+            metadata={"channel_id": channel_id},
+            source_integration_id=self._integration_id,
+            external_thread_id=str(event.get("ts") or "") or None,
+            source_meta={"channel_id": channel_id},
         )
 
-    @with_resilience()
-    async def send_reply(self, ticket: NormalizedTicket, text: str) -> str | None:
-        """Post an auto-approved reply into the original Slack thread."""
-        bot_token, _ = await self._resolve_config()
-        if not bot_token:
-            raise RuntimeError("SLACK_BOT_TOKEN is not configured.")
+    def build_ticket_from_job(
+        self,
+        *,
+        integration_id: UUID,
+        tenant_id: UUID,
+        channel_id: str,
+        ts: str,
+        slack_user_id: str,
+        text: str,
+        sender_display_name: str,
+        channel_name: str,
+        source_resource_id: UUID | None = None,
+    ) -> NormalizedTicket:
+        """Build the Slack NormalizedTicket for a worker `slack_message` job."""
+        external_ticket_id = f"{channel_id}:{ts}"
+        return NormalizedTicket(
+            tenant_id=tenant_id,
+            source="slack",
+            external_id=external_ticket_id,
+            external_ticket_id=external_ticket_id,
+            external_thread_id=ts,
+            thread_ref=ts,
+            sender=sender_display_name or slack_user_id,
+            subject="",
+            body=text,
+            has_attachments=False,
+            metadata={"channel_id": channel_id, "thread_ts": ts, "slack_user_id": slack_user_id},
+            source_integration_id=integration_id,
+            source_resource_id=source_resource_id,
+            source_meta={
+                "channel_id": channel_id,
+                "channel_name": channel_name or channel_id,
+                "slack_user_id": slack_user_id,
+                "ts": ts,
+            },
+        )
 
-        channel_id = (ticket.metadata or {}).get("channel_id") or os.getenv("SLACK_SUPPORT_CHANNEL_ID", "")
+    async def send_reply(self, ticket: NormalizedTicket, text: str) -> str | None:
+        """Post a reply into the original Slack thread (thread_ts = original message ts)."""
+        integration_id = ticket.source_integration_id or self._integration_id
+        if integration_id is None:
+            raise RuntimeError("Slack integration_id is missing on the ticket.")
+
+        channel_id = (
+            (ticket.source_meta or {}).get("channel_id")
+            or (ticket.metadata or {}).get("channel_id")
+        )
         if not channel_id:
             raise RuntimeError("Slack channel_id is missing on ticket metadata.")
 
-        payload: dict[str, Any] = {
-            "channel": channel_id,
-            "text": text,
-        }
-        if ticket.thread_ref:
-            payload["thread_ts"] = ticket.thread_ref
+        thread_ts = ticket.external_thread_id or ticket.thread_ref
+        client = get_slack_client()
+        return await client.post_message(
+            integration_id=integration_id,
+            channel=str(channel_id),
+            text=text,
+            thread_ts=str(thread_ts) if thread_ts else None,
+        )
 
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                SLACK_POST_MESSAGE_URL,
-                headers={"Authorization": f"Bearer {bot_token}"},
-                json=payload,
-            )
-            resp.raise_for_status()
-            data = resp.json()
+    async def post_review_request(self, state: dict[str, Any], review_channel_id: str) -> dict[str, Any]:
+        """Post the per-issue Block Kit review message to the tenant's review channel only."""
+        integration_id = state.get("source_integration_id") or self._integration_id
+        if integration_id is None:
+            raise RuntimeError("Slack integration_id is missing while posting review request.")
 
-        if not data.get("ok"):
-            raise RuntimeError(f"Slack chat.postMessage failed: {data.get('error')}")
-        return data.get("ts")
+        ticket_meta = state.get("ticket_meta") or {}
+        source_meta = state.get("source_meta") or {}
+        source_channel = (
+            source_meta.get("channel_id")
+            or ticket_meta.get("channel_id")
+        )
+        if source_channel and str(review_channel_id) == str(source_channel):
+            raise RuntimeError("Refusing to post a review message to the ticket's source channel.")
 
-    @with_resilience()
+        blocks, fallback_text = _build_review_message_blocks(state)
+
+        client = get_slack_client()
+        message_ts = await client.post_message(
+            integration_id=integration_id,
+            channel=review_channel_id,
+            text=fallback_text,
+            blocks=blocks,
+        )
+        return {"channel_id": review_channel_id, "message_ts": message_ts}
+
     async def notify(self, message: str) -> None:
-        """
-        Post a held-draft notification to the Slack review channel.
-        If `message` is a JSON payload with `_slack_review: True`, renders Block Kit
-        Approve/Reject buttons; otherwise posts plain text.
-        """
-        bot_token, review_channel = await self._resolve_config()
-        if not bot_token or not review_channel:
-            raise RuntimeError("SLACK_BOT_TOKEN or SLACK_REVIEW_CHANNEL_ID is not configured.")
+        raise NotImplementedError("Slack notifications go through post_review_request.")
 
-        payload: dict[str, Any] = {"channel": review_channel, "text": message}
-        try:
-            parsed = json.loads(message)
-            if isinstance(parsed, dict) and parsed.get("_slack_review"):
-                btn_value = json.dumps({
-                    "ticket_id": parsed["ticket_id"],
-                    "thread_id": parsed.get("thread_id", ""),
-                    "draft_hash": parsed.get("draft_hash", ""),
-                })
-                payload["text"] = parsed["fallback_text"]
-                payload["blocks"] = [
-                    {"type": "section", "text": {"type": "mrkdwn", "text": parsed["markdown_text"]}},
-                    {
-                        "type": "actions",
-                        "elements": [
-                            {
-                                "type": "button",
-                                "text": {"type": "plain_text", "text": "Approve"},
-                                "style": "primary",
-                                "action_id": "approve_proposal",
-                                "value": btn_value,
-                            },
-                            {
-                                "type": "button",
-                                "text": {"type": "plain_text", "text": "Reject"},
-                                "style": "danger",
-                                "action_id": "reject_proposal",
-                                "value": btn_value,
-                            },
-                        ],
-                    },
-                ]
-        except (ValueError, TypeError):
-            pass
-
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                SLACK_POST_MESSAGE_URL,
-                headers={"Authorization": f"Bearer {bot_token}"},
-                json=payload,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-
-        if not data.get("ok"):
-            raise RuntimeError(f"Slack notify failed: {data.get('error')}")
-
-    @with_resilience()
     async def update_review_message(self, channel_id: str, message_ts: str, text: str) -> None:
-        """Update a Slack review message after Approve/Reject to remove buttons and show who decided."""
-        bot_token, _ = await self._resolve_config()
-        if not bot_token:
-            raise RuntimeError("SLACK_BOT_TOKEN is not configured.")
-
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                SLACK_UPDATE_MESSAGE_URL,
-                headers={"Authorization": f"Bearer {bot_token}"},
-                json={
-                    "channel": channel_id,
-                    "ts": message_ts,
-                    "text": text,
-                    "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": text}}],
-                },
-            )
-            resp.raise_for_status()
-            data = resp.json()
-
-        if not data.get("ok"):
-            raise RuntimeError(f"Slack chat.update failed: {data.get('error')}")
+        if self._integration_id is None:
+            raise RuntimeError("Slack integration_id is required to update a review message.")
+        await get_slack_client().update_message(
+            integration_id=self._integration_id,
+            channel=channel_id,
+            message_ts=message_ts,
+            text=text,
+            blocks=[{"type": "section", "text": {"type": "mrkdwn", "text": text}}],
+        )

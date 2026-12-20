@@ -92,6 +92,21 @@ async def get_integration(tenant_id: UUID, provider: str) -> dict[str, Any] | No
 
 
 @with_resilience()
+async def mark_integration_needs_reauth(tenant_id: UUID, provider: str, error_message: str) -> None:
+    """Pause an active integration whose credentials can no longer authenticate."""
+    await execute(
+        """
+        UPDATE integrations
+        SET status = 'needs_reauth',
+            last_error = %s,
+            updated_at = now()
+        WHERE tenant_id = %s AND provider = %s AND status = 'active'
+        """,
+        (error_message[:1000], tenant_id, provider),
+    )
+
+
+@with_resilience()
 async def get_slack_tenant_by_team_id(team_id: str) -> UUID | None:
     """Resolve an active Slack workspace team_id to its tenant_id."""
     if not team_id:

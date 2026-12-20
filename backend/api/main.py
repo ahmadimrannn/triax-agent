@@ -36,6 +36,8 @@ from tools.database.tenants import create_tenant, get_tenant, list_tenants, upda
 from tools.database.token_usage import get_tenant_token_rollup, get_ticket_token_usage
 
 from api.dashboard_routes import router as dashboard_router
+from api.slack_routes import router as slack_router
+from config.slack_config import validate_slack_config
 from graph.gate import normalize_uncovered_aspects
 from graph.graph_executor import execute_graph, execute_normalized_ticket, resume_graph
 from graph.graph_builder import build_graph
@@ -57,6 +59,7 @@ from utils.extract_text import extract_text
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_slack_config()
     await init_db_pool()
     app.state.graph = build_graph()
     try:
@@ -93,6 +96,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(dashboard_router)
+app.include_router(slack_router)
 
 
 class ProcessTicketRequest(BaseModel):
@@ -313,53 +317,6 @@ async def _sweep_pending_inbound_events(graph) -> int:
     return processed
 
 
-@app.post("/webhooks/slack/events")
-async def slack_events_webhook(
-    request: Request,
-    background_tasks: BackgroundTasks,
-):
-    body = await request.body()
-    verifier = SlackAdapter(tenant_id=UUID(int=0))
-    if not verifier.verify_request(dict(request.headers), body):
-        raise HTTPException(status_code=401, detail="Invalid Slack signature.")
-
-    payload = json.loads(body.decode("utf-8"))
-
-    if payload.get("type") == "url_verification":
-        return {"challenge": payload.get("challenge", "")}
-
-    team_id = str(payload.get("team_id") or (payload.get("event") or {}).get("team") or "").strip()
-    tenant_id = await get_slack_tenant_by_team_id(team_id)
-    if not tenant_id:
-        logger.warning("Ignoring Slack event for unknown team_id=%s", team_id or "<missing>")
-        return {"ok": True, "ignored": "unknown_team_id"}
-
-    adapter = SlackAdapter(tenant_id=tenant_id)
-    support_channel_id = os.getenv("SLACK_SUPPORT_CHANNEL_ID")
-    bot_user_id = os.getenv("SLACK_BOT_USER_ID")
-    skip, reason = adapter.should_skip_event(
-        payload,
-        support_channel_id=support_channel_id,
-        bot_user_id=bot_user_id,
-    )
-    if skip:
-        return {"ok": True, "skipped": reason}
-
-    event_id = str(payload.get("event_id") or (payload.get("event") or {}).get("ts") or "")
-    event_row_id = await record_inbound_event(tenant_id, "slack", event_id, payload)
-    if event_row_id is None:
-        return {"ok": True, "duplicate": True}
-
-    background_tasks.add_task(
-        _process_inbound_slack_event,
-        request.app.state.graph,
-        tenant_id,
-        event_row_id,
-        payload,
-    )
-    return {"ok": True}
-
-
 async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
     adapter = EmailForwardAdapter(tenant_id=tenant_id)
     ticket = adapter.parse_inbound(payload)
@@ -455,66 +412,6 @@ async def decide_via_hmac_link(request: Request, token: str):
         reviewer="email_link",
     )
     return {"ok": True, "ticket_id": str(ticket_id), "action": action, "status": new_status, "result": resumed_state.get("auto_send_reason") or resumed_state.get("human_review_reason")}
-
-
-@app.post("/webhooks/slack/interactions")
-async def slack_interactions_webhook(
-    request: Request,
-    background_tasks: BackgroundTasks,
-):
-    """Phase 16: Slack Block Kit Approve/Reject button handler."""
-    body = await request.body()
-    verifier = SlackAdapter(tenant_id=UUID(int=0))
-    if not verifier.verify_request(dict(request.headers), body):
-        raise HTTPException(status_code=401, detail="Invalid Slack signature.")
-
-    form = parse_qs(body.decode("utf-8"))
-    raw_payload = (form.get("payload") or ["{}"])[0]
-    payload = json.loads(raw_payload)
-
-    actions = payload.get("actions") or []
-    if not actions:
-        return {"ok": True}
-
-    act = actions[0]
-    action_id = act.get("action_id")
-    if action_id not in {"approve_proposal", "reject_proposal"}:
-        return {"ok": True}
-
-    team_id = str((payload.get("team") or {}).get("id") or payload.get("team_id") or "").strip()
-    tenant_id = await get_slack_tenant_by_team_id(team_id)
-    if not tenant_id:
-        logger.warning("Ignoring Slack interaction for unknown team_id=%s", team_id or "<missing>")
-        return {"ok": True, "ignored": "unknown_team_id"}
-
-    adapter = SlackAdapter(tenant_id=tenant_id)
-    btn_data = json.loads(act.get("value") or "{}")
-    ticket_id = UUID(btn_data["ticket_id"])
-    action = "approve" if action_id == "approve_proposal" else "reject"
-    new_status = "approved" if action == "approve" else "rejected"
-    slack_user_id = (payload.get("user") or {}).get("id", "unknown")
-    decided_by = f"slack:{slack_user_id}"
-
-    claimed = await claim_proposal_decision(ticket_id, tenant_id, new_status, decided_by=decided_by)
-    if not claimed:
-        return {"ok": True, "already_decided": True}
-
-    thread_id = btn_data.get("thread_id") or await get_ticket_thread_id(ticket_id, tenant_id)
-    channel_id = (payload.get("channel") or {}).get("id")
-    message_ts = (payload.get("message") or {}).get("ts")
-
-    if channel_id and message_ts:
-        verdict = "Approved" if action == "approve" else "Rejected"
-        await adapter.update_review_message(
-            channel_id=channel_id,
-            message_ts=message_ts,
-            text=f"{verdict} by <@{slack_user_id}> for ticket `{ticket_id}`.",
-        )
-
-    if thread_id:
-        background_tasks.add_task(resume_graph, request.app.state.graph, thread_id, action, decided_by)
-
-    return {"ok": True, "ticket_id": str(ticket_id), "action": action, "decided_by": decided_by}
 
 
 @app.post("/tenants")

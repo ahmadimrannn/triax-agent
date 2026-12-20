@@ -1,7 +1,10 @@
 import logging
+from typing import Any
 from uuid import UUID
 
-from tools.db_pool import insert_and_return_id, execute
+from psycopg.types.json import Json
+
+from tools.db_pool import fetch_one, insert_and_return_id, execute
 from utils.resilience import with_resilience
 
 logger = logging.getLogger(__name__)
@@ -19,12 +22,21 @@ async def write_ticket(
     thread_id: str | None = None,
     sender: str | None = None,
     subject: str | None = None,
+    source_integration_id: UUID | None = None,
+    source_resource_id: UUID | None = None,
+    external_ticket_id: str | None = None,
+    external_thread_id: str | None = None,
+    source_meta: dict[str, Any] | None = None,
 ):
     try:
         return await insert_and_return_id(
             """
-            INSERT INTO tickets (body, tenant_id, category, urgency, source, external_id, thread_ref, thread_id, sender, subject)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO tickets (
+                body, tenant_id, category, urgency, source, external_id, thread_ref, thread_id,
+                sender, subject, source_integration_id, source_resource_id,
+                external_ticket_id, external_thread_id, source_meta
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -38,6 +50,11 @@ async def write_ticket(
                 thread_id,
                 sender,
                 subject,
+                source_integration_id,
+                source_resource_id,
+                external_ticket_id,
+                external_thread_id,
+                Json(source_meta or {}),
             ),
         )
 
@@ -89,13 +106,97 @@ async def write_ticket_issues(ticket_id: UUID, issues: list[dict]):
 
 @with_resilience()
 async def mark_ticket_failed(ticket_id: UUID, tenant_id: UUID, error_msg: str) -> None:
-    """Mark a ticket as failed and record last_error when pipeline execution crashes."""
+    """Mark a ticket as failed and record last_error, keeping send_failed when a send already failed."""
     await execute(
         """
         UPDATE tickets
-        SET status = 'failed',
+        SET status = CASE WHEN status = 'send_failed' THEN 'send_failed' ELSE 'failed' END,
             last_error = %s
         WHERE id = %s AND tenant_id = %s
         """,
         (error_msg[:1000], ticket_id, tenant_id),
     )
+
+
+@with_resilience()
+async def mark_ticket_send_failed(ticket_id: UUID, tenant_id: UUID, error_msg: str) -> None:
+    """Record a failed customer send so it is visible under the send_failed ticket filter."""
+    await execute(
+        """
+        UPDATE tickets
+        SET status = 'send_failed',
+            last_error = %s
+        WHERE id = %s AND tenant_id = %s
+        """,
+        (error_msg[:1000], ticket_id, tenant_id),
+    )
+
+
+@with_resilience()
+async def mark_ticket_send_recovered(ticket_id: UUID, tenant_id: UUID) -> None:
+    """Clear send_failed after a retried Slack send succeeds."""
+    await execute(
+        """
+        UPDATE tickets
+        SET status = CASE WHEN status = 'send_failed' THEN 'resolved' ELSE status END,
+            last_error = NULL
+        WHERE id = %s AND tenant_id = %s
+        """,
+        (ticket_id, tenant_id),
+    )
+
+
+@with_resilience()
+async def ticket_exists_by_id(ticket_id: UUID, tenant_id: UUID) -> bool:
+    row = await fetch_one(
+        "SELECT 1 FROM tickets WHERE id = %s AND tenant_id = %s",
+        (ticket_id, tenant_id),
+    )
+    return row is not None
+
+
+@with_resilience()
+async def get_ticket_id_by_external_ticket(
+    tenant_id: UUID,
+    source_integration_id: UUID,
+    external_ticket_id: str,
+) -> UUID | None:
+    row = await fetch_one(
+        """
+        SELECT id
+        FROM tickets
+        WHERE tenant_id = %s
+          AND source_integration_id = %s
+          AND external_ticket_id = %s
+        LIMIT 1
+        """,
+        (tenant_id, source_integration_id, external_ticket_id),
+    )
+    return row["id"] if row else None
+
+
+@with_resilience()
+async def update_ticket_thread_for_retry(ticket_id: UUID, tenant_id: UUID, thread_id: str) -> None:
+    await execute(
+        """
+        UPDATE tickets
+        SET thread_id = %s
+        WHERE id = %s AND tenant_id = %s
+        """,
+        (thread_id, ticket_id, tenant_id),
+    )
+
+
+@with_resilience()
+async def ticket_has_issues(ticket_id: UUID, tenant_id: UUID) -> bool:
+    row = await fetch_one(
+        """
+        SELECT 1
+        FROM ticket_issues ti
+        JOIN tickets t ON t.id = ti.ticket_id
+        WHERE ti.ticket_id = %s AND t.tenant_id = %s
+        LIMIT 1
+        """,
+        (ticket_id, tenant_id),
+    )
+    return row is not None

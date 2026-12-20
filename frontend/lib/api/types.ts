@@ -34,12 +34,23 @@ export interface ReviewIssueItem {
   decided_at?: string | null;
 }
 
+export interface SlackSourceMeta {
+  channel_id?: string | null;
+  channel_name?: string | null;
+  slack_user_id?: string | null;
+  ts?: string | null;
+}
+
 export interface ReviewQueueTicket {
   ticket_id: string;
   ticket_body: string;
   ticket_source: string | null;
   sender?: string | null;
   subject?: string | null;
+  source_meta?: SlackSourceMeta | null;
+  channel_name?: string | null;
+  external_thread_id?: string | null;
+  external_ticket_id?: string | null;
   created_at: string;
   threshold: number;
   sla_breached: boolean;
@@ -201,6 +212,28 @@ export interface IntegrationInfo {
   last_synced_at: string | null;
   last_error: string | null;
   updated_at: string | null;
+}
+
+export interface SlackStatus {
+  connected: boolean;
+  status: string | null;
+  team_name: string | null;
+  team_id: string | null;
+  connected_at: string | null;
+  review_channel_id: string | null;
+  approver_slack_user_ids: string[];
+  health: string | null;
+}
+
+export interface SlackSettingsUpdate {
+  ok: boolean;
+  review_channel_id: string | null;
+  approver_slack_user_ids: string[];
+}
+
+export interface SlackTestResponse {
+  ok: boolean;
+  error?: string;
 }
 
 export interface TeamMember {

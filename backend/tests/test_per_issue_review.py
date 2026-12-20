@@ -147,7 +147,7 @@ async def test_per_issue_review_api_lifecycle_and_concurrency(monkeypatch):
 
         app.state.graph = MagicMock()
         transport = httpx.ASGITransport(app=app)
-        with patch("api.dashboard_routes.resume_graph", new=AsyncMock(return_value={"ok": True})) as resume_mock:
+        with patch("services.review_service.resume_graph", new=AsyncMock(return_value={"ok": True})) as resume_mock:
             async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
                 # 1. Queue returns 1 ticket row with 2 issues
                 q = await client.get("/dashboard/review-queue", headers=hdr)

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Copy, ShieldCheck, User, Users } from "lucide-react";
+import { Copy, Plug, ShieldCheck, User, Users } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,9 @@ export default function SettingsPage() {
         description="Workspace details, team access, and your personal account."
         actions={
           <div className="flex gap-2">
+            <Button variant="outline" size="sm" render={<Link href="/dashboard/settings/integrations" />} className="gap-1.5">
+              <Plug className="size-4" aria-hidden="true" />Integrations
+            </Button>
             <Button variant="outline" size="sm" render={<Link href="/dashboard/settings/team" />} className="gap-1.5">
               <Users className="size-4" aria-hidden="true" />
               Team

@@ -20,6 +20,11 @@ class NormalizedTicket(BaseModel):
     body: str = Field(..., min_length=1, description="Cleaned plain-text body for triage and retrieval.")
     has_attachments: bool = Field(default=False, description="True if the inbound message included files or images.")
     metadata: dict[str, Any] = Field(default_factory=dict, description="Adapter-specific reply routing metadata.")
+    source_integration_id: UUID | None = Field(default=None, description="Integration row this ticket came from.")
+    source_resource_id: UUID | None = Field(default=None, description="Integration resource row (e.g. Slack channel).")
+    external_ticket_id: str | None = Field(default=None, description="Channel-native ticket id (Slack channel:ts).")
+    external_thread_id: str | None = Field(default=None, description="Channel-native thread id (Slack root ts).")
+    source_meta: dict[str, Any] = Field(default_factory=dict, description="Display metadata such as channel name.")
 
 
 class ChannelAdapter(ABC):

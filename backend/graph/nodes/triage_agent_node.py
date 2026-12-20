@@ -8,7 +8,13 @@ from graph.state.state import AgentState
 from graph.schemas.schemas import TriageAgentSchema
 from graph.prompts.prompts import generate_triage_agent_prompt
 
-from tools.database.ticket_actions import write_ticket, write_ticket_issues
+from tools.database.ticket_actions import (
+    get_ticket_id_by_external_ticket,
+    ticket_has_issues,
+    update_ticket_thread_for_retry,
+    write_ticket,
+    write_ticket_issues,
+)
 from tools.database.get_tenant_name import get_tenant_name
 from tools.database.token_usage import log_token_usage
 
@@ -42,6 +48,12 @@ async def triage_agent_node(state: AgentState):
     source = state.get("source")
     external_id = state.get("external_id")
     thread_ref = state.get("thread_ref")
+    source_integration_id = state.get("source_integration_id")
+    source_resource_id = state.get("source_resource_id")
+    external_ticket_id = state.get("external_ticket_id")
+    external_thread_id = state.get("external_thread_id")
+    source_meta = state.get("source_meta") or {}
+    thread_id = state.get("thread_id")
 
     res = await get_tenant_name(tenant_id)
     tenant_name = res.get("name")
@@ -71,23 +83,39 @@ async def triage_agent_node(state: AgentState):
     primary = pick_primary_issue(issues)
 
     try:
-        ticket_id = await write_ticket(
-            ticket_text=ticket_text,
-            tenant_id=tenant_id,
-            category=primary['category'],
-            urgency=primary['urgency'],
-            source=source,
-            external_id=external_id,
-            thread_ref=thread_ref,
-            thread_id=state.get("thread_id"),
-            sender=state.get("sender"),
-            subject=state.get("subject"),
-        )
+        ticket_id = None
+        # Slack job retries reuse the existing ticket row instead of colliding on the unique index.
+        if source == "slack" and source_integration_id and external_ticket_id:
+            ticket_id = await get_ticket_id_by_external_ticket(
+                tenant_id, source_integration_id, external_ticket_id
+            )
+            if ticket_id:
+                await update_ticket_thread_for_retry(ticket_id, tenant_id, thread_id)
 
-        await write_ticket_issues(
-            ticket_id=ticket_id,
-            issues=issues
-        )
+        if ticket_id is None:
+            ticket_id = await write_ticket(
+                ticket_text=ticket_text,
+                tenant_id=tenant_id,
+                category=primary['category'],
+                urgency=primary['urgency'],
+                source=source,
+                external_id=external_id,
+                thread_ref=thread_ref,
+                thread_id=thread_id,
+                sender=state.get("sender"),
+                subject=state.get("subject"),
+                source_integration_id=source_integration_id,
+                source_resource_id=source_resource_id,
+                external_ticket_id=external_ticket_id,
+                external_thread_id=external_thread_id,
+                source_meta=source_meta,
+            )
+
+        if not await ticket_has_issues(ticket_id, tenant_id):
+            await write_ticket_issues(
+                ticket_id=ticket_id,
+                issues=issues
+            )
 
         if token_usage.get("total_tokens", 0) > 0:
             await log_token_usage(

@@ -66,6 +66,24 @@ async def claim_next_job(job_types: list[str] | None = None) -> dict[str, Any] |
 
 
 @with_resilience()
+async def requeue_job_after_rate_limit(job_id: UUID, tenant_id: UUID, delay_seconds: int) -> None:
+    """Requeue a job after a Slack 429 without counting the attempt against max_attempts."""
+    delay = max(1, int(delay_seconds))
+    await db_pool.execute(
+        """
+        UPDATE jobs
+        SET status = 'pending',
+            attempts = GREATEST(attempts - 1, 0),
+            run_after = now() + (%s || ' seconds')::interval,
+            last_error = 'Slack rate limited; requeued',
+            updated_at = now()
+        WHERE id = %s AND tenant_id = %s
+        """,
+        (str(delay), job_id, tenant_id),
+    )
+
+
+@with_resilience()
 async def mark_job_done(job_id: UUID, tenant_id: UUID) -> None:
     """Mark a claimed job as done."""
     await db_pool.execute(

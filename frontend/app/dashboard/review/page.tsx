@@ -65,6 +65,15 @@ export default function ReviewQueuePage() {
 
   const chunkRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const ticketParam = new URLSearchParams(window.location.search).get("ticket");
+    if (ticketParam) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time deep-link selection from the Slack "Open in dashboard" button
+      setSelectedTicketId(ticketParam);
+    }
+  }, []);
+
   const selected: ReviewQueueTicket | null = useMemo(() => {
     if (!sortedTickets.length) return null;
     return sortedTickets.find((t) => t.ticket_id === selectedTicketId) ?? sortedTickets[0];
@@ -311,11 +320,21 @@ export default function ReviewQueuePage() {
                           )}
                           {selected.ticket_source && (
                             <Badge variant="outline" className="capitalize">
-                              {selected.ticket_source}
+                              {selected.ticket_source === "slack" ? "Slack" : selected.ticket_source}
+                            </Badge>
+                          )}
+                          {(selected.channel_name ?? selected.source_meta?.channel_name) && (
+                            <Badge variant="secondary" className="font-mono text-xs">
+                              #{selected.channel_name ?? selected.source_meta?.channel_name}
                             </Badge>
                           )}
                         </div>
                       </div>
+                      {selected.ticket_source === "slack" && (
+                        <p className="text-xs text-muted-foreground">
+                          Reply will post to the Slack thread.
+                        </p>
+                      )}
                       {selected.subject && (
                         <p className="text-sm font-medium text-foreground">{selected.subject}</p>
                       )}

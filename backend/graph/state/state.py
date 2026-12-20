@@ -30,6 +30,11 @@ class AgentState(TypedDict):
     language: str
     ticket_meta: dict[str, Any]
     tenant_config: dict[str, Any]
+    source_integration_id: UUID | None
+    source_resource_id: UUID | None
+    external_ticket_id: str | None
+    external_thread_id: str | None
+    source_meta: dict[str, Any]
 
     ticket_id: UUID
     tenant_name: str

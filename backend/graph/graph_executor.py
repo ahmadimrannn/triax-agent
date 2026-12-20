@@ -26,6 +26,11 @@ async def execute_graph(
     subject: str | None = None,
     has_attachments: bool = False,
     ticket_meta: dict[str, Any] | None = None,
+    source_integration_id: UUID | None = None,
+    source_resource_id: UUID | None = None,
+    external_ticket_id: str | None = None,
+    external_thread_id: str | None = None,
+    source_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
 
     active_thread_id = thread_id or str(uuid.uuid4())
@@ -42,6 +47,11 @@ async def execute_graph(
         "has_attachments": has_attachments,
         "language": "en",
         "ticket_meta": ticket_meta or {},
+        "source_integration_id": source_integration_id,
+        "source_resource_id": source_resource_id,
+        "external_ticket_id": external_ticket_id,
+        "external_thread_id": external_thread_id,
+        "source_meta": source_meta or {},
 
         "ticket_id": "",
         "tenant_name": "",
@@ -144,6 +154,11 @@ async def execute_normalized_ticket(
         subject=ticket.subject,
         has_attachments=ticket.has_attachments,
         ticket_meta=ticket.metadata,
+        source_integration_id=ticket.source_integration_id,
+        source_resource_id=ticket.source_resource_id,
+        external_ticket_id=ticket.external_ticket_id,
+        external_thread_id=ticket.external_thread_id,
+        source_meta=ticket.source_meta,
     )
 
 
