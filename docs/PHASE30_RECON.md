@@ -91,7 +91,7 @@ Backend:
 
 Frontend:
 
-- `frontend/app/dashboard/review/page.tsx:445-447`: fallback text `"No draft generated — edit to write a reply, or reject."` (the existing file already contains an em dash; do not add new ones). The exact literal `(no draft)` is not present in frontend today.
+- `frontend/app/dashboard/review/page.tsx:445-447`: fallback text was `"No draft generated"` followed by an edit hint (the existing file had an em dash character there; do not add new ones). The exact literal `(no draft)` is not present in frontend today.
 - `frontend/lib/review-utils.ts`: `canApproveIssue` returns false for empty draft text.
 
 ## 6. Review page draft rendering and reviewer note placement
