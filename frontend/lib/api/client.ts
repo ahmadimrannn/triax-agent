@@ -6,6 +6,9 @@ import type {
   PlaygroundSubmitResponse,
   ReviewPreviewResponse,
   ReviewQueueTicket,
+  SlackSettingsUpdate,
+  SlackStatus,
+  SlackTestResponse,
   TeamMember,
   TenantConfig,
   TicketDetailResponse,
@@ -146,6 +149,30 @@ export const apiClient = {
 
   listIntegrations: () =>
     apiFetch<{ integrations: IntegrationInfo[] }>("/dashboard/integrations"),
+
+  slackStatus: () => apiFetch<SlackStatus>("/integrations/slack/status"),
+
+  slackConnect: () =>
+    apiFetch<{ authorize_url: string }>("/integrations/slack/connect"),
+
+  slackDisconnect: () =>
+    apiFetch<{ ok: boolean; status: string }>("/integrations/slack/disconnect", {
+      method: "POST",
+    }),
+
+  slackUpdateSettings: (payload: {
+    review_channel_id?: string | null;
+    approver_slack_user_ids?: string[];
+  }) =>
+    apiFetch<SlackSettingsUpdate>("/integrations/slack/settings", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  slackTestReviewChannel: () =>
+    apiFetch<SlackTestResponse>("/integrations/slack/test-review-channel", {
+      method: "POST",
+    }),
 
   listTeam: () => apiFetch<{ members: TeamMember[] }>("/dashboard/team"),
 };

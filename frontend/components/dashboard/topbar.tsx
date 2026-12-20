@@ -30,6 +30,7 @@ const LABELS: Record<string, string> = {
   automation: "Automation Rules",
   channels: "Channels",
   settings: "Settings",
+  integrations: "Integrations",
   team: "Team",
   account: "Account",
 };

@@ -15,6 +15,7 @@ export const queryKeys = {
   usage: (startDate?: string, endDate?: string) => ["usage", startDate ?? "", endDate ?? ""] as const,
   evals: ["evals"] as const,
   integrations: ["integrations"] as const,
+  slackStatus: ["slackStatus"] as const,
   team: ["team"] as const,
 };
 
@@ -169,6 +170,47 @@ export function useIntegrations() {
   return useQuery({
     queryKey: queryKeys.integrations,
     queryFn: apiClient.listIntegrations,
+  });
+}
+
+export function useSlackStatus() {
+  return useQuery({
+    queryKey: queryKeys.slackStatus,
+    queryFn: apiClient.slackStatus,
+  });
+}
+
+export function useSlackConnect() {
+  return useMutation({
+    mutationFn: apiClient.slackConnect,
+  });
+}
+
+export function useSlackDisconnect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: apiClient.slackDisconnect,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.slackStatus });
+      qc.invalidateQueries({ queryKey: queryKeys.integrations });
+    },
+  });
+}
+
+export function useSlackSettingsUpdate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: apiClient.slackUpdateSettings,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.slackStatus });
+      qc.invalidateQueries({ queryKey: queryKeys.integrations });
+    },
+  });
+}
+
+export function useSlackTestReviewChannel() {
+  return useMutation({
+    mutationFn: apiClient.slackTestReviewChannel,
   });
 }
 
