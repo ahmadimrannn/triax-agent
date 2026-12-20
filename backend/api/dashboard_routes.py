@@ -29,6 +29,12 @@ from tools.database.proposals import (
     try_claim_ticket_send,
     upsert_issue_decision,
 )
+from services.review_service import (
+    ReviewDecisionError,
+    enqueue_slack_review_refresh_if_message_exists,
+    finalize_if_all_decided,
+    submit_issue_decision,
+)
 from tools.database.tenants import get_tenant, update_tenant_config
 from tools.database.token_usage import get_tenant_billing_report, get_ticket_token_usage
 from utils.auth import (
@@ -168,6 +174,9 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             t.source AS ticket_source,
             t.sender,
             t.subject,
+            t.source_meta,
+            t.external_thread_id,
+            t.external_ticket_id,
             t.created_at AS ticket_created_at,
             ti.summary AS issue_summary,
             d.decision,
@@ -230,12 +239,17 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
 
         if tid_str not in tickets_map:
             t_created = row.get("ticket_created_at") or row.get("created_at")
+            source_meta = row.get("source_meta") or {}
             tickets_map[tid_str] = {
                 "ticket_id": tid_str,
                 "ticket_body": row["ticket_body"],
                 "ticket_source": row.get("ticket_source"),
                 "sender": row.get("sender"),
                 "subject": row.get("subject"),
+                "source_meta": source_meta,
+                "channel_name": source_meta.get("channel_name"),
+                "external_thread_id": row.get("external_thread_id"),
+                "external_ticket_id": row.get("external_ticket_id"),
                 "created_at": t_created,
                 "threshold": cfg.auto_send_max_distance,
                 "issues": [],
@@ -324,136 +338,45 @@ async def decide_review_item(
     body: DashboardDecisionRequest,
     admin: AuthenticatedAdmin = Depends(get_current_admin),
 ):
-    """Phase 3: Record per-issue decision; assemble & send once when all issues are decided."""
-    if body.action not in {"approve", "reject"}:
-        raise HTTPException(status_code=400, detail="action must be 'approve' or 'reject'.")
-
-    reason = (body.reject_reason or body.note or "").strip()
-    if body.action == "reject" and not reason:
-        raise HTTPException(status_code=422, detail="reject_reason is required when rejecting an issue.")
-
-    claimed_row = await db_pool.fetch_one(
-        "SELECT ticket_id FROM ticket_send_claims WHERE ticket_id = %s AND tenant_id = %s",
-        (ticket_id, admin.tenant_id),
-    )
-    if claimed_row:
-        raise HTTPException(status_code=409, detail="Ticket decisions are locked after send.")
-
-    proposals = await db_pool.fetch_all(
-        """
-        SELECT p.issue_id, p.category, p.draft_text, ti.summary
-        FROM proposals p
-        LEFT JOIN (
-            SELECT
-                ti.ticket_id,
-                (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
-                ti.summary
-            FROM ticket_issues ti
-            JOIN tickets t2 ON t2.id = ti.ticket_id
-            WHERE t2.tenant_id = %s
-        ) ti ON ti.ticket_id = p.ticket_id AND ti.issue_id = p.issue_id
-        WHERE p.ticket_id = %s AND p.tenant_id = %s AND p.status IN ('drafted', 'failed')
-        ORDER BY p.issue_id ASC
-        """,
-        (admin.tenant_id, ticket_id, admin.tenant_id),
-    )
-    if not proposals:
-        raise HTTPException(status_code=404, detail="Pending proposal not found for your tenant.")
-
-    proposals_by_issue = {str(p["issue_id"]): p for p in proposals}
-    target_issue = proposals_by_issue.get(str(body.issue_id))
-    if not target_issue:
-        raise HTTPException(status_code=404, detail=f"Issue '{body.issue_id}' not found on ticket.")
-
-    if body.action == "approve":
-        effective_text = (body.edited_text if body.edited_text is not None else target_issue.get("draft_text")) or ""
-        if not effective_text.strip():
-            raise HTTPException(
-                status_code=422,
-                detail="Cannot approve an empty draft. Edit the draft or reject the issue.",
-            )
-
+    """Record per-issue decision using the shared service; finalize when every issue is decided."""
     decided_by = f"admin:{admin.email}"
-    decision_str = "approved" if body.action == "approve" else "rejected"
-    ok = await upsert_issue_decision(
-        ticket_id=ticket_id,
-        issue_id=str(body.issue_id),
-        tenant_id=admin.tenant_id,
-        decision=decision_str,
-        decided_by=decided_by,
-        edited_text=body.edited_text if body.action == "approve" else None,
-        reject_reason=reason if body.action == "reject" else None,
-    )
-    if not ok:
-        raise HTTPException(status_code=409, detail="Ticket decisions are locked after send.")
+    reason = body.reject_reason or body.note or ""
+    try:
+        decision_result = await submit_issue_decision(
+            ticket_id=ticket_id,
+            issue_id=str(body.issue_id),
+            tenant_id=admin.tenant_id,
+            action=body.action,
+            decided_by=decided_by,
+            edited_text=body.edited_text,
+            reject_reason=reason,
+        )
+        if not decision_result["all_decided"]:
+            await enqueue_slack_review_refresh_if_message_exists(ticket_id, admin.tenant_id)
+            return decision_result
 
-    decisions = await get_issue_decisions(ticket_id, admin.tenant_id)
-    if len(decisions) < len(proposals):
+        finalize_result = await finalize_if_all_decided(
+            ticket_id=ticket_id,
+            tenant_id=admin.tenant_id,
+            graph=request.app.state.graph,
+            decided_by=decided_by,
+            idempotent=False,
+        )
+        await enqueue_slack_review_refresh_if_message_exists(ticket_id, admin.tenant_id)
         return {
             "ok": True,
             "ticket_id": str(ticket_id),
             "issue_id": str(body.issue_id),
-            "status": decision_str,
-            "all_decided": False,
-            "decided_count": len(decisions),
-            "total_issues": len(proposals),
-            "resumed": False,
+            "status": decision_result["status"],
+            "all_decided": True,
+            "decided_count": finalize_result.get("decided_count", decision_result["decided_count"]),
+            "total_issues": finalize_result.get("total_issues", decision_result["total_issues"]),
+            "ticket_status": finalize_result.get("ticket_status"),
+            "final_message": finalize_result.get("final_message"),
+            "resumed": bool(finalize_result.get("resumed")),
         }
-
-    cfg = await get_tenant_config(admin.tenant_id)
-    final_message, target_status = assemble_ticket_reply(
-        issues=proposals,
-        proposals_by_issue=proposals_by_issue,
-        decisions_by_issue=decisions,
-        tenant_config=cfg.model_dump(),
-    )
-    final_hash = message_fingerprint(final_message) if final_message else ""
-    claim_status = "claimed" if final_message else "no_send"
-
-    claimed = await try_claim_ticket_send(
-        ticket_id=ticket_id,
-        tenant_id=admin.tenant_id,
-        status=claim_status,
-        final_message=final_message,
-        final_hash=final_hash,
-        claimed_by=decided_by,
-    )
-    if not claimed:
-        raise HTTPException(status_code=409, detail="Ticket send has already been claimed.")
-
-    thread_id = await get_ticket_thread_id(ticket_id, admin.tenant_id)
-    resumed = None
-    if thread_id:
-        resumed = await resume_graph(
-            request.app.state.graph,
-            thread_id,
-            "approve" if final_message else "reject",
-            decided_by,
-            final_message=final_message,
-            final_hash=final_hash,
-            use_final_message=True,
-        )
-
-    await finalize_ticket_send_state(
-        ticket_id=ticket_id,
-        tenant_id=admin.tenant_id,
-        ticket_status=target_status,
-        decisions_by_issue=decisions,
-        claim_status="sent" if final_message else "no_send",
-    )
-
-    return {
-        "ok": True,
-        "ticket_id": str(ticket_id),
-        "issue_id": str(body.issue_id),
-        "status": decision_str,
-        "all_decided": True,
-        "decided_count": len(decisions),
-        "total_issues": len(proposals),
-        "ticket_status": target_status,
-        "final_message": final_message,
-        "resumed": bool(resumed),
-    }
+    except ReviewDecisionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/dashboard/tickets")
