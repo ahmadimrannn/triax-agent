@@ -1,4 +1,5 @@
 import os
+import time
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -25,8 +26,9 @@ PUBLIC_ROUTES = {
     ("GET", "/redoc"),
     ("POST", "/auth/login"),
     ("GET", "/approvals/decide"),
-    ("POST", "/webhooks/slack/events"),
-    ("POST", "/webhooks/slack/interactions"),
+    ("POST", "/webhooks/slack/events"),        # signature-verified Slack Events webhook
+    ("POST", "/webhooks/slack/interactions"),  # signature-verified Slack Interactivity webhook
+    ("GET", "/integrations/slack/callback"),   # protected by signed, single-use OAuth state
     ("POST", "/webhooks/email/inbound/{tenant_slug}"),
 }
 
@@ -53,6 +55,59 @@ def test_every_route_has_auth_or_is_explicitly_public():
             if not _route_has_auth_dep(route):
                 unprotected.append(f"{method} {route.path}")
     assert not unprotected, f"Unprotected routes found: {unprotected}"
+
+
+@pytest.mark.asyncio
+async def test_public_routes_reject_requests_without_valid_signature_or_state(monkeypatch):
+    """Each public route must reject its request when the signature or OAuth state is missing/invalid."""
+    from cryptography.fernet import Fernet
+
+    monkeypatch.setenv("SLACK_SIGNING_SECRET", "route-auth-slack-secret")
+    monkeypatch.setenv("SLACK_ENABLED", "true")
+    monkeypatch.setenv("SLACK_CLIENT_ID", "route-client-id")
+    monkeypatch.setenv("SLACK_CLIENT_SECRET", "route-client-secret")
+    monkeypatch.setenv("SLACK_STATE_SECRET", "route-state-secret")
+    monkeypatch.setenv("SLACK_TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.ngrok-free.app")
+    monkeypatch.setenv("DASHBOARD_URL", "http://localhost:3000/dashboard")
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_events = await client.post(
+            "/webhooks/slack/events",
+            content=b'{"type":"url_verification","challenge":"x"}',
+            headers={"X-Slack-Request-Timestamp": str(int(time.time())), "X-Slack-Signature": "v0=bad"},
+        )
+        assert r_events.status_code == 401
+
+        r_events_missing = await client.post("/webhooks/slack/events", content=b"{}")
+        assert r_events_missing.status_code == 401
+
+        r_interactions = await client.post(
+            "/webhooks/slack/interactions",
+            content=b"payload=%7B%7D",
+            headers={"X-Slack-Request-Timestamp": str(int(time.time())), "X-Slack-Signature": "v0=bad"},
+        )
+        assert r_interactions.status_code == 401
+
+        r_callback_missing = await client.get("/integrations/slack/callback")
+        assert r_callback_missing.status_code == 302
+        assert "slack_error=invalid_state" in r_callback_missing.headers["location"]
+
+        r_callback_tampered = await client.get("/integrations/slack/callback?code=abc&state=tampered.value")
+        assert r_callback_tampered.status_code == 302
+        assert "slack_error=invalid_state" in r_callback_tampered.headers["location"]
+
+
+@pytest.mark.asyncio
+async def test_slack_admin_routes_require_admin():
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        assert (await client.get("/integrations/slack/connect")).status_code == 401
+        assert (await client.post("/integrations/slack/disconnect")).status_code == 401
+        assert (await client.patch("/integrations/slack/settings", json={})).status_code == 401
+        assert (await client.post("/integrations/slack/test-review-channel")).status_code == 401
+        assert (await client.get("/integrations/slack/status")).status_code == 401
 
 
 @pytest.mark.asyncio

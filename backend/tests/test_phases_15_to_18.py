@@ -147,54 +147,146 @@ def test_phase15_hmac_token_roundtrip_and_tamper(monkeypatch):
         verify_approval_token(tok + "tampered")
 
 
-def test_phase16_slack_interactions_single_use_and_update(monkeypatch):
+@pytest.mark.asyncio
+async def test_phase16_slack_interactions_single_use_and_update(monkeypatch):
+    import httpx
+    from psycopg.types.json import Json
+    from tools.database.tenants import create_tenant
+    from tools.database.create_proposal import upsert_draft_proposal
+    from tools.database.ticket_actions import write_ticket, write_ticket_issues
+    from integrations.slack.client import encrypt_slack_token
+
     monkeypatch.setenv("SLACK_SIGNING_SECRET", "slack-sec")
-    monkeypatch.delenv("SLACK_BOT_TOKEN", raising=False)
 
     from api.main import app
 
-    tenant_id = uuid.UUID("ea452427-2c68-45a1-92f1-d7515e5d207f")
-    tid = uuid.uuid4()
-    interaction_payload = {
-        "team": {"id": "T_TEAM_1"},
-        "user": {"id": "U_REVIEWER"},
-        "channel": {"id": "C_REVIEW"},
-        "message": {"ts": "1700000010.000100"},
-        "actions": [
-            {
-                "action_id": "approve_proposal",
-                "value": json.dumps({"ticket_id": str(tid), "thread_id": "thr-1", "draft_hash": "h1"}),
-            }
-        ],
-    }
-    body = urlencode({"payload": json.dumps(interaction_payload)}).encode("utf-8")
+    await db_pool.init_db_pool()
+    tenant_id = None
+    try:
+        tenant_id = await create_tenant("Phase16 Slack", f"p16-{uuid.uuid4().hex[:8]}")
+        team_id = f"T{uuid.uuid4().hex[:8].upper()}"
+        integration_id = await db_pool.insert_and_return_id(
+            """
+            INSERT INTO integrations (tenant_id, provider, status, external_account_id, external_name,
+                access_token_encrypted, scopes, metadata, connected_at)
+            VALUES (%s, 'slack', 'active', %s, 'Phase16 Workspace', %s, %s, %s, now())
+            RETURNING id
+            """,
+            (
+                tenant_id,
+                team_id,
+                encrypt_slack_token("xoxb-phase16"),
+                ["chat:write"],
+                Json(
+                    {
+                        "team_id": team_id,
+                        "team_name": "Phase16 Workspace",
+                        "bot_user_id": "UBOT",
+                        "review_channel_id": "CREVIEW1",
+                        "approver_slack_user_ids": ["UREVIEWER"],
+                    }
+                ),
+            ),
+        )
+        ticket_id = await write_ticket(
+            ticket_text="Webhook failing",
+            tenant_id=tenant_id,
+            category="integration",
+            urgency="medium",
+            source="slack",
+            external_id="C1:1700000010.000100",
+            thread_ref="1700000010.000100",
+            thread_id="thr-phase16",
+            sender="Customer",
+            source_integration_id=integration_id,
+            external_ticket_id="C1:1700000010.000100",
+            external_thread_id="1700000010.000100",
+        )
+        await write_ticket_issues(
+            ticket_id, [{"category": "integration", "urgency": "medium", "summary": "Webhook failing"}]
+        )
+        await upsert_draft_proposal(
+            tenant_id, ticket_id, "0", "integration", "medium", "Check your webhook secret.",
+            [], "grounded", [],
+        )
+        await db_pool.execute(
+            "INSERT INTO slack_review_messages (ticket_id, tenant_id, integration_id, channel_id, message_ts) VALUES (%s, %s, %s, 'CREVIEW1', '1700000010.000200')",
+            (ticket_id, tenant_id, integration_id),
+        )
 
-    with (
-        patch("api.main.init_db_pool", new=AsyncMock()),
-        patch("api.main.close_db_pool", new=AsyncMock()),
-        patch("api.main.build_graph", return_value=MagicMock()),
-        patch("api.main.get_slack_tenant_by_team_id", new=AsyncMock(return_value=tenant_id)),
-        patch("api.main.claim_proposal_decision", new=AsyncMock(side_effect=[True, False])) as claim_mock,
-        patch("api.main.resume_graph", new=AsyncMock()) as resume_mock,
-        patch.object(SlackAdapter, "update_review_message", new=AsyncMock()) as update_msg_mock,
-    ):
-        with TestClient(app) as client:
-            bad = client.post("/webhooks/slack/interactions", content=body, headers={"X-Slack-Request-Timestamp": str(int(time.time())), "X-Slack-Signature": "v0=bad"})
+        interaction_payload = {
+            "type": "block_actions",
+            "team": {"id": team_id},
+            "user": {"id": "UREVIEWER"},
+            "channel": {"id": "CREVIEW1"},
+            "message": {"ts": "1700000010.000200"},
+            "actions": [
+                {
+                    "action_id": "triax_approve",
+                    "value": json.dumps({"ticket_id": str(ticket_id), "issue_id": "0"}),
+                }
+            ],
+        }
+        body = urlencode({"payload": json.dumps(interaction_payload)}).encode("utf-8")
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            bad = await client.post(
+                "/webhooks/slack/interactions",
+                content=body,
+                headers={"X-Slack-Request-Timestamp": str(int(time.time())), "X-Slack-Signature": "v0=bad"},
+            )
             assert bad.status_code == 401
 
             headers = _sign_slack("slack-sec", int(time.time()), body)
-            r1 = client.post("/webhooks/slack/interactions", content=body, headers=headers)
+            r1 = await client.post("/webhooks/slack/interactions", content=body, headers=headers)
             assert r1.status_code == 200
-            assert r1.json()["decided_by"] == "slack:U_REVIEWER"
-            assert update_msg_mock.call_count == 1
-            assert resume_mock.call_count == 1
+            assert r1.json() == {"ok": True}
 
-            # Second click / retry does nothing
-            r2 = client.post("/webhooks/slack/interactions", content=body, headers=headers)
+            decision = await db_pool.fetch_one(
+                "SELECT decision, decided_by FROM issue_decisions WHERE ticket_id = %s AND tenant_id = %s AND issue_id = '0'",
+                (ticket_id, tenant_id),
+            )
+            assert decision["decision"] == "approved"
+            assert decision["decided_by"] == "slack:UREVIEWER"
+
+            refresh_jobs = await db_pool.fetch_all(
+                "SELECT id FROM jobs WHERE tenant_id = %s AND job_type = 'slack_review_refresh'",
+                (tenant_id,),
+            )
+            assert len(refresh_jobs) == 1
+
+            # Decisions can still change before the reply is claimed.
+            r2 = await client.post("/webhooks/slack/interactions", content=body, headers=headers)
             assert r2.status_code == 200
-            assert r2.json() == {"ok": True, "already_decided": True}
-            assert claim_mock.call_count == 2
-            assert resume_mock.call_count == 1
+            assert r2.json() == {"ok": True}
+
+            # Once sent, the stale click is refused with an ephemeral message.
+            await db_pool.execute(
+                "INSERT INTO ticket_send_claims (ticket_id, tenant_id, status, final_message, final_hash, claimed_by) VALUES (%s, %s, 'sent', 'Hi', 'h', 'slack:UREVIEWER')",
+                (ticket_id, tenant_id),
+            )
+            r3 = await client.post("/webhooks/slack/interactions", content=body, headers=headers)
+            assert r3.status_code == 200
+            assert r3.json()["response_type"] == "ephemeral"
+            assert r3.json()["text"] == "Already sent"
+            refresh_jobs = await db_pool.fetch_all(
+                "SELECT id FROM jobs WHERE tenant_id = %s AND job_type = 'slack_review_refresh'",
+                (tenant_id,),
+            )
+            assert len(refresh_jobs) == 3
+    finally:
+        if tenant_id is not None:
+            await db_pool.execute("DELETE FROM jobs WHERE tenant_id = %s", (tenant_id,))
+            await db_pool.execute("DELETE FROM slack_review_messages WHERE tenant_id = %s", (tenant_id,))
+            await db_pool.execute("DELETE FROM ticket_send_claims WHERE tenant_id = %s", (tenant_id,))
+            await db_pool.execute("DELETE FROM issue_decisions WHERE tenant_id = %s", (tenant_id,))
+            await db_pool.execute("DELETE FROM proposals WHERE tenant_id = %s", (tenant_id,))
+            await db_pool.execute("DELETE FROM ticket_issues WHERE ticket_id IN (SELECT id FROM tickets WHERE tenant_id = %s)", (tenant_id,))
+            await db_pool.execute("DELETE FROM tickets WHERE tenant_id = %s", (tenant_id,))
+            await db_pool.execute("DELETE FROM integrations WHERE tenant_id = %s", (tenant_id,))
+            await db_pool.execute("DELETE FROM tenants WHERE id = %s", (tenant_id,))
+        await db_pool.close_db_pool()
 
 
 @pytest.mark.asyncio
