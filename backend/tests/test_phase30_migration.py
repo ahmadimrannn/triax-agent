@@ -43,8 +43,8 @@ async def test_migration_up_and_down():
             # Force rollback at the end.
             try:
                 async with conn.transaction():
-                    # Apply up migration.
-                    await conn.execute(up_sql)
+                    # Apply up migration with simple query mode for multiple statements.
+                    await conn.execute(up_sql, prepare=False)
                     # Check new issue columns.
                     issue_cols = await _column_names(conn, "ticket_issues")
                     # All new issue columns exist.
@@ -57,8 +57,8 @@ async def test_migration_up_and_down():
                     template_cols = await _column_names(conn, "tenant_templates")
                     # Template columns exist.
                     assert {"tenant_id", "kind", "language", "text"}.issubset(template_cols)
-                    # Apply down migration.
-                    await conn.execute(down_sql)
+                    # Apply down migration with simple query mode for multiple statements.
+                    await conn.execute(down_sql, prepare=False)
                     # New issue columns are gone.
                     issue_cols_down = await _column_names(conn, "ticket_issues")
                     # Verify removal.

@@ -17,6 +17,21 @@ class TicketIssue(BaseModel):
         default=False,
         description="True only if the customer expresses strong anger, hostility, or threats to cancel/escalate.",
     )
+    # Intent label for this issue. Defaults to real_issue for old callers.
+    intent: Literal["real_issue", "smalltalk", "thanks", "unclear", "out_of_scope"] = Field(
+        default="real_issue",
+        description="Intent of this issue: real_issue, smalltalk, thanks, unclear, or out_of_scope.",
+    )
+    # Exact customer words for this issue, copied from the ticket.
+    source_text: str = Field(
+        default="",
+        description="Exact words copied from the ticket for this issue.",
+    )
+    # Small social kind. Only set for smalltalk or thanks issues.
+    smalltalk_kind: Literal["greeting", "how_are_you", "thanks", "goodbye", "are_you_a_bot", "other"] | None = Field(
+        default=None,
+        description="Smalltalk kind for smalltalk or thanks issues, otherwise null.",
+    )
 
 
 class TriageAgentSchema(BaseModel):

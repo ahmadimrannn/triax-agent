@@ -44,6 +44,12 @@ class TenantConfig(BaseModel):
     sign_off: str = ""
     rejected_issue_line: str = "We are looking into {summary} and a team member will follow up with you directly."
     banned_phrases: list[str] = Field(default_factory=list)
+    # Short description of what this tenant supports. Used to judge out_of_scope.
+    scope_description: str | None = None
+    # Allow auto-sending tickets where every issue is smalltalk or thanks.
+    smalltalk_auto_send: bool = False
+    # Extra tenant business words that demote social labels.
+    extra_business_words: list[str] = Field(default_factory=list)
 
 
 async def get_tenant_config(tenant_id: UUID) -> TenantConfig:

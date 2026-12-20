@@ -80,16 +80,30 @@ async def write_ticket_issues(ticket_id: UUID, issues: list[dict]):
 
     try:
         for issue in issues:
+            # Persist the intent fields along with the old issue fields.
             await execute(
                 """
-                    INSERT INTO ticket_issues (ticket_id, category, urgency, summary)
-                    VALUES (%s, %s, %s, %s)
+                    INSERT INTO ticket_issues (
+                        ticket_id, category, urgency, summary,
+                        intent, smalltalk_kind, source_text, intent_overridden, override_reason
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     ticket_id,
                     issue['category'],
                     issue['urgency'],
                     issue['summary'],
+                    # Old callers do not send intent, so default to real_issue.
+                    issue.get('intent') or 'real_issue',
+                    # Smalltalk kind is optional.
+                    issue.get('smalltalk_kind'),
+                    # Source text is optional for old callers.
+                    issue.get('source_text'),
+                    # Override flag defaults to false.
+                    bool(issue.get('intent_overridden', False)),
+                    # Override reason is optional.
+                    issue.get('override_reason'),
                 ),
             )
 
