@@ -539,7 +539,7 @@ async def get_ticket_details(
 
     issues = await db_pool.fetch_all(
         """
-        SELECT ti.category, ti.urgency, ti.summary
+        SELECT ti.category, ti.urgency, ti.summary, ti.intent, ti.smalltalk_kind
         FROM ticket_issues ti
         JOIN tickets t ON t.id = ti.ticket_id
         WHERE ti.ticket_id = %s AND t.tenant_id = %s
@@ -549,7 +549,8 @@ async def get_ticket_details(
     proposals = await db_pool.fetch_all(
         """
         SELECT proposal_id, issue_id, category, urgency, draft_text, citations,
-               grounding_status, uncovered_aspects, status, decided_by, decided_at
+               grounding_status, uncovered_aspects, status, decided_by, decided_at,
+               reviewer_note
         FROM proposals
         WHERE ticket_id = %s AND tenant_id = %s
         ORDER BY issue_id ASC

@@ -36,6 +36,8 @@ from services.review_service import (
     submit_issue_decision,
 )
 from tools.database.tenants import get_tenant, update_tenant_config
+# Import tenant template helpers for the intent settings API.
+from tools.database.tenant_templates import list_tenant_templates, upsert_tenant_template
 from tools.database.token_usage import get_tenant_billing_report, get_ticket_token_usage
 from utils.auth import (
     AuthenticatedAdmin,
@@ -77,6 +79,30 @@ class BulkDecisionRequest(BaseModel):
 
 class DashboardTicketRequest(BaseModel):
     ticket_text: str
+
+
+# One template row in an intent settings update.
+class IntentTemplateUpdate(BaseModel):
+    # Template kind.
+    kind: str
+    # Template language.
+    language: str = "en"
+    # Template body.
+    text: str
+
+
+# Admin request for reading or updating tenant intent settings.
+class IntentSettingsRequest(BaseModel):
+    # Optional tenant id for an explicit cross tenant check.
+    tenant_id: UUID | None = None
+    # Short tenant scope description.
+    scope_description: str | None = None
+    # Allow social auto-send switch.
+    smalltalk_auto_send: bool | None = None
+    # Extra tenant business words.
+    extra_business_words: list[str] | None = None
+    # Optional template updates.
+    templates: list[IntentTemplateUpdate] | None = None
 
 
 @router.post("/auth/login")
@@ -170,6 +196,7 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             p.retrieved_distances,
             p.status,
             p.created_at,
+            p.reviewer_note,
             t.body AS ticket_body,
             t.source AS ticket_source,
             t.sender,
@@ -179,6 +206,8 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             t.external_ticket_id,
             t.created_at AS ticket_created_at,
             ti.summary AS issue_summary,
+            ti.intent AS issue_intent,
+            ti.smalltalk_kind AS issue_smalltalk_kind,
             d.decision,
             d.edited_text,
             d.reject_reason,
@@ -192,7 +221,9 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             SELECT
                 ti.ticket_id,
                 (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
-                ti.summary
+                ti.summary,
+                ti.intent,
+                ti.smalltalk_kind
             FROM ticket_issues ti
             JOIN tickets t2 ON t2.id = ti.ticket_id
             WHERE t2.tenant_id = %s
@@ -224,7 +255,13 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             "category": row["category"],
             "urgency": row["urgency"],
             "summary": row.get("issue_summary"),
+            # Default old rows to real_issue.
+            "intent": row.get("issue_intent") or "real_issue",
+            # Smalltalk kind is null for non social issues.
+            "smalltalk_kind": row.get("issue_smalltalk_kind"),
             "draft_text": row.get("draft_text"),
+            # Reviewer note is stored on the proposal.
+            "reviewer_note": row.get("reviewer_note"),
             "grounding_status": row.get("grounding_status"),
             "status": row.get("status"),
             "citations": cited_ids,
@@ -536,6 +573,79 @@ async def get_dashboard_config(admin: AuthenticatedAdmin = Depends(get_current_a
     return cfg.model_dump()
 
 
+@router.get("/dashboard/intent-settings")
+async def get_intent_settings(
+    tenant_id: UUID | None = None,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
+    """Read tenant intent settings and templates for the authenticated tenant."""
+    # Reject a cross tenant query.
+    if tenant_id is not None and tenant_id != admin.tenant_id:
+        # Return a clear forbidden error.
+        raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
+    # Load the tenant config.
+    cfg = await get_tenant_config(admin.tenant_id)
+    # Load tenant scoped templates.
+    templates = await list_tenant_templates(admin.tenant_id)
+    # Return the intent fields and templates.
+    return {
+        "tenant_id": str(admin.tenant_id),
+        "scope_description": cfg.scope_description,
+        "smalltalk_auto_send": cfg.smalltalk_auto_send,
+        "extra_business_words": cfg.extra_business_words,
+        "templates": templates,
+    }
+
+
+@router.put("/dashboard/intent-settings")
+async def update_intent_settings(
+    payload: IntentSettingsRequest,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
+    """Update tenant intent settings and templates for the authenticated tenant only."""
+    # Reject a cross tenant payload.
+    if payload.tenant_id is not None and payload.tenant_id != admin.tenant_id:
+        # Return a clear forbidden error.
+        raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
+    # Read only provided fields.
+    fields = payload.model_dump(exclude_unset=True)
+    # Remove the tenant id before saving config.
+    fields.pop("tenant_id", None)
+    # Remove templates from the config patch.
+    templates = fields.pop("templates", None)
+    # Save config keys when any were provided.
+    if fields:
+        # Merge into tenant config JSONB.
+        await update_tenant_config(admin.tenant_id, fields)
+    # Save each template update.
+    for template in templates or []:
+        # Catch invalid kinds.
+        try:
+            # Upsert one template for this tenant.
+            await upsert_tenant_template(
+                admin.tenant_id,
+                template["kind"],
+                template["text"],
+                template.get("language") or "en",
+            )
+        # Convert validation errors to 400.
+        except ValueError as exc:
+            # Return a clear error.
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Reload the saved config.
+    cfg = await get_tenant_config(admin.tenant_id)
+    # Reload templates.
+    saved_templates = await list_tenant_templates(admin.tenant_id)
+    # Return the saved state.
+    return {
+        "tenant_id": str(admin.tenant_id),
+        "scope_description": cfg.scope_description,
+        "smalltalk_auto_send": cfg.smalltalk_auto_send,
+        "extra_business_words": cfg.extra_business_words,
+        "templates": saved_templates,
+    }
+
+
 @router.put("/dashboard/config")
 async def update_dashboard_config(
     payload: TenantConfig,
@@ -594,7 +704,7 @@ async def get_dashboard_ticket_detail(
 
     issues = await db_pool.fetch_all(
         """
-        SELECT ti.category, ti.urgency, ti.summary
+        SELECT ti.category, ti.urgency, ti.summary, ti.intent, ti.smalltalk_kind
         FROM ticket_issues ti
         JOIN tickets t ON t.id = ti.ticket_id
         WHERE ti.ticket_id = %s AND t.tenant_id = %s
@@ -604,7 +714,8 @@ async def get_dashboard_ticket_detail(
     proposals = await db_pool.fetch_all(
         """
         SELECT proposal_id, issue_id, category, urgency, draft_text, citations,
-               grounding_status, uncovered_aspects, status, decided_by, decided_at
+               grounding_status, uncovered_aspects, status, decided_by, decided_at,
+               reviewer_note
         FROM proposals
         WHERE ticket_id = %s AND tenant_id = %s
         ORDER BY issue_id ASC
