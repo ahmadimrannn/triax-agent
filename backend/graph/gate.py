@@ -9,6 +9,8 @@ from utils.safety import (
     find_banned_phrases,
     find_escalation_reasons,
 )
+# Import the social reply checker for the social gate rule.
+from graph.social_check import check_social_reply
 
 
 @dataclass(frozen=True)
@@ -18,6 +20,8 @@ class GateConfig:
     vip_senders: tuple[str, ...] = ()
     escalation_keywords: tuple[str, ...] = ()
     banned_phrases: tuple[str, ...] = ()
+    # Allow auto-send for tickets with only smalltalk or thanks issues.
+    smalltalk_auto_send: bool = False
 
 
 UUID_PATTERN = re.compile(
@@ -161,12 +165,74 @@ def decide(
     if extra:
         reasons.append(f"drafts for unknown issues: {sorted(extra)}")
 
+    # Collect issue intents for the new rules.
+    issue_intents = []
+    # Check each issue by intent.
     for idx, issue in enumerate(issues):
         key = str(idx)
-        issue_reasons, score = _check_issue(key, issue, retrieved_results.get(key, []), drafts.get(key), config)
-        reasons.extend(issue_reasons)
-        if score is not None:
-            scores.append(score)
+        # Default old issues to real_issue.
+        intent = issue.get("intent") or "real_issue"
+        # Store the intent for the social only rule.
+        issue_intents.append(intent)
+        # Real issues use the existing gate checks.
+        if intent == "real_issue":
+            # Run existing checks.
+            issue_reasons, score = _check_issue(key, issue, retrieved_results.get(key, []), drafts.get(key), config)
+            # Add the new no evidence code when grounding is insufficient.
+            issue_draft = drafts.get(key)
+            # Read grounding only when a draft exists.
+            if issue_draft is not None and issue_draft.get("grounding_status") == "insufficient_evidence":
+                # Add the explicit hold code.
+                issue_reasons.append(f"issue {key}: no_evidence_holding_reply")
+            # Add the reasons.
+            reasons.extend(issue_reasons)
+            # Store the score when present.
+            if score is not None:
+                # Keep the score.
+                scores.append(score)
+        # Unclear issues always hold.
+        elif intent == "unclear":
+            # Add the unclear hold code.
+            reasons.append(f"issue {key}: unclear_review")
+        # Out of scope issues always hold.
+        elif intent == "out_of_scope":
+            # Add the out of scope hold code.
+            reasons.append(f"issue {key}: out_of_scope_review")
+        # Smalltalk and thanks issues are checked by the social rule below.
+        else:
+            # No per issue hold reason for social issues.
+            continue
+
+    # Handle tickets where every issue is social.
+    if issues and all(intent in {"smalltalk", "thanks"} for intent in issue_intents):
+        # Check the tenant auto send switch.
+        if not config.smalltalk_auto_send:
+            # Hold when auto send is off.
+            reasons.append("social_review_mode: smalltalk auto-send is disabled")
+        # Check every social reply.
+        for idx, intent in enumerate(issue_intents):
+            # Read the issue id key.
+            key = str(idx)
+            # Read its draft.
+            draft = drafts.get(key)
+            # Missing draft holds.
+            if draft is None:
+                # Add the hold reason.
+                reasons.append(f"social_review_mode: issue {key} social reply is missing")
+                # Next issue.
+                continue
+            # Failed drafts hold.
+            if draft.get("status") != "ok":
+                # Add the hold reason.
+                reasons.append(f"social_review_mode: issue {key} social reply status '{draft.get('status')}'")
+                # Next issue.
+                continue
+            # Run the social reply check.
+            check = check_social_reply(draft.get("draft_text") or "")
+            # Hold when any reply fails.
+            if not check.passed:
+                # Add a clear reason code.
+                reasons.append(f"social_review_mode: issue {key} social reply failed check ({check.reason})")
 
     return {
         "route": "human_review" if reasons else "auto_send",
@@ -217,6 +283,8 @@ def gate_node(state):
         vip_senders=tuple(tenant_cfg.get("vip_senders") or ()),
         escalation_keywords=tuple(tenant_cfg.get("escalation_keywords") or ()),
         banned_phrases=tuple(tenant_cfg.get("banned_phrases") or ()),
+        # Read the social auto send switch from tenant config.
+        smalltalk_auto_send=bool(tenant_cfg.get("smalltalk_auto_send", False)),
     )
     decision = run_gate(
         state.get("issues") or [],

@@ -22,6 +22,19 @@ async def retrieval_node(state: AgentState):
         issue_id = str(idx)
         category = issue.get("category")
         summary = issue.get("summary")
+        # Read the issue intent and default to real_issue for old callers.
+        intent = issue.get("intent") or "real_issue"
+        # Skip retrieval for social, unclear, and out_of_scope issues.
+        if intent != "real_issue":
+            # Store an empty chunk list for skipped issues.
+            retrieved_by_issue[issue_id] = []
+            # Log the skip for debugging.
+            logger.info(
+                "Retrieval skipped | tenant_id=%s issue_id=%s intent=%s",
+                tenant_id, issue_id, intent,
+            )
+            # Move to the next issue.
+            continue
 
         query = f"{summary}, Category: {category}"
 

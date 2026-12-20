@@ -5,9 +5,27 @@ from config.settings import LLM_MODEL_NAME
 
 from graph.state.state import AgentState
 from graph.gate import normalize_uncovered_aspects
-from graph.prompts.prompts import generate_draft_agent_prompt
-from graph.schemas.schemas import DraftedAgentResolution
+# Import social reply rules.
+from graph.social_check import check_social_reply
+# Import prompts for real, social, and unclear drafts.
+from graph.prompts.prompts import (
+    generate_clarifying_question_prompt,
+    generate_draft_agent_prompt,
+    generate_social_reply_prompt,
+)
+# Import all structured draft schemas.
+from graph.schemas.schemas import (
+    ClarifyingQuestionSchema,
+    DraftedAgentResolution,
+    SocialReplySchema,
+)
 from tools.database.create_proposal import upsert_draft_proposal
+# Import template helpers and defaults.
+from tools.database.tenant_templates import (
+    DEFAULT_TEMPLATES,
+    get_tenant_templates,
+    render_template,
+)
 from tools.database.token_usage import log_token_usage
 from utils.safety import redact_pii
 
@@ -15,6 +33,18 @@ from utils.safety import redact_pii
 logger = logging.getLogger(__name__)
 
 draft_structured_llm = model.with_structured_output(DraftedAgentResolution)
+# Structured LLM for short social replies.
+social_structured_llm = model.with_structured_output(SocialReplySchema)
+# Structured LLM for one clarifying question.
+clarify_structured_llm = model.with_structured_output(ClarifyingQuestionSchema)
+
+
+# Default clarifying question used when an LLM answer is unusable.
+DEFAULT_CLARIFYING_QUESTION = "Could you share a bit more detail about what you need help with?"
+
+
+# Short reviewer note used when a draft fails unexpectedly.
+DEFAULT_FALLBACK_HOLDING_TEXT = DEFAULT_TEMPLATES["holding_reply"]
 
 
 def _validate_citations(citations, formatted_chunks, issue_id, tenant_name):
@@ -56,6 +86,728 @@ def _validate_citations(citations, formatted_chunks, issue_id, tenant_name):
     return valid_citations, invalid_citations
 
 
+# Read text from a structured LLM response or a test double.
+def _extract_reply_text(response) -> str:
+    # Handle objects with a draft_text attribute.
+    if hasattr(response, "draft_text"):
+        # Return the attribute as a string.
+        return str(getattr(response, "draft_text") or "")
+    # Handle plain dict responses.
+    if isinstance(response, dict):
+        # Return the dict value.
+        return str(response.get("draft_text") or "")
+    # Handle pydantic model dumps.
+    if hasattr(response, "model_dump"):
+        # Dump and read the field.
+        return str((response.model_dump() or {}).get("draft_text") or "")
+    # Fall back to the raw value.
+    return str(response or "")
+
+
+# Build placeholder values from the graph state.
+def _template_values(state: AgentState) -> dict:
+    # Read raw sender text.
+    sender = str(state.get("sender") or "").strip()
+    # Start with an optional explicit first name.
+    first_name = str(state.get("customer_first_name") or "").strip()
+    # Use a plain display name first word when no email is present.
+    if not first_name and sender and "@" not in sender:
+        # Take the first name token.
+        first_name = sender.split()[0]
+    # Read tenant name.
+    company_name = str(state.get("tenant_name") or "").strip()
+    # Read optional assistant name from tenant config.
+    tenant_cfg = state.get("tenant_config") or {}
+    # Default assistant name to empty text.
+    assistant_name = str(tenant_cfg.get("assistant_name") or "").strip()
+    # Return all allowed placeholder values.
+    return {
+        "customer_first_name": first_name,
+        "company_name": company_name,
+        "assistant_name": assistant_name,
+    }
+
+
+# Load templates from state, database, or defaults.
+async def _load_templates(state: AgentState) -> dict:
+    # Read tenant config.
+    tenant_cfg = state.get("tenant_config") or {}
+    # Use templates placed in state by tests or callers.
+    inline_templates = tenant_cfg.get("templates")
+    # Return inline templates when valid.
+    if isinstance(inline_templates, dict) and inline_templates:
+        # Copy the dict.
+        return dict(inline_templates)
+    # Read tenant id.
+    tenant_id = state.get("tenant_id")
+    # Try the database when tenant id exists.
+    if tenant_id:
+        # Catch DB errors so drafts still work with defaults.
+        try:
+            # Read templates for the ticket language.
+            rows = await get_tenant_templates(tenant_id, state.get("language") or "en")
+            # Use database rows when present.
+            if rows:
+                # Return the loaded templates.
+                return rows
+        # Ignore database errors and fall back.
+        except Exception:
+            # Log at debug level.
+            logger.debug("Template lookup failed; using defaults", exc_info=True)
+    # Return a copy of defaults.
+    return dict(DEFAULT_TEMPLATES)
+
+
+# Render one template with a safe default fallback.
+def _render_template_or_default(templates: dict, key: str, values: dict) -> str:
+    # Read the tenant template or the default.
+    raw = templates.get(key) or DEFAULT_TEMPLATES.get(key) or ""
+    # Render placeholders safely.
+    text = render_template(str(raw), **values)
+    # Fall back to the default when the tenant template is blank.
+    if not text.strip():
+        # Render the built in default.
+        text = render_template(DEFAULT_TEMPLATES.get(key, ""), **values)
+    # Return the rendered text.
+    return text
+
+
+# Build a reviewer note for a missing evidence draft.
+def _no_evidence_note(issue_summary: str, distances: dict, chunk_ids: list[str], invalid_citations=None):
+    # Compute the best distance when chunks exist.
+    best_distance = min(distances.values()) if distances else None
+    # Build the required note fields.
+    note = {
+        "reason_code": "no_evidence",
+        "issue_summary": issue_summary,
+        "best_distance": best_distance,
+        "retrieved_chunk_ids": list(chunk_ids),
+        "suggested_action": "Answer manually. Consider adding a knowledge base article.",
+    }
+    # Add invalid citation ids when present.
+    if invalid_citations:
+        # Store the invalid ids.
+        note["invalid_citations"] = list(invalid_citations)
+    # Return the note.
+    return note
+
+
+# Write one proposal and build its draft result.
+async def _store_draft_result(
+    *,
+    tenant_id,
+    ticket_id,
+    issue_id: str,
+    category: str,
+    urgency: str,
+    draft_text: str,
+    grounding_status: str,
+    citations: list[str],
+    uncovered_aspects: list[str],
+    retrieved_chunk_ids: list[str],
+    retrieved_distances: dict,
+    reviewer_note: dict | None,
+    intent: str,
+    status: str = "drafted",
+    result_status: str = "ok",
+    skipped: bool = False,
+    skip_reason: str | None = None,
+):
+    # Persist the draft row.
+    await upsert_draft_proposal(
+        tenant_id=tenant_id,
+        ticket_id=ticket_id,
+        issue_id=issue_id,
+        category=category,
+        urgency=urgency,
+        draft_text=draft_text,
+        citations=citations,
+        grounding_status=grounding_status,
+        uncovered_aspects=uncovered_aspects,
+        retrieved_chunk_ids=retrieved_chunk_ids,
+        retrieved_distances=retrieved_distances,
+        status=status,
+        reviewer_note=reviewer_note,
+    )
+    # Build the in memory draft result.
+    result = {
+        "issue_id": issue_id,
+        "category": category,
+        "intent": intent,
+        "status": result_status,
+        "grounding_status": grounding_status,
+        "draft_text": draft_text,
+        "citations": list(citations),
+        "uncovered_aspects": list(uncovered_aspects),
+        "reviewer_note": reviewer_note,
+    }
+    # Add skip fields only when needed.
+    if skipped:
+        # Mark the result as skipped.
+        result["skipped"] = True
+        # Store the skip reason.
+        result["skip_reason"] = skip_reason
+    # Return the result.
+    return result
+
+
+# Draft one real issue with the existing grounded flow.
+async def _draft_real_issue(
+    *,
+    state: AgentState,
+    issue_id: str,
+    issue: dict,
+    issue_summary: str,
+    formatted_chunks: list[dict],
+    templates: dict,
+    values: dict,
+    tenant_id,
+    tenant_name,
+    ticket_id,
+):
+    # Read common issue fields.
+    category = issue["category"]
+    urgency = issue["urgency"]
+    tenant_cfg = state.get("tenant_config") or {}
+    # Build the grounded draft prompt.
+    prompt = generate_draft_agent_prompt(
+        tenant_name=tenant_name,
+        formatted_chunks=formatted_chunks,
+        category=category,
+        urgency=urgency,
+        issue_summary=issue_summary,
+        ticket_text=state.get("ticket_text"),
+        language=state.get("language") or "en",
+        tone=tenant_cfg.get("tone") or "",
+        sign_off=tenant_cfg.get("sign_off") or "",
+    )
+    # Prepare token usage holder.
+    token_usage: dict[str, int] = {}
+    # Render the holding reply once.
+    holding_reply = _render_template_or_default(templates, "holding_reply", values)
+    # Log a warning when no chunks were found.
+    if not formatted_chunks:
+        # Keep the old warning.
+        logger.warning(
+            "No retrieved chunks for issue_id=%s category=%s tenant=%s. "
+            "Drafting will run with empty context.",
+            issue_id,
+            category,
+            tenant_name,
+        )
+    # Catch draft errors for a failed proposal row.
+    try:
+        # Call the draft LLM.
+        res = await rate_limited_ainvoke(
+            draft_structured_llm,
+            prompt,
+            token_usage_out=token_usage,
+        )
+        # Log token usage when available.
+        if ticket_id and token_usage.get("total_tokens", 0) > 0:
+            # Write usage for this ticket.
+            await log_token_usage(
+                ticket_id=ticket_id,
+                tenant_id=tenant_id,
+                node_name="draft_agent",
+                model=LLM_MODEL_NAME,
+                input_tokens=token_usage.get("input_tokens", 0),
+                output_tokens=token_usage.get("output_tokens", 0),
+                total_tokens=token_usage.get("total_tokens", 0),
+            )
+        # Convert the result to a dict.
+        drafted = res.model_dump()
+        # Log the raw draft with PII redacted.
+        logger.info(
+            "Raw draft output | "
+            "issue_id=%s category=%s grounding=%s citations=%s "
+            "draft=%r uncovered=%r",
+            issue_id,
+            category,
+            drafted.get("grounding_status"),
+            drafted.get("citations"),
+            redact_pii(drafted.get("draft_text")),
+            drafted.get("uncovered_aspects"),
+        )
+        # Validate citations against retrieved chunks.
+        valid_citations, invalid_citations = _validate_citations(
+            drafted.get("citations", []),
+            formatted_chunks,
+            issue_id,
+            tenant_name,
+        )
+        # Store cleaned citations.
+        drafted["citations"] = valid_citations
+        # Normalize uncovered aspects.
+        drafted["uncovered_aspects"] = normalize_uncovered_aspects(
+            drafted.get("uncovered_aspects")
+        )
+        # Keep the original grounding status.
+        original_grounding_status = drafted.get("grounding_status")
+        # Handle invalid citations as before.
+        if invalid_citations:
+            # Force hold status.
+            drafted["grounding_status"] = "insufficient_evidence"
+            # Keep invalid ids for review.
+            drafted["invalid_citations"] = invalid_citations
+            # Add the old citation note.
+            citation_note = (
+                "One or more generated citations did not exactly match "
+                "the retrieved chunk IDs and were removed. The draft "
+                "cannot be auto-sent until its evidence is validated."
+            )
+            # Append the note.
+            drafted["uncovered_aspects"].append(citation_note)
+            # Log the failed validation.
+            logger.warning(
+                "Citation validation failed | "
+                "issue_id=%s category=%s "
+                "original_grounding=%s invalid=%s "
+                "valid=%s. Draft preserved for human review.",
+                issue_id,
+                category,
+                original_grounding_status,
+                invalid_citations,
+                valid_citations,
+            )
+        # Read current grounding and text.
+        grounding_status = drafted.get("grounding_status")
+        draft_text = drafted.get("draft_text") or ""
+        citations = drafted.get("citations") or []
+        # Keep the old empty behavior for plain insufficient evidence.
+        if original_grounding_status == "insufficient_evidence" and not invalid_citations:
+            # Clear the text before adding the holding reply.
+            drafted["draft_text"] = ""
+            # Clear citations.
+            drafted["citations"] = []
+        # Keep the old no-citation behavior.
+        elif draft_text.strip() and not citations:
+            # Mark as insufficient.
+            drafted["grounding_status"] = "insufficient_evidence"
+            # Add the old note.
+            citation_note = "The draft contains no valid citations to retrieved evidence."
+            # Append the note.
+            drafted["uncovered_aspects"].append(citation_note)
+        # Collect retrieved chunk ids.
+        retrieved_chunk_ids = [
+            str(c["chunk_id"]) for c in formatted_chunks if c.get("chunk_id") is not None
+        ]
+        # Collect retrieved distances.
+        retrieved_distances = {
+            str(c["chunk_id"]): float(c["distance"])
+            for c in formatted_chunks
+            if c.get("chunk_id") is not None and c.get("distance") is not None
+        }
+        # Review note for this draft.
+        reviewer_note = None
+        # Read final grounding and text.
+        grounding_status = drafted.get("grounding_status")
+        current_text = drafted.get("draft_text") or ""
+        # Preserve a non-empty invalid citation draft for existing tests.
+        preserve_draft = bool(invalid_citations) and bool(current_text.strip())
+        # Handle insufficient evidence with a holding reply and note.
+        if grounding_status == "insufficient_evidence":
+            # Replace blank drafts with the holding reply.
+            if not preserve_draft:
+                # Use rendered holding reply.
+                drafted["draft_text"] = holding_reply
+                # Clear citations for holding replies.
+                drafted["citations"] = []
+            # Build the reviewer note.
+            reviewer_note = _no_evidence_note(
+                issue_summary,
+                retrieved_distances,
+                retrieved_chunk_ids,
+                invalid_citations,
+            )
+        # Guarantee a non-empty draft for real issues.
+        if not (drafted.get("draft_text") or "").strip():
+            # Use the holding reply.
+            drafted["draft_text"] = holding_reply
+            # Mark as insufficient evidence.
+            drafted["grounding_status"] = "insufficient_evidence"
+            # Clear citations.
+            drafted["citations"] = []
+            # Add a note if missing.
+            if reviewer_note is None:
+                # Build the note.
+                reviewer_note = _no_evidence_note(issue_summary, retrieved_distances, retrieved_chunk_ids)
+        # Store the draft row and result.
+        result = await _store_draft_result(
+            tenant_id=tenant_id,
+            ticket_id=ticket_id,
+            issue_id=issue_id,
+            category=category,
+            urgency=urgency,
+            draft_text=drafted.get("draft_text"),
+            citations=drafted.get("citations", []),
+            grounding_status=drafted.get("grounding_status"),
+            uncovered_aspects=drafted.get("uncovered_aspects"),
+            retrieved_chunk_ids=retrieved_chunk_ids,
+            retrieved_distances=retrieved_distances,
+            reviewer_note=reviewer_note,
+            intent="real_issue",
+        )
+        # Keep extra fields from the model output.
+        result.update(drafted)
+        # Restore our normalized fields.
+        result["reviewer_note"] = reviewer_note
+        # Restore intent.
+        result["intent"] = "real_issue"
+        # Restore status.
+        result["status"] = "ok"
+        # Return the result.
+        return result
+    # Handle draft failures as before.
+    except Exception as exc:
+        # Log the failure.
+        logger.exception(
+            "Draft resolution failed | issue_id=%s category=%s tenant=%s",
+            issue_id,
+            category,
+            tenant_name,
+        )
+        # Build retrieved ids and distances for the failed row.
+        retrieved_chunk_ids = [
+            str(c["chunk_id"]) for c in formatted_chunks if c.get("chunk_id") is not None
+        ]
+        # Build distance map.
+        retrieved_distances = {
+            str(c["chunk_id"]): float(c["distance"])
+            for c in formatted_chunks
+            if c.get("chunk_id") is not None and c.get("distance") is not None
+        }
+        # Build a reviewer note for the failure.
+        failed_note = {
+            "reason_code": "draft_failed",
+            "issue_summary": issue_summary,
+            "best_distance": min(retrieved_distances.values()) if retrieved_distances else None,
+            "retrieved_chunk_ids": retrieved_chunk_ids,
+            "suggested_action": "Write a reply manually.",
+        }
+        # Try to persist a failed row.
+        if ticket_id and tenant_id:
+            # Catch persistence errors.
+            try:
+                # Keep the old failed proposal write.
+                await upsert_draft_proposal(
+                    tenant_id=tenant_id,
+                    ticket_id=ticket_id,
+                    issue_id=issue_id,
+                    category=category,
+                    urgency=urgency,
+                    draft_text=holding_reply,
+                    citations=[],
+                    grounding_status="insufficient_evidence",
+                    uncovered_aspects=[f"Draft failed ({type(exc).__name__}): write a reply manually."],
+                    retrieved_chunk_ids=retrieved_chunk_ids,
+                    retrieved_distances=retrieved_distances,
+                    status="failed",
+                    reviewer_note=failed_note,
+                )
+            # Ignore persistence errors here.
+            except Exception:
+                # Log at debug level.
+                logger.debug("Failed to persist failed proposal row", exc_info=True)
+        # Return a failed result with non-empty holding text.
+        return {
+            "issue_id": issue_id,
+            "category": category,
+            "intent": "real_issue",
+            "status": "failed",
+            "grounding_status": None,
+            "draft_text": holding_reply,
+            "citations": [],
+            "uncovered_aspects": None,
+            "reviewer_note": failed_note,
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+        }
+
+
+# Draft one social or thanks issue.
+async def _draft_social_issue(
+    *,
+    state: AgentState,
+    issue_id: str,
+    issue: dict,
+    issue_summary: str,
+    templates: dict,
+    values: dict,
+    tenant_id,
+    tenant_name,
+    ticket_id,
+    has_non_social: bool,
+):
+    # Read common fields.
+    category = issue["category"]
+    urgency = issue["urgency"]
+    intent = issue["intent"]
+    # Read social kind, using thanks for thanks issues.
+    kind = issue.get("smalltalk_kind") or ("thanks" if intent == "thanks" else "other")
+    # Render the holding reply.
+    holding_reply = _render_template_or_default(templates, "holding_reply", values)
+    # Skip thanks issues in mixed tickets.
+    if intent == "thanks" and has_non_social:
+        # Render the thanks template when available.
+        raw_template = templates.get("thanks") or DEFAULT_TEMPLATES.get("thanks") or ""
+        # Render template text.
+        text = render_template(raw_template, **values)
+        # Build a skip note.
+        note = {
+            "reason_code": "thanks_skipped_in_mixed_ticket",
+            "issue_summary": issue_summary,
+            "suggested_action": "No action needed. Thanks is skipped in mixed tickets.",
+        }
+        # Store the skipped draft result.
+        return await _store_draft_result(
+            tenant_id=tenant_id,
+            ticket_id=ticket_id,
+            issue_id=issue_id,
+            category=category,
+            urgency=urgency,
+            draft_text=text,
+            grounding_status="grounded",
+            citations=[],
+            uncovered_aspects=[],
+            retrieved_chunk_ids=[],
+            retrieved_distances={},
+            reviewer_note=note,
+            intent=intent,
+            skipped=True,
+            skip_reason="thanks_skipped_in_mixed_ticket",
+        )
+    # Check for a tenant template for known social kinds.
+    template_text = None
+    # Kind other always goes to the LLM.
+    if kind and kind != "other":
+        # Read tenant template.
+        raw_template = templates.get(kind)
+        # Use template only when non-empty.
+        if raw_template and str(raw_template).strip():
+            # Render the template.
+            template_text = render_template(str(raw_template), **values)
+    # Use the template when found.
+    if template_text and template_text.strip():
+        # Store the template reply.
+        return await _store_draft_result(
+            tenant_id=tenant_id,
+            ticket_id=ticket_id,
+            issue_id=issue_id,
+            category=category,
+            urgency=urgency,
+            draft_text=template_text,
+            grounding_status="grounded",
+            citations=[],
+            uncovered_aspects=[],
+            retrieved_chunk_ids=[],
+            retrieved_distances={},
+            reviewer_note=None,
+            intent=intent,
+        )
+    # Fall back to a short LLM social reply.
+    tenant_cfg = state.get("tenant_config") or {}
+    # Build the strict social prompt.
+    prompt = generate_social_reply_prompt(
+        str(issue.get("source_text") or state.get("ticket_text") or issue_summary),
+        smalltalk_kind=kind,
+        tenant_name=tenant_name,
+        tone=tenant_cfg.get("tone") or "",
+        language=state.get("language") or "en",
+    )
+    # Holder for token counts.
+    token_usage: dict[str, int] = {}
+    # Call the social LLM once.
+    res = await rate_limited_ainvoke(
+        social_structured_llm,
+        prompt,
+        token_usage_out=token_usage,
+    )
+    # Log token usage when available.
+    if ticket_id and token_usage.get("total_tokens", 0) > 0:
+        # Write usage.
+        await log_token_usage(
+            ticket_id=ticket_id,
+            tenant_id=tenant_id,
+            node_name="draft_agent",
+            model=LLM_MODEL_NAME,
+            input_tokens=token_usage.get("input_tokens", 0),
+            output_tokens=token_usage.get("output_tokens", 0),
+            total_tokens=token_usage.get("total_tokens", 0),
+        )
+    # Read candidate text.
+    candidate = _extract_reply_text(res).strip()
+    # Run the social reply check.
+    check = check_social_reply(candidate)
+    # Use candidate only when it passes.
+    if check.passed:
+        # Keep candidate text.
+        text = candidate
+        # No reviewer note needed.
+        note = None
+    else:
+        # Use the holding reply.
+        text = holding_reply
+        # Add a failed check note.
+        note = {
+            "reason_code": "social_check_failed",
+            "issue_summary": issue_summary,
+            "check_reason": check.reason,
+            "suggested_action": "Review the social reply manually.",
+        }
+    # Store the social draft.
+    return await _store_draft_result(
+        tenant_id=tenant_id,
+        ticket_id=ticket_id,
+        issue_id=issue_id,
+        category=category,
+        urgency=urgency,
+        draft_text=text,
+        grounding_status="grounded",
+        citations=[],
+        uncovered_aspects=[],
+        retrieved_chunk_ids=[],
+        retrieved_distances={},
+        reviewer_note=note,
+        intent=intent,
+    )
+
+
+# Draft one unclear issue as a single clarifying question.
+async def _draft_unclear_issue(
+    *,
+    state: AgentState,
+    issue_id: str,
+    issue: dict,
+    issue_summary: str,
+    templates: dict,
+    values: dict,
+    tenant_id,
+    tenant_name,
+    ticket_id,
+):
+    # Read common fields.
+    category = issue["category"]
+    urgency = issue["urgency"]
+    tenant_cfg = state.get("tenant_config") or {}
+    # Build the clarifying question prompt.
+    prompt = generate_clarifying_question_prompt(
+        str(issue.get("source_text") or state.get("ticket_text") or issue_summary),
+        tenant_name=tenant_name,
+        tone=tenant_cfg.get("tone") or "",
+        language=state.get("language") or "en",
+    )
+    # Holder for token counts.
+    token_usage: dict[str, int] = {}
+    # Catch LLM failures and use the default question.
+    try:
+        # Call the unclear LLM once.
+        res = await rate_limited_ainvoke(
+            clarify_structured_llm,
+            prompt,
+            token_usage_out=token_usage,
+        )
+        # Log token usage when available.
+        if ticket_id and token_usage.get("total_tokens", 0) > 0:
+            # Write usage.
+            await log_token_usage(
+                ticket_id=ticket_id,
+                tenant_id=tenant_id,
+                node_name="draft_agent",
+                model=LLM_MODEL_NAME,
+                input_tokens=token_usage.get("input_tokens", 0),
+                output_tokens=token_usage.get("output_tokens", 0),
+                total_tokens=token_usage.get("total_tokens", 0),
+            )
+        # Read candidate text.
+        candidate = _extract_reply_text(res).strip()
+        # Run style checks.
+        check = check_social_reply(candidate)
+        # Must be one question ending with a question mark.
+        valid_question = check.passed and candidate.endswith("?") and candidate.count("?") == 1
+    # Handle LLM errors.
+    except Exception as exc:
+        # Log the failure.
+        logger.exception("Clarifying question failed | issue_id=%s", issue_id)
+        # Mark invalid.
+        candidate = ""
+        # Store the error reason.
+        check = None
+        # Set invalid.
+        valid_question = False
+        # Read error for the note.
+        error_type = type(exc).__name__
+    # Use candidate or fallback.
+    if valid_question:
+        # Keep the question.
+        text = candidate
+        # No note needed.
+        note = None
+    else:
+        # Use the default question.
+        text = DEFAULT_CLARIFYING_QUESTION
+        # Build a fallback note.
+        note = {
+            "reason_code": "unclear_fallback",
+            "issue_summary": issue_summary,
+            "suggested_action": "Review the clarifying question.",
+        }
+        # Add check reason when present.
+        if check is not None:
+            # Store the check reason.
+            note["check_reason"] = check.reason
+    # Store the unclear draft.
+    return await _store_draft_result(
+        tenant_id=tenant_id,
+        ticket_id=ticket_id,
+        issue_id=issue_id,
+        category=category,
+        urgency=urgency,
+        draft_text=text,
+        grounding_status="grounded",
+        citations=[],
+        uncovered_aspects=[],
+        retrieved_chunk_ids=[],
+        retrieved_distances={},
+        reviewer_note=note,
+        intent="unclear",
+    )
+
+
+# Draft one out_of_scope issue with the tenant template only.
+async def _draft_out_of_scope_issue(
+    *,
+    issue_id: str,
+    issue: dict,
+    issue_summary: str,
+    templates: dict,
+    values: dict,
+    tenant_id,
+    ticket_id,
+):
+    # Read common fields.
+    category = issue["category"]
+    urgency = issue["urgency"]
+    # Render the out of scope template.
+    text = _render_template_or_default(templates, "out_of_scope", values)
+    # Store the template draft.
+    return await _store_draft_result(
+        tenant_id=tenant_id,
+        ticket_id=ticket_id,
+        issue_id=issue_id,
+        category=category,
+        urgency=urgency,
+        draft_text=text,
+        grounding_status="grounded",
+        citations=[],
+        uncovered_aspects=[],
+        retrieved_chunk_ids=[],
+        retrieved_distances={},
+        reviewer_note=None,
+        intent="out_of_scope",
+    )
+
+
 async def draft_agent_node(state: AgentState):
     """
     Draft a proposed resolution for each issue using only that issue's
@@ -72,210 +824,88 @@ async def draft_agent_node(state: AgentState):
     tenant_id = state.get("tenant_id")
     tenant_name = state.get("tenant_name")
     ticket_id = state.get("ticket_id")
-    ticket_text = state.get("ticket_text")
     retrieved_results = state.get("retrieved_results") or {}
     issues = state.get("issues") or []
 
+    # Load templates once for all issues.
+    templates = await _load_templates(state)
+    # Build placeholder values once.
+    values = _template_values(state)
+    # Check whether the ticket has any non social issue.
+    intents = [str(issue.get("intent") or "real_issue") for issue in issues]
+    # Mixed tickets include at least one non social issue.
+    has_non_social = any(intent not in {"smalltalk", "thanks"} for intent in intents)
+    # Collect results in issue order.
     draft_results = []
 
     for idx, issue in enumerate(issues):
         issue_id = str(idx)
-
         category = issue["category"]
         urgency = issue["urgency"]
         issue_summary = issue["summary"]
-
+        # Default intent for old callers.
+        intent = str(issue.get("intent") or "real_issue")
+        # Normalize the issue dict for dispatch.
+        working_issue = {**issue, "intent": intent}
         formatted_chunks = retrieved_results.get(issue_id, [])
-
-        if not formatted_chunks:
-            logger.warning(
-                "No retrieved chunks for issue_id=%s category=%s tenant=%s. "
-                "Drafting will run with empty context.",
-                issue_id,
-                category,
-                tenant_name,
+        # Dispatch real issues to the grounded flow.
+        if intent == "real_issue":
+            # Draft and store one real issue.
+            result = await _draft_real_issue(
+                state=state,
+                issue_id=issue_id,
+                issue=working_issue,
+                issue_summary=issue_summary,
+                formatted_chunks=formatted_chunks,
+                templates=templates,
+                values=values,
+                tenant_id=tenant_id,
+                tenant_name=tenant_name,
+                ticket_id=ticket_id,
             )
-
-        tenant_cfg = state.get("tenant_config") or {}
-        prompt = generate_draft_agent_prompt(
-            tenant_name=tenant_name,
-            formatted_chunks=formatted_chunks,
-            category=category,
-            urgency=urgency,
-            issue_summary=issue_summary,
-            ticket_text=ticket_text,
-            language=state.get("language") or "en",
-            tone=tenant_cfg.get("tone") or "",
-            sign_off=tenant_cfg.get("sign_off") or "",
-        )
-
-        token_usage: dict[str, int] = {}
-        try:
-            res = await rate_limited_ainvoke(
-                draft_structured_llm,
-                prompt,
-                token_usage_out=token_usage,
+        # Dispatch smalltalk and thanks issues to social flow.
+        elif intent in {"smalltalk", "thanks"}:
+            # Draft and store one social issue.
+            result = await _draft_social_issue(
+                state=state,
+                issue_id=issue_id,
+                issue=working_issue,
+                issue_summary=issue_summary,
+                templates=templates,
+                values=values,
+                tenant_id=tenant_id,
+                tenant_name=tenant_name,
+                ticket_id=ticket_id,
+                has_non_social=has_non_social,
             )
-
-            if ticket_id and token_usage.get("total_tokens", 0) > 0:
-                await log_token_usage(
-                    ticket_id=ticket_id,
-                    tenant_id=tenant_id,
-                    node_name="draft_agent",
-                    model=LLM_MODEL_NAME,
-                    input_tokens=token_usage.get("input_tokens", 0),
-                    output_tokens=token_usage.get("output_tokens", 0),
-                    total_tokens=token_usage.get("total_tokens", 0),
-                )
-
-            drafted = res.model_dump()
-
-            logger.info(
-                "Raw draft output | "
-                "issue_id=%s category=%s grounding=%s citations=%s "
-                "draft=%r uncovered=%r",
-                issue_id,
-                category,
-                drafted.get("grounding_status"),
-                drafted.get("citations"),
-                redact_pii(drafted.get("draft_text")),
-                drafted.get("uncovered_aspects"),
+        # Dispatch unclear issues to one clarifying question.
+        elif intent == "unclear":
+            # Draft and store one unclear issue.
+            result = await _draft_unclear_issue(
+                state=state,
+                issue_id=issue_id,
+                issue=working_issue,
+                issue_summary=issue_summary,
+                templates=templates,
+                values=values,
+                tenant_id=tenant_id,
+                tenant_name=tenant_name,
+                ticket_id=ticket_id,
             )
-
-            valid_citations, invalid_citations = _validate_citations(
-                drafted.get("citations", []),
-                formatted_chunks,
-                issue_id,
-                tenant_name,
-            )
-
-            drafted["citations"] = valid_citations
-            drafted["uncovered_aspects"] = normalize_uncovered_aspects(
-                drafted.get("uncovered_aspects")
-            )
-            original_grounding_status = drafted.get("grounding_status")
-
-            if invalid_citations:
-                drafted["grounding_status"] = "insufficient_evidence"
-                drafted["invalid_citations"] = invalid_citations
-
-                citation_note = (
-                    "One or more generated citations did not exactly match "
-                    "the retrieved chunk IDs and were removed. The draft "
-                    "cannot be auto-sent until its evidence is validated."
-                )
-
-                drafted["uncovered_aspects"].append(citation_note)
-
-                logger.warning(
-                    "Citation validation failed | "
-                    "issue_id=%s category=%s "
-                    "original_grounding=%s invalid=%s "
-                    "valid=%s. Draft preserved for human review.",
-                    issue_id,
-                    category,
-                    original_grounding_status,
-                    invalid_citations,
-                    valid_citations,
-                )
-
-            grounding_status = drafted.get("grounding_status")
-            draft_text = drafted.get("draft_text") or ""
-            citations = drafted.get("citations") or []
-
-            if original_grounding_status == "insufficient_evidence" and not invalid_citations:
-                drafted["draft_text"] = ""
-                drafted["citations"] = []
-
-            elif draft_text.strip() and not citations:
-                drafted["grounding_status"] = "insufficient_evidence"
-
-                citation_note = (
-                    "The draft contains no valid citations to retrieved "
-                    "evidence."
-                )
-
-                drafted["uncovered_aspects"].append(citation_note)
-
-            retrieved_chunk_ids = [
-                str(c["chunk_id"]) for c in formatted_chunks if c.get("chunk_id") is not None
-            ]
-            retrieved_distances = {
-                str(c["chunk_id"]): float(c["distance"])
-                for c in formatted_chunks
-                if c.get("chunk_id") is not None and c.get("distance") is not None
-            }
-
-            await upsert_draft_proposal(
+        # Dispatch everything else as out of scope.
+        else:
+            # Draft and store one out of scope issue.
+            result = await _draft_out_of_scope_issue(
+                issue_id=issue_id,
+                issue=working_issue,
+                issue_summary=issue_summary,
+                templates=templates,
+                values=values,
                 tenant_id=tenant_id,
                 ticket_id=ticket_id,
-                issue_id=issue_id,
-                category=category,
-                urgency=urgency,
-                draft_text=drafted.get("draft_text"),
-                citations=drafted.get("citations", []),
-                grounding_status=drafted.get("grounding_status"),
-                uncovered_aspects=drafted.get("uncovered_aspects"),
-                retrieved_chunk_ids=retrieved_chunk_ids,
-                retrieved_distances=retrieved_distances,
             )
-
-            draft_results.append(
-                {
-                    "issue_id": issue_id,
-                    "category": category,
-                    "status": "ok",
-                    **drafted,
-                }
-            )
-
-        except Exception as exc:
-            logger.exception(
-                "Draft resolution failed | "
-                "issue_id=%s category=%s tenant=%s",
-                issue_id,
-                category,
-                tenant_name,
-            )
-
-            if ticket_id and tenant_id:
-                try:
-                    await upsert_draft_proposal(
-                        tenant_id=tenant_id,
-                        ticket_id=ticket_id,
-                        issue_id=issue_id,
-                        category=category,
-                        urgency=urgency,
-                        draft_text="",
-                        citations=[],
-                        grounding_status="insufficient_evidence",
-                        uncovered_aspects=[f"Draft failed ({type(exc).__name__}): write a reply manually."],
-                        retrieved_chunk_ids=[
-                            str(c["chunk_id"]) for c in formatted_chunks if c.get("chunk_id") is not None
-                        ],
-                        retrieved_distances={
-                            str(c["chunk_id"]): float(c["distance"])
-                            for c in formatted_chunks
-                            if c.get("chunk_id") is not None and c.get("distance") is not None
-                        },
-                        status="failed",
-                    )
-                except Exception:
-                    logger.debug("Failed to persist failed proposal row", exc_info=True)
-
-            draft_results.append(
-                {
-                    "issue_id": issue_id,
-                    "category": category,
-                    "status": "failed",
-                    "grounding_status": None,
-                    "draft_text": None,
-                    "citations": [],
-                    "uncovered_aspects": None,
-                    "error_type": type(exc).__name__,
-                    "error": str(exc),
-                }
-            )
+        # Append the result.
+        draft_results.append(result)
 
     return {
         "draft_results": draft_results,

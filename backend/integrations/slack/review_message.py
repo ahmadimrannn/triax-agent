@@ -139,7 +139,12 @@ def build_review_message_blocks(state: dict[str, Any]) -> tuple[list[dict[str, A
             if was_cut:
                 cut_draft = f"{cut_draft}\n… (full draft in dashboard)"
         else:
-            cut_draft = "(no draft)"
+            # Show the reviewer action when a draft text is missing.
+            note = draft.get("reviewer_note")
+            # Read a suggested action from a dict note.
+            suggested = note.get("suggested_action") if isinstance(note, dict) else None
+            # Use the real action text or a safe pending label.
+            cut_draft = str(suggested or "Draft pending.")
         blocks.append(
             {
                 "type": "section",

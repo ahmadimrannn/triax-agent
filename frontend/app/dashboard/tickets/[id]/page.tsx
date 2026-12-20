@@ -82,12 +82,27 @@ export default function TicketDetailPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Badge variant="outline">Issue #{p.issue_id}</Badge>
+                        {p.intent && (
+                          <Badge variant="outline" className="capitalize">
+                            {p.intent.replaceAll("_", " ")}
+                          </Badge>
+                        )}
                         <GroundingBadge status={p.grounding_status} />
                       </div>
                       <TicketStatusBadge status={p.status} />
                     </div>
+                    {p.reviewer_note && (
+                      <div className="rounded-md border border-status-warning/40 bg-status-warning/15 p-2.5 text-xs text-foreground">
+                        <div className="mb-1 font-medium text-status-warning">
+                          Reviewer note: {p.reviewer_note.reason_code || "note"}
+                        </div>
+                        {p.reviewer_note.suggested_action && (
+                          <p>{p.reviewer_note.suggested_action}</p>
+                        )}
+                      </div>
+                    )}
                     <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                      {p.draft_text?.trim() || "(Empty draft — insufficient evidence)"}
+                      {p.draft_text?.trim() || "Draft pending."}
                     </p>
                     {p.decided_by && (
                       <p className="text-xs text-muted-foreground">

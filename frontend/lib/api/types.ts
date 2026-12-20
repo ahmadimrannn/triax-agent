@@ -15,13 +15,27 @@ export interface RetrievedChunk {
   distance?: number | null;
 }
 
+export interface ReviewerNote {
+  reason_code?: string;
+  issue_summary?: string;
+  best_distance?: number | null;
+  retrieved_chunk_ids?: string[];
+  suggested_action?: string;
+  check_reason?: string;
+  invalid_citations?: string[];
+  [key: string]: unknown;
+}
+
 export interface ReviewIssueItem {
   issue_id: string;
   proposal_id: string;
   category: string;
   urgency: "low" | "medium" | "high" | "critical" | string;
   summary: string | null;
+  intent?: string | null;
+  smalltalk_kind?: string | null;
   draft_text: string | null;
+  reviewer_note?: ReviewerNote | null;
   grounding_status: "grounded" | "partial" | "insufficient_evidence" | string | null;
   status: string;
   citations: string[];
@@ -85,6 +99,8 @@ export interface TicketIssueItem {
   category: string;
   urgency: string;
   summary: string;
+  intent?: string | null;
+  smalltalk_kind?: string | null;
 }
 
 export interface TicketProposalItem {
@@ -92,7 +108,9 @@ export interface TicketProposalItem {
   issue_id: string;
   category: string;
   urgency: string;
+  intent?: string | null;
   draft_text: string | null;
+  reviewer_note?: ReviewerNote | null;
   citations: string[];
   grounding_status: string | null;
   uncovered_aspects: string[];

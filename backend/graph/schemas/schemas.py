@@ -17,6 +17,21 @@ class TicketIssue(BaseModel):
         default=False,
         description="True only if the customer expresses strong anger, hostility, or threats to cancel/escalate.",
     )
+    # Intent label for this issue. Defaults to real_issue for old callers.
+    intent: Literal["real_issue", "smalltalk", "thanks", "unclear", "out_of_scope"] = Field(
+        default="real_issue",
+        description="Intent of this issue: real_issue, smalltalk, thanks, unclear, or out_of_scope.",
+    )
+    # Exact customer words for this issue, copied from the ticket.
+    source_text: str = Field(
+        default="",
+        description="Exact words copied from the ticket for this issue.",
+    )
+    # Small social kind. Only set for smalltalk or thanks issues.
+    smalltalk_kind: Literal["greeting", "how_are_you", "thanks", "goodbye", "are_you_a_bot", "other"] | None = Field(
+        default=None,
+        description="Smalltalk kind for smalltalk or thanks issues, otherwise null.",
+    )
 
 
 class TriageAgentSchema(BaseModel):
@@ -27,6 +42,22 @@ class TriageAgentSchema(BaseModel):
     issues: list[TicketIssue] = Field(
         description="One entry per distinct problem in the ticket. Most tickets have exactly one issue. Only split into multiple entries when the ticket describes genuinely separate problems, not just multiple details about the same problem."
     )
+
+# Short structured output for a social reply LLM call.
+class SocialReplySchema(BaseModel):
+    # The short social reply text.
+    draft_text: str = Field(
+        description="Short social reply, max 25 words, no facts, no numbers."
+    )
+
+
+# Short structured output for an unclear ticket question.
+class ClarifyingQuestionSchema(BaseModel):
+    # The single clarifying question text.
+    draft_text: str = Field(
+        description="Exactly one short clarifying question, max 2 sentences."
+    )
+
 
 class DraftedAgentResolution(BaseModel):
     grounding_status: Literal["grounded", "partial", "insufficient_evidence"]

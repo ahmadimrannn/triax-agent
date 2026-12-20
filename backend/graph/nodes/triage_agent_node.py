@@ -7,6 +7,8 @@ from config.tenant_config import get_tenant_config
 from graph.state.state import AgentState
 from graph.schemas.schemas import TriageAgentSchema
 from graph.prompts.prompts import generate_triage_agent_prompt
+# Import the deterministic intent guard.
+from graph.intent_guard import apply_intent_guard
 
 from tools.database.ticket_actions import (
     get_ticket_id_by_external_ticket,
@@ -59,13 +61,35 @@ async def triage_agent_node(state: AgentState):
     tenant_name = res.get("name")
     tenant_cfg = await get_tenant_config(tenant_id)
 
-    prompt = generate_triage_agent_prompt(ticket_text, categories=tenant_cfg.categories)
+    # Pass the tenant scope into the triage prompt.
+    prompt = generate_triage_agent_prompt(
+        ticket_text,
+        categories=tenant_cfg.categories,
+        scope_description=tenant_cfg.scope_description,
+    )
 
     token_usage: dict[str, int] = {}
     try:
         response = await rate_limited_ainvoke(triage_structured_llm, prompt, token_usage_out=token_usage)
 
-        issues = [issue.model_dump() for issue in response.issues]
+        # Guard every issue before saving it.
+        issues = []
+        # Loop over each model issue.
+        for issue in response.issues:
+            # Convert to a plain dict.
+            raw_issue = issue.model_dump()
+            # Apply the deterministic guard.
+            guarded = apply_intent_guard(raw_issue, tenant_cfg)
+            # Normalize social fields for this intent.
+            if guarded.get("intent") not in {"smalltalk", "thanks"}:
+                # Clear kind for non social intents.
+                guarded["smalltalk_kind"] = None
+            # Smalltalk without a kind becomes other so it can use the LLM path.
+            if guarded.get("intent") == "smalltalk" and not guarded.get("smalltalk_kind"):
+                # Set the fallback kind.
+                guarded["smalltalk_kind"] = "other"
+            # Keep the guarded issue.
+            issues.append(guarded)
     except Exception as e:
         logger.exception(
             "Triage classification failed | tenant_id=%s",

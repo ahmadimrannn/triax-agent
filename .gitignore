@@ -10,7 +10,7 @@ wheels/
 .venv
 backend/.env
 .gemini/rules/docs-sync.md
-docs/*
+docs/
 frontend/AGENTS.md
 frontend/README.md
 frontend/components/README.md

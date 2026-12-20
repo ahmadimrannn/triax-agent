@@ -23,6 +23,8 @@ async def upsert_draft_proposal(
     retrieved_chunk_ids: list[str] | None = None,
     retrieved_distances: dict[str, float] | None = None,
     status: str = "drafted",
+    # Optional reviewer note stored as JSONB.
+    reviewer_note: dict | None = None,
 ) -> None:
     """
     Writes a draft into the proposals table. If a proposal already exists
@@ -41,8 +43,8 @@ async def upsert_draft_proposal(
             INSERT INTO proposals (
                 tenant_id, ticket_id, issue_id, category, urgency,
                 draft_text, citations, grounding_status, uncovered_aspects,
-                retrieved_chunk_ids, retrieved_distances, status
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                retrieved_chunk_ids, retrieved_distances, status, reviewer_note
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (ticket_id, issue_id) DO UPDATE SET
                 draft_text = EXCLUDED.draft_text,
                 citations = EXCLUDED.citations,
@@ -51,6 +53,7 @@ async def upsert_draft_proposal(
                 retrieved_chunk_ids = EXCLUDED.retrieved_chunk_ids,
                 retrieved_distances = EXCLUDED.retrieved_distances,
                 status = EXCLUDED.status,
+                reviewer_note = EXCLUDED.reviewer_note,
                 updated_at = now()
             WHERE proposals.status IN ('drafted', 'failed')
               AND proposals.tenant_id = EXCLUDED.tenant_id
@@ -60,6 +63,8 @@ async def upsert_draft_proposal(
                 tenant_id, ticket_id, issue_id, category, urgency,
                 draft_text, Json(citations), grounding_status, normalized_uncovered,
                 Json(chunk_ids_list), Json(distances_map), status,
+                # Store the reviewer note as JSONB or null.
+                Json(reviewer_note) if reviewer_note is not None else None,
             ),
         )
     except Exception:

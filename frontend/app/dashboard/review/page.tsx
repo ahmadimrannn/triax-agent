@@ -378,6 +378,11 @@ export default function ReviewQueuePage() {
                                   <Badge variant="outline" className="capitalize">
                                     {issue.category}
                                   </Badge>
+                                  {issue.intent && (
+                                    <Badge variant="outline" className="capitalize">
+                                      {issue.intent.replaceAll("_", " ")}
+                                    </Badge>
+                                  )}
                                   <GroundingBadge status={issue.grounding_status} />
                                 </div>
                                 {issue.decision === "approved" && (
@@ -400,6 +405,27 @@ export default function ReviewQueuePage() {
                             </CardHeader>
 
                             <CardContent className="space-y-3">
+                              {issue.reviewer_note && (
+                                <div className="rounded-md border border-status-warning/40 bg-status-warning/15 p-2.5 text-xs text-foreground">
+                                  <div className="mb-1 flex items-center gap-1 font-medium text-status-warning">
+                                    <AlertTriangle className="size-3.5" aria-hidden="true" />
+                                    Reviewer note: {issue.reviewer_note.reason_code || "note"}
+                                  </div>
+                                  {issue.reviewer_note.suggested_action && (
+                                    <p>{issue.reviewer_note.suggested_action}</p>
+                                  )}
+                                  {typeof issue.reviewer_note.best_distance === "number" && (
+                                    <p className="mt-1 text-muted-foreground">
+                                      Best distance: {issue.reviewer_note.best_distance.toFixed(3)}
+                                    </p>
+                                  )}
+                                  {issue.reviewer_note.check_reason && (
+                                    <p className="mt-1 text-muted-foreground">
+                                      Check reason: {issue.reviewer_note.check_reason}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
                               {issue.status === "failed" && (
                                 <div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
                                   <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
@@ -443,7 +469,7 @@ export default function ReviewQueuePage() {
                                     issue.edited_text || issue.draft_text
                                   ) : (
                                     <span className="italic text-muted-foreground">
-                                      No draft generated — edit to write a reply, or reject.
+                                      No reply text available. Edit to write a reply, or reject.
                                     </span>
                                   )}
                                 </div>

@@ -23,10 +23,11 @@ def _format_review_notification(state: AgentState, reasons: list[str]) -> str:
     drafts = state.get("draft_results") or []
 
     summary_lines = [f"- [{i.get('category')}] {i.get('summary')}" for i in issues] or ["- (no summary)"]
+    # Build draft lines and use a pending label only when text is missing.
     draft_lines = [
-        (d.get("draft_text") or "").strip() or f"(no draft: {d.get('grounding_status')})"
+        (d.get("draft_text") or "").strip() or "Draft pending."
         for d in drafts
-    ] or ["(no drafts)"]
+    ] or ["Draft pending."]
 
     score = decision.get("ticket_score")
     threshold = decision.get("threshold")
