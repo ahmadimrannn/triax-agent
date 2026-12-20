@@ -33,13 +33,16 @@ class ReviewDecisionError(Exception):
 async def _pending_proposals(ticket_id: UUID, tenant_id: UUID) -> list[dict[str, Any]]:
     return await fetch_all(
         """
-        SELECT p.issue_id, p.category, p.draft_text, ti.summary
+        SELECT p.issue_id, p.category, p.draft_text, p.grounding_status, p.reviewer_note,
+               ti.summary, ti.intent, ti.smalltalk_kind
         FROM proposals p
         LEFT JOIN (
             SELECT
                 ti.ticket_id,
                 (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
-                ti.summary
+                ti.summary,
+                ti.intent,
+                ti.smalltalk_kind
             FROM ticket_issues ti
             JOIN tickets t2 ON t2.id = ti.ticket_id
             WHERE t2.tenant_id = %s
@@ -69,14 +72,17 @@ async def get_ticket_review_context(ticket_id: UUID, tenant_id: UUID) -> dict[st
     rows = await fetch_all(
         """
         SELECT p.issue_id, p.category, p.draft_text, p.grounding_status, p.status,
-               p.decided_by, p.decision_note, ti.summary, ti.urgency
+               p.reviewer_note, p.decided_by, p.decision_note, ti.summary, ti.urgency,
+               ti.intent, ti.smalltalk_kind
         FROM proposals p
         LEFT JOIN (
             SELECT
                 ti.ticket_id,
                 (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
                 ti.summary,
-                ti.urgency
+                ti.urgency,
+                ti.intent,
+                ti.smalltalk_kind
             FROM ticket_issues ti
             JOIN tickets t2 ON t2.id = ti.ticket_id
             WHERE t2.tenant_id = %s

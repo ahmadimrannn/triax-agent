@@ -48,8 +48,14 @@ def assemble_ticket_reply(
     rejected_tpl = (cfg.get("rejected_issue_line") or DEFAULT_REJECTED_LINE).strip()
 
     sections: list[str] = []
+    # Track whether any issue is not social.
+    has_non_social = any(str(issue.get("intent") or "real_issue") not in {"smalltalk", "thanks"} for issue in issues)
+    # Store the single smalltalk line for mixed tickets.
+    social_line: str | None = None
     any_approved = False
     any_rejected = False
+    # Track approved holding replies.
+    has_holding_reply = False
 
     for idx, issue in enumerate(issues):
         issue_id = str(issue.get("issue_id", idx))
@@ -57,13 +63,48 @@ def assemble_ticket_reply(
         if not dec:
             continue
 
+        # Read the issue intent, defaulting old rows to real_issue.
+        intent = str(issue.get("intent") or "real_issue")
+        # Skip thanks in mixed tickets.
+        if intent == "thanks" and has_non_social:
+            # Skip without counting as approved.
+            continue
+
         if dec.get("decision") == "approved":
             any_approved = True
             prop = proposals_by_issue.get(issue_id) or {}
             raw_text = (dec.get("edited_text") or prop.get("draft_text") or "").strip()
             body = strip_greeting_and_signoff(raw_text)
-            if body:
-                sections.append(body)
+            # Check holding reply markers on real issues.
+            if intent == "real_issue":
+                # Read the reviewer note.
+                note = prop.get("reviewer_note")
+                # Read the reason code from a dict note.
+                reason_code = note.get("reason_code") if isinstance(note, dict) else None
+                # Mark holding replies that need manual follow up.
+                if reason_code == "no_evidence" or prop.get("grounding_status") == "insufficient_evidence":
+                    # Keep the ticket in needs_human_reply.
+                    has_holding_reply = True
+            # Skip empty bodies.
+            if not body:
+                # Nothing to add.
+                continue
+            # Put one short smalltalk line after the greeting in mixed tickets.
+            if intent == "smalltalk" and has_non_social:
+                # Use only the first smalltalk line.
+                if social_line is None:
+                    # Collapse whitespace to one line.
+                    social_line = " ".join(body.split())
+                # Do not add this to normal sections.
+                continue
+            # Put unclear questions in their own labelled section.
+            if intent == "unclear":
+                # Add a clear question section.
+                sections.append(f"Question: {body}")
+                # Next issue.
+                continue
+            # Add the normal section.
+            sections.append(body)
         elif dec.get("decision") == "rejected":
             any_rejected = True
             summary = (issue.get("summary") or issue.get("category") or "this issue").strip()
@@ -72,7 +113,22 @@ def assemble_ticket_reply(
     if not any_approved:
         return None, "needs_human_reply"
 
-    parts = [greeting, *sections, sign_off]
+    # Build parts with greeting first and the social line next.
+    parts = [greeting]
+    # Add the single smalltalk line right after the greeting when present.
+    if social_line:
+        # Add the smalltalk line.
+        parts.append(social_line)
+    # Add normal sections.
+    parts.extend(sections)
+    # Add the sign off.
+    parts.append(sign_off)
     final_message = "\n\n".join(p for p in parts if p)
-    target_status = "partially_resolved" if any_rejected else "resolved"
+    # Holding replies stay in needs_human_reply.
+    if has_holding_reply:
+        # Keep the ticket in the human reply status.
+        target_status = "needs_human_reply"
+    else:
+        # Use the old mixed status logic.
+        target_status = "partially_resolved" if any_rejected else "resolved"
     return final_message, target_status
