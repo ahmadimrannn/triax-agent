@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types lib/review-utils.test.ts"
+    "test": "node --test --experimental-strip-types lib/review-utils.test.ts lib/slack-utils.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
