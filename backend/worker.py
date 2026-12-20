@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import sys
+from datetime import datetime, timezone
 from uuid import UUID
 
 if sys.platform == "win32":
@@ -10,15 +11,166 @@ from dotenv import load_dotenv
 
 from graph.graph_builder import build_graph
 from graph.graph_executor import execute_graph, execute_normalized_ticket
-from integrations.gmail.poller import poll_once
+from integrations.gmail.poller import GmailNeedsReauthError, poll_once
 from integrations.registry import get_adapter
+from integrations.slack.adapter import SlackAdapter
+from integrations.slack.client import SlackNeedsReauth, SlackRateLimited, get_slack_client
+from integrations.slack.review_message import build_review_message_blocks
+from services.review_service import finalize_if_all_decided, get_ticket_review_context
 from tools import db_pool
 from tools.database.integrations import ticket_exists
-from tools.database.jobs import claim_next_job, fail_or_dead_letter_job, mark_job_done
+from tools.database.jobs import (
+    claim_next_job,
+    fail_or_dead_letter_job,
+    mark_job_done,
+    requeue_job_after_rate_limit,
+)
+from tools.database.proposals import get_ticket_send_claim
+from tools.database.slack import (
+    get_slack_integration_by_id,
+    touch_slack_review_message,
+    upsert_slack_channel_resource,
+)
 from tools.db_pool import close_db_pool, init_db_pool
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+
+
+async def _process_slack_message_job(graph, tenant_id: UUID, payload: dict) -> None:
+    """Turn one Slack message job into a ticket and run the shared pipeline."""
+    integration_id = UUID(str(payload["integration_id"]))
+    integration = await get_slack_integration_by_id(integration_id)
+    if not integration or integration.get("status") != "active" or integration.get("tenant_id") != tenant_id:
+        logger.info("Dropping slack_message job; integration is not active | integration_id=%s", integration_id)
+        return
+
+    channel_id = str(payload.get("channel_id") or "")
+    ts = str(payload.get("ts") or "")
+    slack_user_id = str(payload.get("user") or "")
+    text = str(payload.get("text") or "")
+    if not channel_id or not ts:
+        logger.info("Dropping slack_message job; missing channel_id or ts | integration_id=%s", integration_id)
+        return
+
+    client = get_slack_client()
+    sender_display_name = slack_user_id
+    try:
+        user = await client.users_info(integration_id, slack_user_id)
+        profile = user.get("profile") or {}
+        display = (
+            profile.get("display_name")
+            or profile.get("real_name")
+            or user.get("real_name")
+            or user.get("name")
+            or slack_user_id
+        )
+        sender_display_name = str(display).strip() or slack_user_id
+    except (SlackNeedsReauth, SlackRateLimited):
+        raise
+    except Exception:
+        logger.info("Slack users.info failed; using raw user id | integration_id=%s", integration_id)
+
+    channel_name = channel_id
+    try:
+        channel_info = await client.conversations_info(integration_id, channel_id)
+        channel_name = str(channel_info.get("name") or channel_id)
+    except (SlackNeedsReauth, SlackRateLimited):
+        raise
+    except Exception:
+        logger.info("Slack conversations.info failed; using channel id | integration_id=%s", integration_id)
+
+    source_resource_id = await upsert_slack_channel_resource(
+        tenant_id=tenant_id,
+        integration_id=integration_id,
+        channel_id=channel_id,
+        channel_name=channel_name,
+    )
+    adapter = SlackAdapter(tenant_id=tenant_id, integration_id=integration_id)
+    ticket = adapter.build_ticket_from_job(
+        integration_id=integration_id,
+        tenant_id=tenant_id,
+        channel_id=channel_id,
+        ts=ts,
+        slack_user_id=slack_user_id,
+        text=text,
+        sender_display_name=sender_display_name,
+        channel_name=channel_name,
+        source_resource_id=source_resource_id,
+    )
+    await execute_normalized_ticket(graph, ticket)
+
+
+async def _process_slack_review_refresh_job(graph, tenant_id: UUID, payload: dict) -> None:
+    """Finalize the ticket when all issues are decided, then chat.update the Slack review message."""
+    ticket_id = UUID(str(payload["ticket_id"]))
+    result = await finalize_if_all_decided(
+        ticket_id=ticket_id,
+        tenant_id=tenant_id,
+        graph=graph,
+        decided_by="slack_refresh",
+        idempotent=True,
+    )
+
+    context = await get_ticket_review_context(ticket_id, tenant_id)
+    if not context:
+        return
+    review_message = context.get("review_message")
+    if not review_message:
+        return
+
+    ticket = context["ticket"]
+    proposals = context["proposals"]
+    decisions = context["decisions"]
+    claim = await get_ticket_send_claim(ticket_id, tenant_id)
+    claim_status = (claim or {}).get("status")
+
+    reply_sent_at = None
+    finalized_no_send = False
+    if claim_status == "sent" or result.get("sent"):
+        reply_sent_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    elif claim_status == "no_send":
+        finalized_no_send = True
+
+    issues = [
+        {
+            "issue_id": str(p.get("issue_id")),
+            "category": p.get("category"),
+            "summary": p.get("summary"),
+            "urgency": p.get("urgency"),
+        }
+        for p in proposals
+    ]
+    draft_results = [
+        {
+            "issue_id": str(p.get("issue_id")),
+            "draft_text": p.get("draft_text") or "",
+            "grounding_status": p.get("grounding_status"),
+        }
+        for p in proposals
+    ]
+    state = {
+        "ticket_id": str(ticket_id),
+        "ticket_text": ticket.get("ticket_text") or ticket.get("body") or "",
+        "issues": issues,
+        "draft_results": draft_results,
+        "decisions_by_issue": decisions,
+        "reply_sent_at": reply_sent_at,
+        "finalized_no_send": finalized_no_send,
+    }
+    blocks, fallback = build_review_message_blocks(state)
+
+    integration_id = review_message.get("integration_id") or ticket.get("source_integration_id")
+    if not integration_id:
+        return
+    await get_slack_client().update_message(
+        integration_id=integration_id,
+        channel=review_message["channel_id"],
+        message_ts=review_message["message_ts"],
+        text=fallback,
+        blocks=blocks,
+    )
+    await touch_slack_review_message(ticket_id, tenant_id)
 
 
 async def process_one_job(graph, job: dict) -> None:
@@ -44,9 +196,29 @@ async def process_one_job(graph, job: dict) -> None:
             )
         elif job_type == "gmail_poll":
             await poll_once(tenant_id=tenant_id, graph=graph)
+        elif job_type == "slack_message":
+            await _process_slack_message_job(graph, tenant_id, payload)
+        elif job_type == "slack_review_refresh":
+            await _process_slack_review_refresh_job(graph, tenant_id, payload)
         else:
             raise ValueError(f"Unknown job_type: {job_type}")
 
+        await mark_job_done(job_id, tenant_id)
+    except SlackRateLimited as exc:
+        logger.warning(
+            "Slack rate limited; requeueing job without burning an attempt | job_id=%s tenant_id=%s retry_after=%s",
+            job_id,
+            tenant_id,
+            exc.retry_after,
+        )
+        await requeue_job_after_rate_limit(job_id, tenant_id, exc.retry_after)
+    except SlackNeedsReauth as exc:
+        logger.warning(
+            "Slack integration needs reauth; dropping job | job_id=%s tenant_id=%s error=%s",
+            job_id,
+            tenant_id,
+            exc.error,
+        )
         await mark_job_done(job_id, tenant_id)
     except Exception as exc:
         logger.exception("Job failed | job_id=%s tenant_id=%s job_type=%s", job_id, tenant_id, job_type)
@@ -69,6 +241,19 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
     graph = build_graph()
     last_gmail_poll = 0.0
 
+    socket_task = None
+    try:
+        from config.slack_config import get_slack_settings
+
+        settings = get_slack_settings()
+        if settings.enabled and settings.socket_mode:
+            from integrations.slack.socket_mode import run_socket_mode
+
+            socket_task = asyncio.create_task(run_socket_mode(), name="slack-socket-mode")
+            logger.info("Slack Socket Mode listener started")
+    except Exception:
+        logger.exception("Failed to start Slack Socket Mode listener")
+
     try:
         while True:
             job = await claim_next_job()
@@ -82,13 +267,19 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
                 for tid in await _active_gmail_tenants():
                     try:
                         await poll_once(tenant_id=tid, graph=graph)
+                    except GmailNeedsReauthError as exc:
+                        logger.warning("Gmail polling paused until reconnect | tenant_id=%s: %s", tid, exc)
                     except Exception:
                         logger.exception("Scheduled Gmail poll failed | tenant_id=%s", tid)
 
             await asyncio.sleep(poll_interval)
     finally:
+        if socket_task is not None:
+            socket_task.cancel()
+            await asyncio.gather(socket_task, return_exceptions=True)
         await close_db_pool()
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     asyncio.run(run_worker())

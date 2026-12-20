@@ -10,6 +10,8 @@ from graph.assembler import message_fingerprint
 from graph.gate import GateBypassError, draft_fingerprint
 from graph.state.state import AgentState
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
+from integrations.slack.adapter import SlackAdapter
+from tools.database.slack import get_slack_integration_by_id, upsert_slack_review_message
 from utils.approval_tokens import create_approval_token
 
 logger = logging.getLogger(__name__)
@@ -71,6 +73,42 @@ def _format_review_notification(state: AgentState, reasons: list[str]) -> str:
     return plain
 
 
+async def _post_slack_review_if_configured(state: AgentState, tenant_id, ticket_id) -> None:
+    """Post the Slack review message to the tenant's review channel only (never the source channel)."""
+    integration_id = state.get("source_integration_id")
+    if not integration_id or not ticket_id:
+        return
+    integration = await get_slack_integration_by_id(integration_id)
+    if not integration or integration.get("status") != "active" or integration.get("tenant_id") != tenant_id:
+        return
+    review_channel_id = (integration.get("metadata") or {}).get("review_channel_id")
+    if not review_channel_id:
+        logger.info("No Slack review channel configured; leaving ticket in dashboard | ticket_id=%s", ticket_id)
+        return
+
+    adapter = SlackAdapter(tenant_id=tenant_id, integration_id=integration_id)
+    try:
+        result = await adapter.post_review_request(state, str(review_channel_id))
+    except NotImplementedError:
+        return
+    except Exception:
+        logger.exception(
+            "Failed to post Slack review message; ticket stays in dashboard | ticket_id=%s", ticket_id
+        )
+        return
+
+    message_ts = (result or {}).get("message_ts")
+    if not message_ts:
+        return
+    await upsert_slack_review_message(
+        ticket_id=ticket_id,
+        tenant_id=tenant_id,
+        integration_id=integration_id,
+        channel_id=(result or {}).get("channel_id") or str(review_channel_id),
+        message_ts=str(message_ts),
+    )
+
+
 async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "__end__"]]:
     decision = state.get("gate_decision") or {}
     reasons = decision.get("reasons") or ["no gate decision was recorded"]
@@ -79,7 +117,10 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
 
     source = state.get("source")
     tenant_id = state.get("tenant_id")
-    if source and source in ADAPTER_REGISTRY and tenant_id:
+    if source == "slack":
+        if tenant_id and ticket_id:
+            await _post_slack_review_if_configured(state, tenant_id, ticket_id)
+    elif source and source in ADAPTER_REGISTRY and tenant_id:
         adapter = get_adapter(source, tenant_id)
         message = _format_review_notification(state, reasons)
         try:
