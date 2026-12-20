@@ -77,3 +77,59 @@ async def list_retryable_inbound_events(limit: int = 50) -> list[dict[str, Any]]
         """,
         (limit,),
     )
+
+
+async def record_slack_message_event_and_job(
+    *,
+    tenant_id: UUID,
+    integration_id: UUID,
+    team_id: str,
+    channel_id: str,
+    ts: str,
+    user_id: str,
+    text: str,
+) -> bool:
+    """
+    Write the Slack inbound dedupe row and the slack_message job row in one transaction.
+    Returns True when both rows were written, False when this event was already seen.
+    """
+    dedupe_key = f"{team_id}:{channel_id}:{ts}"
+    async with db_pool.get_db_connection() as conn:
+        async with conn.transaction():
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO inbound_events (
+                        tenant_id, source, idempotency_key, payload, status,
+                        integration_id, dedupe_key
+                    )
+                    VALUES (%s, 'slack', %s, %s, 'done', %s, %s)
+                    ON CONFLICT DO NOTHING
+                    RETURNING id
+                    """,
+                    (tenant_id, dedupe_key, Json({}), integration_id, dedupe_key),
+                )
+                dedupe_row = await cur.fetchone()
+                if not dedupe_row:
+                    return False
+
+                job_payload = {
+                    "integration_id": str(integration_id),
+                    "tenant_id": str(tenant_id),
+                    "team_id": team_id,
+                    "channel_id": channel_id,
+                    "ts": ts,
+                    "user": user_id,
+                    "text": text,
+                }
+                await cur.execute(
+                    """
+                    INSERT INTO jobs (
+                        tenant_id, job_type, idempotency_key, payload, status, max_attempts
+                    )
+                    VALUES (%s, 'slack_message', %s, %s, 'pending', 3)
+                    ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
+                    """,
+                    (tenant_id, f"slack_message:{dedupe_key}", Json(job_payload)),
+                )
+                return True

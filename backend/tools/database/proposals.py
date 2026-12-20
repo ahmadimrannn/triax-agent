@@ -191,6 +191,32 @@ async def get_issue_decisions(ticket_id: UUID, tenant_id: UUID) -> dict[str, dic
 
 
 @with_resilience()
+async def get_ticket_send_claim(ticket_id: UUID, tenant_id: UUID) -> dict | None:
+    """Fetch the single-send claim row for a ticket, if any."""
+    return await fetch_one(
+        """
+        SELECT ticket_id, tenant_id, status, final_message, final_hash, claimed_by, claimed_at
+        FROM ticket_send_claims
+        WHERE ticket_id = %s AND tenant_id = %s
+        """,
+        (ticket_id, tenant_id),
+    )
+
+
+@with_resilience()
+async def update_ticket_send_claim_status(ticket_id: UUID, tenant_id: UUID, status: str) -> None:
+    """Move the ticket send claim status (claimed / sent / no_send)."""
+    await execute(
+        """
+        UPDATE ticket_send_claims
+        SET status = %s
+        WHERE ticket_id = %s AND tenant_id = %s
+        """,
+        (status, ticket_id, tenant_id),
+    )
+
+
+@with_resilience()
 async def try_claim_ticket_send(
     ticket_id: UUID,
     tenant_id: UUID,
