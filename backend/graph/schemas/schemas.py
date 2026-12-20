@@ -43,6 +43,22 @@ class TriageAgentSchema(BaseModel):
         description="One entry per distinct problem in the ticket. Most tickets have exactly one issue. Only split into multiple entries when the ticket describes genuinely separate problems, not just multiple details about the same problem."
     )
 
+# Short structured output for a social reply LLM call.
+class SocialReplySchema(BaseModel):
+    # The short social reply text.
+    draft_text: str = Field(
+        description="Short social reply, max 25 words, no facts, no numbers."
+    )
+
+
+# Short structured output for an unclear ticket question.
+class ClarifyingQuestionSchema(BaseModel):
+    # The single clarifying question text.
+    draft_text: str = Field(
+        description="Exactly one short clarifying question, max 2 sentences."
+    )
+
+
 class DraftedAgentResolution(BaseModel):
     grounding_status: Literal["grounded", "partial", "insufficient_evidence"]
     draft_text: str
