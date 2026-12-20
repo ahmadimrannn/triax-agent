@@ -10,6 +10,7 @@ if sys.platform == "win32":
 
 import psycopg
 from dotenv import load_dotenv
+from google.auth.exceptions import RefreshError
 from langgraph.graph.state import CompiledStateGraph
 
 from graph.graph_builder import build_graph
@@ -17,12 +18,26 @@ from graph.graph_executor import execute_normalized_ticket
 from integrations.gmail.adapter import GmailAdapter
 from integrations.gmail.auth import get_gmail_service
 from integrations.gmail.client import fetch_unread_messages
-from tools.database.integrations import ticket_exists
+from tools.database.integrations import mark_integration_needs_reauth, ticket_exists
 from tools.database.jobs import enqueue_job
 from tools.db_pool import close_db_pool, init_db_pool
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+
+
+class GmailNeedsReauthError(RuntimeError):
+    """Raised when the stored Gmail token is expired/revoked and the integration was paused."""
+
+
+async def _pause_for_reauth(tenant_id: UUID, exc: Exception) -> GmailNeedsReauthError:
+    logger.warning("Gmail token expired or revoked; pausing polling | tenant_id=%s", tenant_id)
+    await mark_integration_needs_reauth(
+        tenant_id,
+        "gmail",
+        "Gmail token expired or revoked. Reconnect Gmail to resume polling.",
+    )
+    return GmailNeedsReauthError("Gmail token expired or revoked; integration marked needs_reauth.")
 
 
 async def poll_once(
@@ -36,16 +51,23 @@ async def poll_once(
     Poll Gmail messages from the configured label, filter out self/auto-mail,
     deduplicate by (tenant_id, 'gmail', external_id) in Postgres, and run the pipeline.
     """
-    service, integration = await get_gmail_service(tenant_id)
+    try:
+        service, integration = await get_gmail_service(tenant_id)
+    except RefreshError as exc:
+        raise await _pause_for_reauth(tenant_id, exc) from exc
+
     target_label = label_name or (integration.get("metadata") or {}).get("label", "support")
     own_email = integration.get("external_account_id")
 
-    messages = await fetch_unread_messages(
-        service,
-        label_name=target_label,
-        max_results=max_results,
-        unread_only=unread_only,
-    )
+    try:
+        messages = await fetch_unread_messages(
+            service,
+            label_name=target_label,
+            max_results=max_results,
+            unread_only=unread_only,
+        )
+    except RefreshError as exc:
+        raise await _pause_for_reauth(tenant_id, exc) from exc
     adapter = GmailAdapter(tenant_id=tenant_id)
 
     stats = {
