@@ -16,7 +16,7 @@ This folder contains the Phase 31 evaluation harness for Brightpath Cloud. It is
 
 ## Commands
 
-Run from `backend` with the backend venv.
+Run from `backend` with the backend venv. On Windows use `.venv\Scripts\python.exe -m evals.run_eval ...` or activate `.venv` first so `python` points to Python 3.12 with project dependencies such as `aiolimiter`.
 
 - `python -m evals.run_eval seed --dry-run`: counts KB docs and estimate chunks without DB or embeddings.
 - `python -m evals.run_eval seed --yes`: creates the `eval-brightpath` tenant if missing and ingests `kb/` idempotently by content hash. Uses `get_embeddings` per chunk (28 embedding calls for the current 25 docs).

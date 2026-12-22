@@ -37,7 +37,6 @@ async def seed_eval_tenant(*, yes: bool = False) -> dict:
     from tools.database.documents import create_document_with_chunks
     from tools.database.tenants import create_tenant, get_tenant_by_slug
     from utils.chunk_text import chunk_text
-    from utils.extract_text import extract_text
     from utils.get_embeddings import get_embeddings
 
     # Open database pool.
@@ -81,8 +80,15 @@ async def seed_eval_tenant(*, yes: bool = False) -> dict:
                 skipped_docs += 1
                 # Next doc.
                 continue
-            # Extract text.
-            text = extract_text(file_bytes, path.name)
+            # Extract text. Plain KB files do not need the docx parser.
+            if path.suffix.lower() == ".txt":
+                # Decode text directly.
+                text = file_bytes.decode("utf-8")
+            else:
+                # Import parser only for non-text files.
+                from utils.extract_text import extract_text
+                # Extract text.
+                text = extract_text(file_bytes, path.name)
             # Chunk text.
             chunks = chunk_text(text)
             # Build embedded chunks.
