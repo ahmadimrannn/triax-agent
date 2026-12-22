@@ -1,0 +1,5 @@
+# Support Hours
+
+Standard support hours are Monday through Friday, 9:00 AM to 6:00 PM Eastern Time. Email support is available at support@brightpath.cloud.
+
+Scale and Enterprise customers receive 24/7 support for Severity 1 outages. Growth and Starter customers receive next-business-day responses for non-urgent tickets. Billing questions are answered during standard support hours.

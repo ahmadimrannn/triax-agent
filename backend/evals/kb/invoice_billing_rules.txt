@@ -1,0 +1,6 @@
+# Invoice and Billing Rules
+
+Brightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.
+
+Monthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.
+To change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.

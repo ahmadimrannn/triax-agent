@@ -1,0 +1,11 @@
+# Data Export Steps
+
+To export workspace data:
+1. Open Settings.
+2. Select Data and Export.
+3. Click Create Export.
+4. Choose CSV or JSON format.
+5. Select a date range.
+6. Confirm the export.
+
+Brightpath Cloud prepares the export and emails a secure download link. The link is valid for 24 hours. A workspace can create up to 5 exports per day.

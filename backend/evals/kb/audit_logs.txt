@@ -1,0 +1,5 @@
+# Audit Logs
+
+Audit logs record logins, settings changes, API key changes, exports, and role changes. Each row includes actor, action, target, timestamp, and IP address.
+
+Audit logs are available under Settings then Audit Logs. Owners and Admins can export audit logs as CSV. Retention depends on the plan: 30 days Starter, 90 days Growth, 365 days Scale and Enterprise.

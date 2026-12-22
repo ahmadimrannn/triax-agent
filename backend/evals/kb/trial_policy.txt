@@ -1,0 +1,5 @@
+# Trial Policy
+
+New workspaces can start a 14 day free trial of Growth features. No charge is made during the trial. The first paid invoice is issued on day 15 unless the workspace cancels before the trial ends.
+
+A trial is limited to one per workspace and one per verified company domain. Support can extend a trial once by 7 days for a valid business reason.

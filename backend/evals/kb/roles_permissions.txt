@@ -1,0 +1,10 @@
+# Roles and Permissions
+
+| Role | Permissions |
+| --- | --- |
+| Owner | Billing, workspace deletion, all admin actions |
+| Admin | API keys, integrations, members, tickets |
+| Agent | Read and reply to tickets, edit drafts |
+| Viewer | Read-only access to tickets and reports |
+
+Only Owners can delete a workspace or manage billing. Admins can create and revoke API keys. Agents cannot change billing settings.

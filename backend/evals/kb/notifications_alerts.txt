@@ -1,0 +1,5 @@
+# Notifications and Alerts
+
+Workspace notifications can be sent by email, Slack, or webhook. Events include new tickets, ticket status changes, SLA breaches, and usage alerts.
+
+Configure notifications in Settings then Notifications. Select a destination and choose events. Owners receive billing alerts automatically. Duplicate alerts are suppressed for 15 minutes.

@@ -99,6 +99,24 @@ app.include_router(dashboard_router)
 app.include_router(slack_router)
 
 
+# Tiny protected health check used by eval runners.
+@app.get("/eval/health")
+async def eval_health(auth_ctx: ProcessTicketAuth = Depends(get_process_ticket_auth)):
+    # Report whether this server is in eval mode.
+    return {"eval_mode": os.getenv("EVAL_MODE") == "1"}
+
+
+# Mount the read-only outbox route only in eval mode.
+if os.getenv("EVAL_MODE") == "1":
+    # Admin protected route showing captured sends.
+    @app.get("/admin/eval/outbox")
+    async def get_admin_eval_outbox(admin: AuthenticatedAdmin = Depends(get_current_admin)):
+        # Import capture helpers only in eval mode.
+        from evals.eval_core.capture import get_captured_sends
+        # Return captured sends only.
+        return {"sends": get_captured_sends()}
+
+
 class ProcessTicketRequest(BaseModel):
     tenant_id: str | None = None
     ticket_text: str

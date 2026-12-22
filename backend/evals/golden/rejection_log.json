@@ -1,0 +1,18 @@
+[
+  {
+    "scenario_id": "bad_fact",
+    "reason": "fact_not_in_source:$999"
+  },
+  {
+    "scenario_id": "bad_not_kb",
+    "reason": "kb_term_in_not_in_kb:$29"
+  },
+  {
+    "scenario_id": "bad_duplicate",
+    "reason": "near_duplicate"
+  },
+  {
+    "scenario_id": "bad_empty",
+    "reason": "invalid_schema"
+  }
+]

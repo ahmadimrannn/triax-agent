@@ -9,8 +9,10 @@ wheels/
 # Virtual environments
 .venv
 backend/.env
+backend/.env.eval
 .gemini/rules/docs-sync.md
 docs/
+backend/evals/results/
 frontend/AGENTS.md
 frontend/README.md
 frontend/components/README.md

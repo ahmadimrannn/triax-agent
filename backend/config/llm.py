@@ -1,4 +1,5 @@
 import asyncio
+import os
 from typing import Any
 import weakref
 
@@ -60,6 +61,12 @@ async def rate_limited_ainvoke(runnable, *args, token_usage_out: dict[str, int] 
     directly. Acquires one limiter slot per logical call (retries do not burn
     extra limiter slots).
     """
+    # Count eval chat calls only in eval mode.
+    if os.getenv("EVAL_MODE") == "1":
+        # Import lazily so normal runs do not load eval code.
+        from evals.eval_core.quota import count_chat_call
+        # Count one chat call.
+        count_chat_call()
     call_kwargs = dict(kwargs)
     if token_usage_out is not None:
         token_usage_out.setdefault("input_tokens", 0)

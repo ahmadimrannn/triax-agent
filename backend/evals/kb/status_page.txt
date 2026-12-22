@@ -1,0 +1,5 @@
+# Status Page
+
+The Brightpath Cloud status page is status.brightpath.cloud. It shows current service status and incident history for the API, dashboard, webhooks, and integrations.
+
+Customers can subscribe by email or RSS. Planned maintenance notices are posted at least 72 hours before the maintenance window.

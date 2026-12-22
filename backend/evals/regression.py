@@ -17,7 +17,7 @@ from tools.database.retrieve_chunks import retrieve_document_chunks
 from tools.db_pool import fetch_all, insert_and_return_id
 from utils.resilience import with_resilience
 
-DATASET_PATH = Path(__file__).resolve().parent / "dataset.json"
+DATASET_PATH = Path(__file__).resolve().parent / "regression_cases.json"
 
 _triage_llm = model.with_structured_output(TriageAgentSchema)
 _draft_llm = model.with_structured_output(DraftedAgentResolution)

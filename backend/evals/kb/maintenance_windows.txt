@@ -1,0 +1,5 @@
+# Maintenance Windows
+
+Routine maintenance is scheduled on Sundays between 02:00 and 04:00 UTC. Planned maintenance is announced at least 72 hours in advance.
+
+Emergency security maintenance may occur at any time with as much notice as possible. Uptime credits exclude scheduled maintenance that was announced 72 hours in advance. Maintenance updates are posted on the status page.

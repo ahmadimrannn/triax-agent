@@ -1,0 +1,6 @@
+# Data Retention
+
+Deleted workspaces are retained for 30 days and then permanently purged. Customers can request immediate deletion during the 30 day window.
+
+Audit log retention is 30 days on Starter, 90 days on Growth, and 365 days on Scale and Enterprise. Ticket history is retained while the workspace is active.
+Exception: data under a legal hold is retained until the hold is released, even after normal deletion periods.

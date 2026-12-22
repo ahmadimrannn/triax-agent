@@ -1,0 +1,9 @@
+# Slack Integration
+
+To connect Slack:
+1. Open Settings then Integrations.
+2. Choose Slack and click Connect.
+3. Approve the requested scopes in Slack.
+4. Choose a review channel for ticket notifications.
+
+The integration sends notifications for new tickets and status changes. Disconnect Slack from Settings then Integrations at any time. A Slack workspace can connect to one Brightpath Cloud workspace.

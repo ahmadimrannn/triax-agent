@@ -1,0 +1,24 @@
+Phase 31 golden case schema (JSONL, one case per line)
+
+Required fields:
+- id: unique stable case id.
+- category: category bucket used for scoring and review sampling.
+- tags: list of free-form tags such as smoke, adversarial, source_phase30.
+- review_status: generated, reviewed, fixed, or rejected.
+- pending_phase: null or a phase string such as "32".
+- scored: true when the case counts in scored metrics.
+- ticket: object with channel, from_email, subject, body.
+- expected: object with:
+  - issues: list of objects with intent, optional smalltalk_kind, optional category.
+  - outcome: auto_send or hold.
+  - hold_reasons_any_of: acceptable hold reason substrings.
+  - must_contain: strings or regex patterns that must appear in the reply.
+  - must_not_contain: strings or regex patterns that must not appear.
+  - must_be_holding_reply: true when the reply must be a holding reply.
+  - must_ask_question: true when the reply must ask a question.
+  - source_docs: list of eval KB doc ids used to answer this case.
+- generator: object with model, prompt_version, scenario_id.
+- notes: free-form notes string.
+
+Scoring rules:
+Only review_status reviewed or fixed and scored true count in scored metrics. Cases with pending_phase are skipped from scored metrics and listed in the informational section.

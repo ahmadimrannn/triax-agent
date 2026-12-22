@@ -1,0 +1,5 @@
+# Incident Communication
+
+For a Severity 1 incident, Brightpath Cloud posts the first status update within 30 minutes of detection. Status updates continue every 60 minutes until the incident is resolved.
+
+A written postmortem is delivered within 5 business days for Severity 1 and Severity 2 incidents. Incident updates are published on the status page and emailed to affected workspace admins.

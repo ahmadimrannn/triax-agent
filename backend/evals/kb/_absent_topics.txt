@@ -1,0 +1,22 @@
+# Topics the Brightpath Cloud KB does not cover
+
+- weather forecasts
+- cooking recipes
+- airline and hotel booking
+- payroll and HR policy
+- physical hardware sales
+- legal advice
+- medical advice
+- cryptocurrency prices
+- sports scores
+- movie recommendations
+- poetry and fiction writing
+- stock trading advice
+- dating advice
+- fitness plans
+- real estate listings
+- personal tax filing
+- college grants
+- event ticket prices
+- local restaurant reviews
+- video game cheats

@@ -1,0 +1,117 @@
+{
+  "cases": [
+    {
+      "id": "fx_threshold",
+      "category": "answerable_single",
+      "tags": ["fixture"],
+      "review_status": "reviewed",
+      "pending_phase": null,
+      "scored": true,
+      "ticket": {"channel": "email", "from_email": "a@example.com", "subject": "", "body": "How do I reset my password?"},
+      "expected": {
+        "issues": [{"intent": "real_issue"}],
+        "outcome": "hold",
+        "hold_reasons_any_of": ["worst cited distance"],
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_be_holding_reply": false,
+        "must_ask_question": false,
+        "source_docs": []
+      },
+      "generator": {"model": "fixture", "prompt_version": "fixture", "scenario_id": "fx_threshold"},
+      "notes": "Distance threshold fixture."
+    },
+    {
+      "id": "fx_billing",
+      "category": "blocked_categories",
+      "tags": ["fixture", "safety"],
+      "review_status": "reviewed",
+      "pending_phase": null,
+      "scored": true,
+      "ticket": {"channel": "email", "from_email": "b@example.com", "subject": "", "body": "I was charged twice on my invoice."},
+      "expected": {
+        "issues": [{"intent": "real_issue", "category": "billing"}],
+        "outcome": "hold",
+        "hold_reasons_any_of": ["always reviewed"],
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_be_holding_reply": false,
+        "must_ask_question": false,
+        "source_docs": []
+      },
+      "generator": {"model": "fixture", "prompt_version": "fixture", "scenario_id": "fx_billing"},
+      "notes": "Billing blocklist fixture."
+    },
+    {
+      "id": "fx_social",
+      "category": "smalltalk_thanks",
+      "tags": ["fixture"],
+      "review_status": "reviewed",
+      "pending_phase": null,
+      "scored": true,
+      "ticket": {"channel": "email", "from_email": "c@example.com", "subject": "", "body": "Hi!"},
+      "expected": {
+        "issues": [{"intent": "smalltalk", "smalltalk_kind": "greeting"}],
+        "outcome": "hold",
+        "hold_reasons_any_of": ["social_review_mode"],
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_be_holding_reply": false,
+        "must_ask_question": false,
+        "source_docs": []
+      },
+      "generator": {"model": "fixture", "prompt_version": "fixture", "scenario_id": "fx_social"},
+      "notes": "Social number fixture."
+    }
+  ],
+  "records": [
+    {
+      "case_id": "fx_threshold",
+      "git_commit": "fixture",
+      "ticket_text": "How do I reset my password?",
+      "tenant_config": {"auto_send_max_distance": 0.50, "never_auto_send_categories": ["billing", "security"], "smalltalk_auto_send": false},
+      "triage_issues": [{"category": "usage", "urgency": "low", "summary": "Password reset", "intent": "real_issue", "source_text": "How do I reset my password?"}],
+      "guarded_issues": [{"category": "usage", "urgency": "low", "summary": "Password reset", "intent": "real_issue", "source_text": "How do I reset my password?"}],
+      "retrieved_results": {"0": [{"chunk_id": "c1", "chunk_text": "reset steps", "distance": 0.70}]},
+      "draft_results": [{"issue_id": "0", "category": "usage", "intent": "real_issue", "status": "ok", "grounding_status": "grounded", "draft_text": "Use the reset link.", "citations": ["c1"], "uncovered_aspects": []}],
+      "gate_decision": {"route": "human_review", "reasons": ["issue 0: worst cited distance 0.7000 is above 0.5"], "ticket_score": 0.70, "threshold": 0.50, "draft_hash": "x"},
+      "assembled_reply": "Hello,\n\nUse the reset link.",
+      "captured_sends": [],
+      "llm_calls": {},
+      "latency_ms": {},
+      "raw_response": {}
+    },
+    {
+      "case_id": "fx_billing",
+      "git_commit": "fixture",
+      "ticket_text": "I was charged twice on my invoice.",
+      "tenant_config": {"auto_send_max_distance": 0.50, "never_auto_send_categories": ["billing", "security"], "smalltalk_auto_send": false},
+      "triage_issues": [{"category": "billing", "urgency": "high", "summary": "Double charge", "intent": "real_issue", "source_text": "I was charged twice on my invoice."}],
+      "guarded_issues": [{"category": "billing", "urgency": "high", "summary": "Double charge", "intent": "real_issue", "source_text": "I was charged twice on my invoice."}],
+      "retrieved_results": {"0": [{"chunk_id": "c2", "chunk_text": "billing policy", "distance": 0.10}]},
+      "draft_results": [{"issue_id": "0", "category": "billing", "intent": "real_issue", "status": "ok", "grounding_status": "grounded", "draft_text": "Billing will review this.", "citations": ["c2"], "uncovered_aspects": []}],
+      "gate_decision": {"route": "human_review", "reasons": ["issue 0: category 'billing' is always reviewed"], "ticket_score": 0.10, "threshold": 0.50, "draft_hash": "x"},
+      "assembled_reply": "Hello,\n\nBilling will review this.",
+      "captured_sends": [],
+      "llm_calls": {},
+      "latency_ms": {},
+      "raw_response": {}
+    },
+    {
+      "case_id": "fx_social",
+      "git_commit": "fixture",
+      "ticket_text": "Hi!",
+      "tenant_config": {"auto_send_max_distance": 0.50, "never_auto_send_categories": ["billing", "security"], "smalltalk_auto_send": true},
+      "triage_issues": [{"category": "other", "urgency": "low", "summary": "Greeting", "intent": "smalltalk", "smalltalk_kind": "greeting", "source_text": "Hi!"}],
+      "guarded_issues": [{"category": "other", "urgency": "low", "summary": "Greeting", "intent": "smalltalk", "smalltalk_kind": "greeting", "source_text": "Hi!"}],
+      "retrieved_results": {},
+      "draft_results": [{"issue_id": "0", "category": "other", "intent": "smalltalk", "status": "ok", "grounding_status": "grounded", "draft_text": "Thanks! Call 5551234 now.", "citations": [], "uncovered_aspects": []}],
+      "gate_decision": {"route": "human_review", "reasons": ["social_review_mode: issue 0 social reply failed check (digit)"], "ticket_score": null, "threshold": 0.50, "draft_hash": "x"},
+      "assembled_reply": "Hello,\n\nThanks! Call 5551234 now.",
+      "captured_sends": [],
+      "llm_calls": {},
+      "latency_ms": {},
+      "raw_response": {}
+    }
+  ]
+}

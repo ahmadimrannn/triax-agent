@@ -1,0 +1,13 @@
+# Onboarding Steps
+
+New workspaces follow these onboarding steps:
+
+| Step | Action |
+| --- | --- |
+| 1 | Create the workspace and set the company name |
+| 2 | Verify the company email domain |
+| 3 | Invite team members and assign roles |
+| 4 | Connect a support channel and API key |
+| 5 | Upload knowledge base documents |
+
+Complete domain verification before enabling SSO. Most teams finish onboarding in one day.

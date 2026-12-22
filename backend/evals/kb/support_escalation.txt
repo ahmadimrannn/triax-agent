@@ -1,0 +1,5 @@
+# Support Escalation
+
+Support ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.
+
+Urgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.

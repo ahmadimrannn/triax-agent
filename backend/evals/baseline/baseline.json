@@ -1,0 +1,24 @@
+{
+  "run_id": null,
+  "git_commit": "",
+  "set_version": "phase31-v1",
+  "runner": "baseline-placeholder",
+  "quota_used": {},
+  "counts": {
+    "total_cases": 0,
+    "scored_cases": 0,
+    "informational_cases": 0
+  },
+  "metrics": {
+    "wrong_send_count": 0,
+    "outcome_accuracy": 0.0,
+    "intent_accuracy": 0.0
+  },
+  "judge": {
+    "overall": null,
+    "by_dimension": {}
+  },
+  "cases": {},
+  "informational": [],
+  "flips": []
+}

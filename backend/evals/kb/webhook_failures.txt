@@ -1,0 +1,10 @@
+# Troubleshooting Failed Webhooks
+
+Check these items when webhook deliveries fail:
+1. Confirm the endpoint returns a 2xx response within 10 seconds.
+2. Confirm the X-Brightpath-Signature header matches the signing secret.
+3. Open Webhooks then Deliveries and inspect the response code and body.
+4. Use Retry on the delivery row to send it again manually.
+5. Rotate the signing secret if it was exposed.
+
+Common errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.
