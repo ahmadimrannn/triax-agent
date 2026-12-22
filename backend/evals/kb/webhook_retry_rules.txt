@@ -1,0 +1,7 @@
+# Webhook Retry Rules
+
+Brightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.
+
+Failed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.
+Retries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.
+Exception: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.

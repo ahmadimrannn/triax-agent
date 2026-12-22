@@ -1,6 +1,6 @@
 {
   "ground_truth_source": "synthetic",
-  "note": "Realistic synthetic support tickets (no production support backlog available in V1).",
+  "note": "Regression cases kept separate from the Phase 30 dataset file.",
   "cases": [
     {
       "id": "eval_01_rate_limit_429",

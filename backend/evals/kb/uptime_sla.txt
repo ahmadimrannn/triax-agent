@@ -1,0 +1,10 @@
+# Uptime Service Level Agreement
+
+Brightpath Cloud targets 99.9 percent monthly uptime for Growth and Scale plans. Starter targets 99.5 percent monthly uptime.
+
+| Monthly uptime | Service credit |
+| --- | ---: |
+| 99.0 to 99.9 percent | 10 percent of monthly fee |
+| Below 99.0 percent | 25 percent of monthly fee |
+
+Scheduled maintenance announced at least 72 hours in advance is excluded from uptime calculations. Service credits must be requested within 30 days.

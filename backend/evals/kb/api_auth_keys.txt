@@ -1,0 +1,5 @@
+# API Authentication Keys
+
+API keys are created in Settings then Developers. Live keys start with bp_live_. Sandbox keys start with bp_test_.
+
+The full key is shown once at creation. Store it in a secret manager. Brightpath Cloud recommends rotating API keys every 90 days. Revoke a key immediately if it is exposed. Only Owners and Admins can create or revoke keys.

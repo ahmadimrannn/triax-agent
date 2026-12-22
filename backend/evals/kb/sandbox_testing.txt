@@ -1,0 +1,5 @@
+# Sandbox Testing
+
+The sandbox environment is at sandbox.brightpath.cloud. Sandbox API keys start with bp_test_. Sandbox usage is free and does not count toward production monthly units.
+
+The sandbox allows up to 100 requests per minute. Sandbox data is reset every 30 days. Use the sandbox to test webhooks and API integrations before production.

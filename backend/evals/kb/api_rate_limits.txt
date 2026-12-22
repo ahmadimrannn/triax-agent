@@ -1,0 +1,12 @@
+# API Rate Limits
+
+Rate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.
+
+| Plan | Requests per minute | Monthly API units |
+| --- | ---: | ---: |
+| Starter | 60 | 50,000 |
+| Growth | 300 | 500,000 |
+| Scale | 1,000 | 2,000,000 |
+
+Growth allows 300 requests per minute.
+When a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.

@@ -1,0 +1,13 @@
+# Brightpath Cloud Plans and Pricing
+
+Brightpath Cloud offers four plans: Starter, Growth, Scale, and Enterprise.
+
+| Plan | Monthly price | Included seats | Monthly API units |
+| --- | ---: | ---: | ---: |
+| Starter | $29 | 3 | 50,000 |
+| Growth | $99 | 10 | 500,000 |
+| Scale | $299 | 25 | 2,000,000 |
+| Enterprise | Custom | Custom | Custom |
+
+Annual billing receives a 20 percent discount on Starter, Growth, and Scale.
+Enterprise pricing is set by a signed order form. All prices are in USD.

@@ -1,0 +1,11 @@
+# Usage Limits and Overage
+
+Each plan includes monthly API units. Extra units are billed as overage.
+
+| Plan | Overage price per 1,000 units |
+| --- | ---: |
+| Starter | $0.50 |
+| Growth | $0.30 |
+| Scale | $0.15 |
+
+Usage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.

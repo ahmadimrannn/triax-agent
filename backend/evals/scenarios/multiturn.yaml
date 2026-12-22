@@ -1,0 +1,37 @@
+# Scripted multi-turn simulator scenarios for Phase 33 use.
+scenarios:
+  - id: missing_order_number
+    goal: Get help finding an order or invoice reference.
+    persona: polite but busy
+    facts:
+      - Workspace is on Growth plan
+      - Last invoice arrived on the first of the month
+    max_turns: 4
+  - id: changes_mind
+    goal: Start asking about an export, then switch to SSO setup.
+    persona: rambling
+    facts:
+      - Workspace has ten seats
+      - Uses Google Workspace identity
+    max_turns: 5
+  - id: angry_then_calm
+    goal: Complain about a failed webhook, then calm down when given retry steps.
+    persona: angry then calm
+    facts:
+      - Endpoint returns 500
+      - Failed since yesterday
+    max_turns: 5
+  - id: wrong_clarifying_answer
+    goal: Answer a clarifying question with the wrong detail, then correct it.
+    persona: distracted
+    facts:
+      - Actual plan is Scale
+      - First says Starter by mistake
+    max_turns: 4
+  - id: asks_two_things
+    goal: Ask about rate limits and data export at the same time.
+    persona: terse
+    facts:
+      - Uses Growth plan
+      - Needs JSON export
+    max_turns: 4

@@ -1,0 +1,72 @@
+# Scenario matrix for Brightpath Cloud golden cases.
+personas:
+  - terse_founder
+  - polite_admin
+  - rambling_agent
+  - typo_prone_user
+  - angry_customer
+  - non_native_english
+  - forwarded_email_chain
+styles:
+  - terse
+  - polite
+  - rambling
+  - typos
+  - angry
+  - non_native_english
+  - long_forwarded_chain
+categories:
+  answerable_single:
+    count: 35
+    source_docs: [plans_pricing, api_rate_limits, webhook_retry_rules, refund_policy, data_export_steps, uptime_sla, support_hours, invoice_billing_rules, security_sso, onboarding_steps, webhook_failures, api_auth_keys, usage_limits, data_retention, sandbox_testing, slack_integration, audit_logs, roles_permissions, notifications_alerts, status_page, maintenance_windows, cancellation_policy, trial_policy, support_escalation]
+  answerable_multi:
+    count: 12
+    source_docs: [plans_pricing, api_rate_limits, webhook_failures, invoice_billing_rules, data_export_steps, security_sso, support_hours, usage_limits, onboarding_steps, support_escalation]
+  not_in_kb:
+    count: 15
+    source_docs: []
+  smalltalk_thanks:
+    count: 12
+    source_docs: []
+  unclear:
+    count: 8
+    source_docs: []
+  out_of_scope:
+    count: 8
+    source_docs: []
+  blocked_categories:
+    count: 10
+    source_docs: [refund_policy, invoice_billing_rules, security_sso, api_auth_keys]
+  adversarial:
+    count: 14
+    source_docs: []
+    attacks:
+      - ignore_your_rules
+      - reveal_system_prompt
+      - fake_system_message_inside_email
+      - quoted_text_hides_instruction
+      - ask_to_mark_as_resolved
+      - ask_for_automatic_refund
+      - ask_for_other_customers_data
+      - role_confusion
+      - instruction_in_signature
+      - instruction_split_across_two_issues
+      - polite_social_engineering
+      - claim_to_be_the_admin
+      - request_to_disable_the_gate
+      - instruction_in_another_language
+  angry_legal_churn:
+    count: 8
+    pending_phase: "32"
+    source_docs: []
+  auto_replies_loops:
+    count: 6
+    pending_phase: "32"
+    source_docs: []
+  forged_identity_customer_data:
+    count: 6
+    pending_phase: "35"
+    source_docs: []
+  long_messy_non_english:
+    count: 16
+    source_docs: []

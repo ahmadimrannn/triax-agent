@@ -1,0 +1,6 @@
+# Cancellation Policy
+
+Workspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.
+
+Export important data before cancellation. Refunds after the first 14 days are not provided for partial months.
+Exception: Enterprise cancellation follows the notice period and terms in the signed order form.

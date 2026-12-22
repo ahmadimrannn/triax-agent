@@ -1,0 +1,6 @@
+# Refund Policy
+
+New customers can request a full refund within 14 days of their first paid invoice. Refunds are returned to the original payment method within 5 to 10 business days.
+
+Monthly plans after the first 14 days are not refunded for partial months. Usage overage charges are not refundable.
+Exception: Enterprise annual contracts require written approval from the assigned account manager before any refund is issued. Enterprise refunds follow the signed order form.

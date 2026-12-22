@@ -1,0 +1,6 @@
+# Security and SSO
+
+Brightpath Cloud supports SAML 2.0 single sign-on on Scale and Enterprise plans. SCIM user provisioning is available on Enterprise only.
+
+All customer data is encrypted in transit with TLS 1.2 or higher and at rest with AES-256. Brightpath Cloud maintains SOC 2 Type II certification. Security reports are available to Scale and Enterprise customers under a signed NDA.
+SSO setup: open Settings, select Security, choose Configure SSO, upload the identity provider metadata, and test the connection.
