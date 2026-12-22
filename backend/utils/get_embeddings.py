@@ -53,6 +53,12 @@ def _embed_sync(chunk: str) -> list[float]:
 async def get_embeddings(chunk: str) -> list[float]:
     if not chunk:
         raise ValueError("Cannot generate an embedding for empty text.")
+    # Count eval embedding calls only in eval mode.
+    if os.getenv("EVAL_MODE") == "1":
+        # Import lazily so normal runs do not load eval code.
+        from evals.eval_core.quota import count_embedding_call
+        # Count one embedding call.
+        count_embedding_call()
     limiter, semaphore = _get_embedding_controls()
     async with semaphore:
         async with limiter:

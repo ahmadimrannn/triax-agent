@@ -1,4 +1,6 @@
 import os
+# Import URL parser for host comparison.
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from pgvector.psycopg import register_vector_async
@@ -11,9 +13,30 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 load_dotenv()
 
-POSTGRES_URI = os.getenv("POSTGRES_URI")
+# Read the main database URL.
+_MAIN_POSTGRES_URI = os.getenv("POSTGRES_URI")
 
+# Use the eval branch only when eval mode is on.
+if os.getenv("EVAL_MODE") == "1":
+    # Read the eval branch URL.
+    _EVAL_DATABASE_URL = os.getenv("EVAL_DATABASE_URL")
+    # Require the eval URL in eval mode.
+    if not _EVAL_DATABASE_URL:
+        # Refuse to start without an eval database.
+        raise RuntimeError("EVAL_MODE=1 requires EVAL_DATABASE_URL.")
+    # Compare hosts to protect the main database.
+    if _MAIN_POSTGRES_URI and urlparse(_EVAL_DATABASE_URL).hostname == urlparse(_MAIN_POSTGRES_URI).hostname:
+        # Refuse same host in eval mode.
+        raise RuntimeError("EVAL_DATABASE_URL must use a different host than POSTGRES_URI.")
+    # Select the eval database.
+    POSTGRES_URI = _EVAL_DATABASE_URL
+else:
+    # Keep existing behavior in normal mode.
+    POSTGRES_URI = _MAIN_POSTGRES_URI
+
+# Require a database URL.
 if not POSTGRES_URI:
+    # Keep the existing error text.
     raise RuntimeError("POSTGRES_URI is not configured")
 
 

@@ -1,3 +1,4 @@
+import os
 from uuid import UUID
 
 from integrations.base import ChannelAdapter
@@ -20,3 +21,11 @@ def get_adapter(source: str, tenant_id: UUID, **kwargs) -> ChannelAdapter:
     if adapter_cls is None:
         raise ValueError(f"Unsupported channel source: '{source}'. Registered: {sorted(ADAPTER_REGISTRY)}")
     return adapter_cls(tenant_id=tenant_id, **kwargs)
+
+
+# Install capture adapter when eval mode is on.
+if os.getenv("EVAL_MODE") == "1":
+    # Import lazily to avoid circular imports.
+    from evals.eval_core.capture import install_eval_capture
+    # Mutate registry and loaded modules in place.
+    install_eval_capture()
