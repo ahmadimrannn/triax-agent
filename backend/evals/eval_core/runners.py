@@ -144,13 +144,19 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
 async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict) -> dict:
     # Reset captures for this case.
     reset_capture()
+    # Map eval channel to an allowed ticket source.
+    allowed_sources = {"gmail", "slack", "webhook", "email_forward"}
+    # Pick allowed source or webhook.
+    source = case.ticket.channel if case.ticket.channel in allowed_sources else "webhook"
+    # Build unique thread id for this run.
+    thread_id = f"eval-{case.id}-{time.time_ns()}"
     # Build initial state.
     initial_state = {
         "tenant_id": tenant_id,
         "ticket_text": case.ticket.body,
-        "thread_id": f"eval-{case.id}-{int(time.time() * 1000)}",
-        "source": case.ticket.channel,
-        "external_id": f"eval-{case.id}",
+        "thread_id": thread_id,
+        "source": source,
+        "external_id": f"eval-{case.id}-{thread_id}",
         "thread_ref": None,
         "sender": case.ticket.from_email,
         "subject": case.ticket.subject,
@@ -212,15 +218,15 @@ async def run_graph_cases(
     # Import DB modules after env load.
     from tools import db_pool
     from tools.database.tenants import get_tenant_by_slug
-    # Build graph when not provided.
-    if graph is None:
-        # Import builder lazily.
-        from graph.graph_builder import build_graph
-        # Build graph.
-        graph = build_graph()
-    # Open DB pool.
+    # Open DB pool first so the checkpointer exists.
     await db_pool.init_db_pool()
     try:
+        # Build graph when not provided, after pool init.
+        if graph is None:
+            # Import builder lazily.
+            from graph.graph_builder import build_graph
+            # Build graph.
+            graph = build_graph()
         # Find tenant.
         tenant = await get_tenant_by_slug(tenant_slug)
         # Refuse missing tenant.
