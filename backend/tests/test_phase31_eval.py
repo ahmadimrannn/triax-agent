@@ -324,10 +324,14 @@ def test_eval_mode_capture_reaches_both_send_paths(monkeypatch):
         assert human_review_mod.SlackAdapter is CapturingAdapter
         # Reset records.
         reset_capture()
-        # Patch db pool off for send path.
+        # Stub the durable reservation and bookkeeping; capture still handles the provider call.
         from tools import db_pool
-        # Disable DB.
-        monkeypatch.setattr(db_pool, "pool", None)
+        from unittest.mock import AsyncMock
+        monkeypatch.setattr(db_pool, "pool", object())
+        monkeypatch.setattr(auto_send_mod, "reserve_outbound", AsyncMock(return_value=None))
+        monkeypatch.setattr(auto_send_mod, "log_outbound_send", AsyncMock())
+        monkeypatch.setattr(auto_send_mod, "update_ticket_send_claim_status", AsyncMock())
+        monkeypatch.setattr(auto_send_mod, "mark_ticket_send_recovered", AsyncMock())
         # Build draft results.
         drafts = [{"issue_id": "0", "draft_text": "Hello customer."}]
         # Build auto send state.
@@ -337,7 +341,7 @@ def test_eval_mode_capture_reaches_both_send_paths(monkeypatch):
         # State values.
         state = {
             "tenant_id": tenant_id,
-            "ticket_id": None,
+            "ticket_id": uuid.uuid4(),
             "source": "webhook",
             "external_id": "eval-1",
             "sender": "a@example.com",

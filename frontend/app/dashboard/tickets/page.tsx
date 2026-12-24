@@ -99,6 +99,13 @@ export default function TicketsPage() {
             >
               Failed
             </Button>
+            <Button
+              size="sm"
+              variant={statusFilter === "ignored" ? "default" : "outline"}
+              onClick={() => setStatusFilter("ignored")}
+            >
+              Ignored
+            </Button>
           </div>
         }
       />

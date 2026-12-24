@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Coins, Mail, ShieldAlert } from "lucide-react";
 import { ErrorState } from "@/components/dashboard/error-state";
@@ -15,12 +16,33 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTicketDetail } from "@/lib/api/queries";
+import { apiClient } from "@/lib/api/client";
 import { formatDateTime, formatNumber } from "@/lib/format";
 
 export default function TicketDetailPage() {
   const params = useParams<{ id: string }>();
   const ticketId = params?.id ?? "";
   const detail = useTicketDetail(ticketId);
+  const [handling, setHandling] = useState(false);
+  const [handleError, setHandleError] = useState("");
+  const ticket = detail.data?.ticket;
+  const safety = ticket?.intake_safety;
+  const reasons = [...new Set([...(safety?.reasons ?? []), ...(safety?.send_reasons ?? [])])];
+  const canMarkHandled = (ticket?.status === "needs_human_reply" || ticket?.status === "send_failed")
+    && (safety?.disposition === "manual_review" || !!safety?.send_reasons?.length);
+
+  async function markHandled() {
+    setHandling(true);
+    setHandleError("");
+    try {
+      await apiClient.markTicketHandled(ticketId);
+      await detail.refetch();
+    } catch (error) {
+      setHandleError(error instanceof Error ? error.message : "Could not mark this ticket as handled.");
+    } finally {
+      setHandling(false);
+    }
+  }
 
   const totalTokens = (detail.data?.token_usage ?? []).reduce(
     (acc, row) => acc + row.total_tokens,
@@ -64,6 +86,24 @@ export default function TicketDetailPage() {
                 <CardTitle className="pt-2 text-base">Customer message</CardTitle>
               </CardHeader>
               <CardContent>
+                {reasons.length > 0 && (
+                  <div className="mb-4 space-y-2 rounded-lg border p-3 text-sm">
+                    <p className="font-medium">Safety reasons</p>
+                    <div className="flex flex-wrap gap-2">
+                      {reasons.map((reason) => (
+                        <Badge key={reason} variant="outline" className="capitalize">
+                          {reason.replaceAll("_", " ")}
+                        </Badge>
+                      ))}
+                    </div>
+                    {safety?.excerpt && <p>Excerpt: {safety.excerpt}</p>}
+                    {safety?.retry_at && <p>Estimated admission capacity returns {formatDateTime(safety.retry_at)}. This ticket requires manual handling.</p>}
+                    {safety?.original_truncated && <p>Stored message was truncated. Check the original channel for the rest.</p>}
+                    {ticket?.external_id && <p className="break-all text-muted-foreground">Source reference: {ticket.external_id}</p>}
+                    {canMarkHandled && <Button size="sm" variant="outline" onClick={markHandled} disabled={handling}>Mark handled</Button>}
+                    {handleError && <p role="alert">{handleError}</p>}
+                  </div>
+                )}
                 <div className="rounded-lg border bg-muted/40 p-4 text-sm leading-relaxed whitespace-pre-wrap">
                   {detail.data.ticket.body}
                 </div>

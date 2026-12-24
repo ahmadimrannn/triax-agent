@@ -4,7 +4,7 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from config.tenant_config import TenantConfig, get_tenant_config
 from evals.regression import list_eval_runs, run_tenant_regression_eval
@@ -78,7 +78,7 @@ class BulkDecisionRequest(BaseModel):
 
 
 class DashboardTicketRequest(BaseModel):
-    ticket_text: str
+    ticket_text: str = Field(min_length=1, max_length=128_000)
 
 
 # One template row in an intent settings update.
@@ -414,6 +414,8 @@ async def decide_review_item(
             "ticket_status": finalize_result.get("ticket_status"),
             "final_message": finalize_result.get("final_message"),
             "resumed": bool(finalize_result.get("resumed")),
+            "sent": bool(finalize_result.get("sent")),
+            "outbound_blocked": finalize_result.get("outbound_blocked"),
         }
     except ReviewDecisionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -432,10 +434,17 @@ async def list_dashboard_tickets(
             SELECT id, body, category, urgency, status, source, sender, subject, last_error, created_at
             FROM tickets
             WHERE tenant_id = %s
-              AND status IN ('needs_human_reply', 'partially_resolved', 'failed')
+              AND status IN ('needs_human_reply', 'partially_resolved', 'failed', 'send_failed')
             ORDER BY created_at DESC
             LIMIT %s
             """,
+            (admin.tenant_id, limit),
+        )
+    elif status == "ignored":
+        rows = await db_pool.fetch_all(
+            """SELECT id, body, category, urgency, status, source, sender, subject, last_error, created_at
+               FROM tickets WHERE tenant_id = %s AND status IN ('ignored', 'ignored_spam')
+               ORDER BY created_at DESC LIMIT %s""",
             (admin.tenant_id, limit),
         )
     elif status:
@@ -454,7 +463,7 @@ async def list_dashboard_tickets(
             """
             SELECT id, body, category, urgency, status, source, sender, subject, last_error, created_at
             FROM tickets
-            WHERE tenant_id = %s
+            WHERE tenant_id = %s AND status NOT IN ('ignored', 'ignored_spam')
             ORDER BY created_at DESC
             LIMIT %s
             """,
@@ -693,7 +702,8 @@ async def get_dashboard_ticket_detail(
     """Return full tenant-scoped details for a single ticket."""
     ticket = await db_pool.fetch_one(
         """
-        SELECT id, tenant_id, body, category, urgency, status, source, external_id, thread_ref, thread_id, created_at
+        SELECT id, tenant_id, body, category, urgency, status, source, external_id, thread_ref, thread_id,
+               sender, subject, intake_safety, created_at
         FROM tickets
         WHERE id = %s AND tenant_id = %s
         """,
@@ -735,6 +745,25 @@ async def get_dashboard_ticket_detail(
         "outbound_log": outbound,
         "token_usage": tokens,
     }
+
+
+@router.post("/dashboard/tickets/{ticket_id}/mark-handled")
+async def mark_dashboard_ticket_handled(
+    ticket_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
+    row = await db_pool.fetch_one(
+        """UPDATE tickets SET status = 'resolved',
+               intake_safety = intake_safety || jsonb_build_object(
+                   'handled_at', now(), 'handled_by', %s::text)
+           WHERE id = %s AND tenant_id = %s
+             AND status IN ('needs_human_reply', 'send_failed')
+             AND (intake_safety->>'disposition' = 'manual_review' OR intake_safety ? 'send_reasons')
+           RETURNING id""",
+        (str(admin.email), ticket_id, admin.tenant_id),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="No ticket awaiting manual handling.")
+    return {"ok": True}
 
 
 @router.get("/dashboard/integrations")

@@ -9,7 +9,8 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 from uuid import UUID
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from api.request_limits import read_inbound_envelope
 import boto3
 import logging
 from contextlib import asynccontextmanager
@@ -119,7 +120,7 @@ if os.getenv("EVAL_MODE") == "1":
 
 class ProcessTicketRequest(BaseModel):
     tenant_id: str | None = None
-    ticket_text: str
+    ticket_text: str = Field(min_length=1, max_length=128_000)
 
 
 ENDPOINT_URL = os.getenv("R2_ENDPOINT_URL")
@@ -339,8 +340,7 @@ async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: U
     adapter = EmailForwardAdapter(tenant_id=tenant_id)
     ticket = adapter.parse_inbound(payload)
     try:
-        if not await ticket_exists(tenant_id, "email_forward", ticket.external_id):
-            await execute_normalized_ticket(graph, ticket)
+        await execute_normalized_ticket(graph, ticket)
         await mark_inbound_event_done(event_row_id, tenant_id)
     except Exception as exc:
         logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
@@ -362,7 +362,7 @@ async def email_forward_inbound_webhook(
         raise HTTPException(status_code=404, detail="Tenant not found.")
     tenant_id = tenant_row["id"]
 
-    body = await request.body()
+    body = await read_inbound_envelope(request)
     adapter = EmailForwardAdapter(tenant_id=tenant_id)
     if not adapter.verify_request(dict(request.headers), body):
         raise HTTPException(status_code=401, detail="Invalid email webhook signature.")
@@ -429,7 +429,9 @@ async def decide_via_hmac_link(request: Request, token: str):
         action=action,
         reviewer="email_link",
     )
-    return {"ok": True, "ticket_id": str(ticket_id), "action": action, "status": new_status, "result": resumed_state.get("auto_send_reason") or resumed_state.get("human_review_reason")}
+    return {"ok": True, "ticket_id": str(ticket_id), "action": action, "status": new_status,
+            "result": resumed_state.get("auto_send_reason") or resumed_state.get("human_review_reason"),
+            "sent": bool(resumed_state.get("outbound_sent")), "outbound_blocked": resumed_state.get("outbound_blocked")}
 
 
 @app.post("/tenants")
@@ -610,7 +612,8 @@ async def decide_from_ui(
     resumed = None
     if thread_id:
         resumed = await resume_graph(request.app.state.graph, thread_id, body.action, body.reviewer)
-    return {"ok": True, "status": new_status, "resumed": bool(resumed)}
+    return {"ok": True, "status": new_status, "resumed": bool(resumed),
+            "sent": bool((resumed or {}).get("outbound_sent")), "outbound_blocked": (resumed or {}).get("outbound_blocked")}
 
 
 if __name__ == "__main__":
@@ -623,4 +626,3 @@ if __name__ == "__main__":
         asyncio.run(server.serve(), loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector()))
     else:
         asyncio.run(server.serve())
-    

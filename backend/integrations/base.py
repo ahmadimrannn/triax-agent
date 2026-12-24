@@ -25,6 +25,7 @@ class NormalizedTicket(BaseModel):
     external_ticket_id: str | None = Field(default=None, description="Channel-native ticket id (Slack channel:ts).")
     external_thread_id: str | None = Field(default=None, description="Channel-native thread id (Slack root ts).")
     source_meta: dict[str, Any] = Field(default_factory=dict, description="Display metadata such as channel name.")
+    safety_context: dict[str, Any] = Field(default_factory=dict, description="Signals extracted by a trusted adapter.")
 
 
 class ChannelAdapter(ABC):

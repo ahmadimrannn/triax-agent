@@ -294,7 +294,9 @@ async def slack_status(admin: AuthenticatedAdmin = Depends(get_current_admin)):
 @router.post("/webhooks/slack/events")
 async def slack_events_webhook(request: Request):
     """Slack Events HTTP webhook (used when Socket Mode is off)."""
-    raw_body = await request.body()
+    from api.request_limits import read_inbound_envelope
+
+    raw_body = await read_inbound_envelope(request)
     if not verify_slack_signature(dict(request.headers), raw_body):
         raise HTTPException(status_code=401, detail="Invalid Slack signature.")
 

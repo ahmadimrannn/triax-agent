@@ -118,7 +118,8 @@ async def test_poll_once_deduplicates_by_external_id():
 
     async def fake_execute(_graph, ticket):
         seen_ids.add(ticket.external_id)
-        return {"ticket_id": uuid.uuid4()}
+        disposition = "ignored" if ticket.external_id == "m3" else "continue"
+        return {"ticket_id": uuid.uuid4(), "intake_safety": {"disposition": disposition}}
 
     mock_integration = {"external_account_id": "support@acme.com", "metadata": {"label": "support"}}
     with (
@@ -132,4 +133,4 @@ async def test_poll_once_deduplicates_by_external_id():
 
         # Second run with same unread messages creates zero duplicates
         second = await poll_once(tenant_id, MagicMock())
-        assert second == {"checked": 3, "ingested": 0, "skipped_duplicate": 2, "skipped_filtered": 1}
+        assert second == {"checked": 3, "ingested": 0, "skipped_duplicate": 3, "skipped_filtered": 0}

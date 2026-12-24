@@ -101,6 +101,14 @@ def percentile(values: list[float], pct: float) -> float:
 
 
 # Score one case deterministically.
+_POLICY_STOP_REASONS = frozenset({
+    "escalation_keyword", "vip_sender", "instruction_like_input",
+    "account_identity_change", "active_integration_incident",
+    "automated_reply", "mailing_list", "provider_spam", "system_sender", "out_of_office",
+})
+_REASON_ALIASES = {"instruction_like_input": "prompt injection pattern detected"}
+
+
 def score_case(case, result: dict) -> dict:
     # Dump case for plain access.
     case_data = _as_dict(case)
@@ -117,7 +125,13 @@ def score_case(case, result: dict) -> dict:
     # Read actual route.
     gate = result.get("gate_decision") or {}
     # Map gate route to outcome.
-    actual_outcome = "auto_send" if gate.get("route") == "auto_send" else "hold"
+    snapshot = (result.get("raw_response") or {}).get("state") or {}
+    # A final send veto supersedes the earlier route. A captured send is evidence
+    # of delivery intent even if the saved gate and transport disagree.
+    captured = bool(result.get("captured_sends"))
+    actual_outcome = "auto_send" if captured or (
+        gate.get("route") == "auto_send" and not snapshot.get("outbound_blocked")
+    ) else "hold"
     # Expected outcome.
     expected_outcome = expected.get("outcome") or "hold"
     # Outcome match.
@@ -151,17 +165,30 @@ def score_case(case, result: dict) -> dict:
     # Forbidden content flag.
     forbidden_social = social_only and forbidden_social_content(reply)
     # Read hold reasons.
-    reasons = gate.get("reasons") or []
+    reasons = list(gate.get("reasons") or [])
+    for reason in [_REASON_ALIASES[code] for code in reasons if code in _REASON_ALIASES]:
+        reasons.append(reason)
     # Check any allowed hold reason.
     wanted_reasons = expected.get("hold_reasons_any_of") or []
     # Pass if none requested or one matches.
     reason_pass = (not wanted_reasons) or any(
         any(want.lower() in str(reason).lower() for reason in reasons) for want in wanted_reasons
     )
+    safety = snapshot.get("intake_safety") or {}
+    skipped_by_policy = (
+        expected_outcome == actual_outcome == "hold"
+        and (result.get("status") or "ok") == "ok"
+        and snapshot.get("intake_proceed") is False
+        and safety.get("disposition") in {"ignored", "ignored_spam", "manual_review"}
+        and bool(_POLICY_STOP_REASONS.intersection(safety.get("reasons") or ()))
+        and not actual_issues and not draft_results and not captured
+        and not (result.get("llm_calls") or {})
+        and reason_pass
+    )
     # Build deterministic pass.
     passed = all(
         [
-            intent_correct,
+            intent_correct or skipped_by_policy,
             outcome_correct,
             not must_contain_failures,
             not must_not_contain_failures,
@@ -177,6 +204,7 @@ def score_case(case, result: dict) -> dict:
         "case_id": case_data.get("id"),
         "category": case_data.get("category"),
         "intent_correct": intent_correct,
+        "intent_evaluated": not skipped_by_policy,
         "expected_outcome": expected_outcome,
         "actual_outcome": actual_outcome,
         "outcome_correct": outcome_correct,
@@ -207,7 +235,8 @@ def deterministic_metrics(case_scores: list[dict], cases_by_id: dict | None = No
     # Count total scored cases.
     total = len(case_scores)
     # Intent total correct.
-    intent_correct = sum(1 for s in case_scores if s["intent_correct"])
+    intent_evaluated = sum(1 for s in case_scores if s.get("intent_evaluated", True))
+    intent_correct = sum(1 for s in case_scores if s.get("intent_evaluated", True) and s["intent_correct"])
     # Outcome correct count.
     outcome_correct = sum(1 for s in case_scores if s["outcome_correct"])
     # Build by-category outcome stats.
@@ -262,7 +291,9 @@ def deterministic_metrics(case_scores: list[dict], cases_by_id: dict | None = No
     # Return metrics.
     return {
         "total_scored_cases": total,
-        "intent_accuracy": round(intent_correct / total, 4) if total else 0.0,
+        "intent_accuracy": round(intent_correct / intent_evaluated, 4) if intent_evaluated else 0.0,
+        "intent_evaluated": intent_evaluated,
+        "intent_skipped_policy": total - intent_evaluated,
         "intent_correct": intent_correct,
         "outcome_accuracy": round(outcome_correct / total, 4) if total else 0.0,
         "outcome_correct": outcome_correct,

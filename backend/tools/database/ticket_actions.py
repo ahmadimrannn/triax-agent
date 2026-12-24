@@ -10,6 +10,13 @@ from utils.resilience import with_resilience
 logger = logging.getLogger(__name__)
 
 
+async def update_admitted_ticket(ticket_id, tenant_id, category, urgency):
+    await execute(
+        """UPDATE tickets SET category = %s, urgency = %s WHERE id = %s AND tenant_id = %s""",
+        (category, urgency, ticket_id, tenant_id),
+    )
+
+
 @with_resilience()
 async def write_ticket(
     ticket_text: str,

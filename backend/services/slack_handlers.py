@@ -4,7 +4,7 @@ import json
 import logging
 from uuid import UUID
 
-from integrations.slack.adapter import SlackAdapter
+from integrations.slack.adapter import SlackInboundAdapter
 from integrations.slack.client import (
     SlackApiError,
     SlackNeedsReauth,
@@ -68,18 +68,27 @@ async def handle_slack_event_payload(payload: dict) -> dict:
     if event_type == "app_mention":
         # Treat mentions like top-level channel messages for the D6 filters.
         filter_payload = {**payload, "event": {**event, "type": "message"}}
-    skip, _reason = SlackAdapter.should_skip_event(
+    skip, _reason = SlackInboundAdapter.should_skip_event(
         filter_payload,
         bot_user_id=str(meta.get("bot_user_id") or ""),
         review_channel_id=meta.get("review_channel_id"),
     )
-    if skip:
+    supported_bot = (
+        skip and _reason == "bot_or_subtype" and bool(event.get("bot_id"))
+        and event.get("subtype") in {None, "bot_message"}
+        and event.get("channel_type") in {"channel", "group"}
+        and event.get("channel") != meta.get("review_channel_id")
+        and not event.get("thread_ts")
+    )
+    if skip and not supported_bot:
         return {"ok": True}
 
     channel_id = str(event.get("channel") or "")
     ts = str(event.get("ts") or "")
     user_id = str(event.get("user") or "")
-    text = str(event.get("text") or "")
+    from graph.inbound_safety import MAX_TICKET_TEXT
+
+    text = str(event.get("text") or "")[:MAX_TICKET_TEXT + 1]
     if not channel_id or not ts:
         return {"ok": True}
 
@@ -91,6 +100,7 @@ async def handle_slack_event_payload(payload: dict) -> dict:
         ts=ts,
         user_id=user_id,
         text=text,
+        **({"safety_flags": ["automated_reply"]} if supported_bot else {}),
     )
     if not inserted:
         return {"ok": True, "duplicate": True}

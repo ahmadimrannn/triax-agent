@@ -14,6 +14,7 @@ from tools.database.ticket_actions import (
     get_ticket_id_by_external_ticket,
     ticket_has_issues,
     update_ticket_thread_for_retry,
+    update_admitted_ticket,
     write_ticket,
     write_ticket_issues,
 )
@@ -107,9 +108,11 @@ async def triage_agent_node(state: AgentState):
     primary = pick_primary_issue(issues)
 
     try:
-        ticket_id = None
+        ticket_id = state.get("ticket_id") if state.get("intake_proceed") else None
+        if ticket_id:
+            await update_admitted_ticket(ticket_id, tenant_id, primary["category"], primary["urgency"])
         # Slack job retries reuse the existing ticket row instead of colliding on the unique index.
-        if source == "slack" and source_integration_id and external_ticket_id:
+        if not ticket_id and source == "slack" and source_integration_id and external_ticket_id:
             ticket_id = await get_ticket_id_by_external_ticket(
                 tenant_id, source_integration_id, external_ticket_id
             )

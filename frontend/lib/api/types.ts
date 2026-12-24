@@ -140,6 +140,15 @@ export interface TicketDetailResponse {
     external_id?: string | null;
     thread_ref?: string | null;
     thread_id?: string | null;
+    intake_safety?: {
+      disposition: string;
+      reasons: string[];
+      send_reasons?: string[];
+      excerpt?: string;
+      retry_at?: string;
+      original_truncated?: boolean;
+      handled_at?: string;
+    } | null;
   };
   issues: TicketIssueItem[];
   proposals: TicketProposalItem[];
@@ -189,6 +198,8 @@ export interface EvalRun {
 }
 
 export interface TenantConfig {
+  vip_senders?: string[];
+  escalation_keywords?: string[];
   auto_send_max_distance: number;
   never_auto_send_categories: string[];
   categories: string[];
