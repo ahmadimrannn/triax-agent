@@ -142,6 +142,8 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
 
 # Run one case through a compiled graph.
 async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict) -> dict:
+    from evals.eval_core.env import is_eval_mode
+
     # Reset captures for this case.
     reset_capture()
     # Map eval channel to an allowed ticket source.
@@ -163,6 +165,9 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict) -> d
         "has_attachments": False,
         "language": "en",
         "ticket_meta": {},
+        # Synthetic cases have no provider conversation. Give each one its own
+        # conversation only in eval mode so the capture path exercises the send guard.
+        "safety_context": {"native_thread": thread_id} if is_eval_mode() else {},
         "tenant_config": tenant_config,
         "ticket_id": "",
         "tenant_name": "",
