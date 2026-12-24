@@ -109,7 +109,11 @@ export default function ReviewQueuePage() {
         });
         setEditingIssueId(null);
         if (res.all_decided) {
-          toast.success("All issues decided — final reply processed.");
+          if (res.outbound_blocked) {
+            toast.warning(`Reply held: ${res.outbound_blocked.replaceAll("_", " ")}. See the ticket for next steps.`);
+          } else {
+            toast.success(res.sent ? "All issues decided and reply sent." : "All issues decided.");
+          }
           setMobileShowDetail(false);
         } else {
           toast.success(`Issue ${Number(issue.issue_id) + 1} approved (${res.decided_count} of ${res.total_issues} decided).`);
@@ -133,7 +137,11 @@ export default function ReviewQueuePage() {
       setRejectTargetIssue(null);
       setRejectReason("");
       if (res.all_decided) {
-        toast.success("All issues decided — ticket finalized.");
+        if (res.outbound_blocked) {
+          toast.warning(`Reply held: ${res.outbound_blocked.replaceAll("_", " ")}. See the ticket for next steps.`);
+        } else {
+          toast.success("All issues decided.");
+        }
         setMobileShowDetail(false);
       } else {
         toast.success(`Issue ${Number(rejectTargetIssue.issue_id) + 1} rejected (${res.decided_count} of ${res.total_issues} decided).`);

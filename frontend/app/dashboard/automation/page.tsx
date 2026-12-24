@@ -29,6 +29,8 @@ export default function AutomationPage() {
 
   const [edits, setEdits] = useState<TenantConfig | null>(null);
   const [newCategory, setNewCategory] = useState("");
+  const [vipText, setVipText] = useState<string | null>(null);
+  const [keywordText, setKeywordText] = useState<string | null>(null);
   const [evalFeedback, setEvalFeedback] = useState<{
     passed: boolean;
     message: string;
@@ -38,8 +40,9 @@ export default function AutomationPage() {
   const draft = edits ?? cfgQuery.data ?? null;
 
   const isDirty =
-    Boolean(edits && cfgQuery.data) &&
-    JSON.stringify(edits) !== JSON.stringify(cfgQuery.data);
+    vipText !== null || keywordText !== null ||
+    (Boolean(edits && cfgQuery.data) &&
+    JSON.stringify(edits) !== JSON.stringify(cfgQuery.data));
 
   function toggleAlwaysReview(cat: string) {
     if (!draft) return;
@@ -72,8 +75,15 @@ export default function AutomationPage() {
     if (!draft) return;
     setEvalFeedback(null);
     try {
-      const res = await updateMutation.mutateAsync(draft);
+      const list = (text: string) => text.split(",").map((value) => value.trim()).filter(Boolean);
+      const res = await updateMutation.mutateAsync({
+        ...draft,
+        ...(vipText !== null ? { vip_senders: list(vipText) } : {}),
+        ...(keywordText !== null ? { escalation_keywords: list(keywordText) } : {}),
+      });
       setEdits(null);
+      setVipText(null);
+      setKeywordText(null);
       setEvalFeedback({
         passed: true,
         message: `Saved! Eval passed (${res.eval_run.candidate_correct} correct, ${res.eval_run.candidate_wrong} wrong).`,
@@ -117,6 +127,26 @@ export default function AutomationPage() {
         <Skeleton className="h-96 rounded-xl" />
       ) : (
         <form onSubmit={handleSave} className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Inbound escalation</CardTitle>
+              <CardDescription>Matching tickets require human review.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Field>
+                <FieldLabel htmlFor="inbound-vip">VIP sender emails or channel IDs</FieldLabel>
+                <Input id="inbound-vip" value={vipText ?? (draft.vip_senders ?? []).join(", ")}
+                  onChange={(event) => setVipText(event.target.value)} />
+                <FieldDescription>Separate complete sender identities with commas.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="inbound-keywords">Escalation keywords</FieldLabel>
+                <Input id="inbound-keywords" value={keywordText ?? (draft.escalation_keywords ?? []).join(", ")}
+                  onChange={(event) => setKeywordText(event.target.value)} />
+                <FieldDescription>Separate words or phrases with commas.</FieldDescription>
+              </Field>
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Auto-send safety threshold</CardTitle>

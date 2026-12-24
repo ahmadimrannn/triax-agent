@@ -78,6 +78,8 @@ export const apiClient = {
       issue_id: string;
       status: string;
       all_decided: boolean;
+      sent?: boolean;
+      outbound_blocked?: string | null;
       decided_count: number;
       total_issues: number;
       resumed: boolean;
@@ -94,6 +96,9 @@ export const apiClient = {
 
   getTicketDetail: (ticketId: string) =>
     apiFetch<TicketDetailResponse>(`/dashboard/tickets/${ticketId}`),
+
+  markTicketHandled: (ticketId: string) =>
+    apiFetch<{ ok: boolean }>(`/dashboard/tickets/${ticketId}/mark-handled`, { method: "POST" }),
 
   submitTicket: (ticketText: string) =>
     apiFetch<PlaygroundSubmitResponse>("/dashboard/tickets", {
