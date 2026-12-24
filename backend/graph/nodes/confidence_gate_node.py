@@ -4,6 +4,7 @@ from config.langfuse_config.handler import langfuse
 from graph.gate import gate_node
 from graph.state.state import AgentState
 from tools.database.proposals import mark_proposals_would_auto_send
+from tools.database.inbound_safety import record_safety_hold
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,18 @@ async def confidence_gate_node(state: AgentState):
             await mark_proposals_would_auto_send(ticket_id, tenant_id, would_auto_send)
         except Exception:
             logger.debug("Skipped persisting would_auto_send", exc_info=True)
+        if state.get("intake_proceed") and decision.get("route") == "human_review":
+            checks = {
+                "unsafe_internal_disclosure": "unsafe_internal_disclosure",
+                "unsafe_customer_identifier": "unsafe_customer_identifier",
+                "angry customer sentiment": "negative_sentiment",
+                "prompt injection pattern": "instruction_like_input",
+                "escalation keyword": "escalation_keyword",
+                "VIP sender": "vip_sender",
+            }
+            reasons = [code for text, code in checks.items() if any(text in reason for reason in decision["reasons"])]
+            if reasons:
+                await record_safety_hold(ticket_id, tenant_id, reasons)
 
     mode = (state.get("tenant_config") or {}).get("mode", "auto")
     if mode == "assist" and decision.get("route") == "auto_send":

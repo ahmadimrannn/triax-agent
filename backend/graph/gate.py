@@ -11,6 +11,7 @@ from utils.safety import (
 )
 # Import the social reply checker for the social gate rule.
 from graph.social_check import check_social_reply
+from graph.inbound_safety import unsafe_reply_reasons
 
 
 @dataclass(frozen=True)
@@ -164,6 +165,8 @@ def decide(
     extra = set(drafts) - expected_keys
     if extra:
         reasons.append(f"drafts for unknown issues: {sorted(extra)}")
+    for key, draft in drafts.items():
+        reasons.extend(f"issue {key}: {reason}" for reason in unsafe_reply_reasons(draft.get("draft_text") or "", sender))
 
     # Collect issue intents for the new rules.
     issue_intents = []
@@ -172,6 +175,8 @@ def decide(
         key = str(idx)
         # Default old issues to real_issue.
         intent = issue.get("intent") or "real_issue"
+        if intent != "real_issue" and issue.get("is_angry"):
+            reasons.append(f"issue {key}: angry customer sentiment detected")
         # Store the intent for the social only rule.
         issue_intents.append(intent)
         # Real issues use the existing gate checks.

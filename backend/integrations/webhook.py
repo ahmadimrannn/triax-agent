@@ -48,9 +48,9 @@ class WebhookAdapter(ChannelAdapter):
             subject=str(raw.get("subject") or ""),
             body=str(raw["body"]).strip(),
             metadata={"callback_url": raw.get("callback_url", "")},
+            safety_context={"native_thread": str(raw["thread_id"])} if raw.get("thread_id") else {},
         )
 
-    @with_resilience()
     async def send_reply(self, ticket: NormalizedTicket, text: str) -> str | None:
         callback_url = (ticket.metadata or {}).get("callback_url")
         if callback_url:
@@ -60,7 +60,8 @@ class WebhookAdapter(ChannelAdapter):
                     json={"external_id": ticket.external_id, "thread_ref": ticket.thread_ref, "reply": text},
                 )
                 resp.raise_for_status()
-        return f"webhook:{ticket.external_id}"
+            return f"webhook:{ticket.external_id}"
+        return None
 
     @with_resilience()
     async def notify(self, message: str) -> None:

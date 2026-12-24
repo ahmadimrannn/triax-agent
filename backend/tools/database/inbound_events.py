@@ -88,6 +88,7 @@ async def record_slack_message_event_and_job(
     ts: str,
     user_id: str,
     text: str,
+    safety_flags: list[str] | None = None,
 ) -> bool:
     """
     Write the Slack inbound dedupe row and the slack_message job row in one transaction.
@@ -122,6 +123,8 @@ async def record_slack_message_event_and_job(
                     "user": user_id,
                     "text": text,
                 }
+                if safety_flags:
+                    job_payload["safety_flags"] = safety_flags
                 await cur.execute(
                     """
                     INSERT INTO jobs (

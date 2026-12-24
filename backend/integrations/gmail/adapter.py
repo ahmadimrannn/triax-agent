@@ -148,6 +148,11 @@ class GmailAdapter(ChannelAdapter):
             else:
                 cleaned_body = (raw.get("snippet") or "").strip() or "(empty body)"
 
+        from graph.inbound_safety import email_safety_signals
+
+        flags = email_safety_signals(headers)
+        if "SPAM" in (raw.get("labelIds") or []):
+            flags.append("provider_spam")
         return NormalizedTicket(
             tenant_id=self.tenant_id,
             source="gmail",
@@ -161,15 +166,19 @@ class GmailAdapter(ChannelAdapter):
                 "message_id_header": headers.get("message-id", ""),
                 "references_header": headers.get("references", ""),
             },
+            safety_context={
+                "native_thread": raw.get("threadId"), "flags": flags,
+                "account": raw.get("_triax_gmail_account"),
+            },
         )
 
-    @with_resilience()
     async def send_reply(self, ticket: NormalizedTicket, text: str) -> str | None:
         """Send a threaded reply via Gmail API (threadId, In-Reply-To, References, Re: subject)."""
         service, _ = await get_gmail_service(self.tenant_id)
 
         msg = EmailMessage()
         msg["To"] = ticket.sender
+        msg["Auto-Submitted"] = "auto-replied"
         subj = (ticket.subject or "").strip()
         if subj and not subj.lower().startswith("re:"):
             msg["Subject"] = f"Re: {subj}"

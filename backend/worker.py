@@ -13,12 +13,11 @@ from graph.graph_builder import build_graph
 from graph.graph_executor import execute_graph, execute_normalized_ticket
 from integrations.gmail.poller import GmailNeedsReauthError, poll_once
 from integrations.registry import get_adapter
-from integrations.slack.adapter import SlackAdapter
+from integrations.slack.adapter import SlackInboundAdapter
 from integrations.slack.client import SlackNeedsReauth, SlackRateLimited, get_slack_client
 from integrations.slack.review_message import build_review_message_blocks
 from services.review_service import finalize_if_all_decided, get_ticket_review_context
 from tools import db_pool
-from tools.database.integrations import ticket_exists
 from tools.database.jobs import (
     claim_next_job,
     fail_or_dead_letter_job,
@@ -86,7 +85,7 @@ async def _process_slack_message_job(graph, tenant_id: UUID, payload: dict) -> N
         channel_id=channel_id,
         channel_name=channel_name,
     )
-    adapter = SlackAdapter(tenant_id=tenant_id, integration_id=integration_id)
+    adapter = SlackInboundAdapter(tenant_id=tenant_id, integration_id=integration_id)
     ticket = adapter.build_ticket_from_job(
         integration_id=integration_id,
         tenant_id=tenant_id,
@@ -97,6 +96,7 @@ async def _process_slack_message_job(graph, tenant_id: UUID, payload: dict) -> N
         sender_display_name=sender_display_name,
         channel_name=channel_name,
         source_resource_id=source_resource_id,
+        safety_flags=payload.get("safety_flags"),
     )
     await execute_normalized_ticket(graph, ticket)
 
@@ -185,8 +185,7 @@ async def process_one_job(graph, job: dict) -> None:
             raw = payload["raw"]
             adapter = get_adapter(source, tenant_id)
             ticket = adapter.parse_inbound(raw)
-            if not await ticket_exists(tenant_id, source, ticket.external_id):
-                await execute_normalized_ticket(graph, ticket)
+            await execute_normalized_ticket(graph, ticket)
         elif job_type == "process_ticket":
             await execute_graph(
                 graph=graph,
@@ -240,6 +239,7 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
     await init_db_pool()
     graph = build_graph()
     last_gmail_poll = 0.0
+    last_safety_prune = 0.0
 
     socket_task = None
     try:
@@ -256,6 +256,15 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
 
     try:
         while True:
+            now = asyncio.get_running_loop().time()
+            if now - last_safety_prune >= 3600:
+                last_safety_prune = now
+                try:
+                    from tools.database.inbound_safety import prune_inactive_buckets
+
+                    await prune_inactive_buckets()
+                except Exception:
+                    logger.exception("Inbound safety bucket cleanup failed")
             job = await claim_next_job()
             if job:
                 await process_one_job(graph, job)

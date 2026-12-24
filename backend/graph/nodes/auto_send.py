@@ -2,21 +2,16 @@ import logging
 
 from graph.assembler import message_fingerprint
 from graph.gate import verify_approval
+from graph.inbound_safety import unsafe_reply_reasons
 from graph.state.state import AgentState
 from integrations.base import NormalizedTicket
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
 from tools import db_pool
 from tools.database.outbound_log import log_outbound_send
-from tools.database.proposals import (
-    get_ticket_send_claim,
-    try_claim_ticket_send,
-    update_ticket_send_claim_status,
-)
-from tools.database.ticket_actions import (
-    mark_ticket_send_failed,
-    mark_ticket_send_recovered,
-    ticket_exists_by_id,
-)
+from tools.database.proposals import update_ticket_send_claim_status
+from tools.database.inbound_safety import record_safety_hold, reserve_outbound
+from tools.database.ticket_actions import mark_ticket_send_failed, mark_ticket_send_recovered
+
 
 logger = logging.getLogger(__name__)
 
@@ -68,39 +63,37 @@ async def auto_send_node(state: AgentState):
             source_meta=source_meta,
         )
 
-        # Claim the single send before calling the channel so a retry cannot send twice.
-        db_ready = db_pool.pool is not None
-        if ticket_id and tenant_id and db_ready:
-            existing_claim = await get_ticket_send_claim(ticket_id, tenant_id)
-            if existing_claim and existing_claim.get("status") in {"sent", "no_send"}:
-                logger.info("Send claim already finalized; skipping send | ticket_id=%s", ticket_id)
-                return {"auto_send_reason": "Reply was already sent."}
-            if existing_claim is None and await ticket_exists_by_id(ticket_id, tenant_id):
-                claimed = await try_claim_ticket_send(
-                    ticket_id=ticket_id,
-                    tenant_id=tenant_id,
-                    status="claimed",
-                    final_message=reply_text,
-                    final_hash=message_fingerprint(reply_text),
-                    claimed_by="auto_send",
-                )
-                if not claimed:
-                    return {"auto_send_reason": "Reply was already claimed; skipping send."}
+        if not ticket_id or not tenant_id or db_pool.pool is None:
+            return {"outbound_blocked": "missing_send_state", "outbound_sent": False}
+
+        reasons = unsafe_reply_reasons(reply_text, state.get("sender"))
+        if reasons:
+            await record_safety_hold(ticket_id, tenant_id, reasons, manual=True)
+            return {"outbound_blocked": reasons[0], "outbound_sent": False}
+
+        blocked = await reserve_outbound(ticket_id, tenant_id, reply_text, message_fingerprint(reply_text))
+        if blocked:
+            if blocked != "send_claim_unavailable":
+                await record_safety_hold(ticket_id, tenant_id, [blocked], manual=True)
+            return {"outbound_blocked": blocked, "outbound_sent": False}
 
         adapter = get_adapter(source, tenant_id)
         try:
             message_id = await adapter.send_reply(ticket, reply_text)
-        except Exception as exc:
-            if ticket_id and tenant_id and db_ready and await ticket_exists_by_id(ticket_id, tenant_id):
-                await mark_ticket_send_failed(ticket_id, tenant_id, f"{type(exc).__name__}: {exc}")
-            raise
+        except Exception:
+            logger.warning("Provider send outcome uncertain | ticket_id=%s source=%s", ticket_id, source)
+            message_id = None
 
-        if ticket_id and message_id:
-            await log_outbound_send(ticket_id=ticket_id, source=source, message_id=message_id)
-            if tenant_id and db_ready and await ticket_exists_by_id(ticket_id, tenant_id):
-                await update_ticket_send_claim_status(ticket_id, tenant_id, "sent")
-                await mark_ticket_send_recovered(ticket_id, tenant_id)
-        logger.info("Auto-sent reply | ticket_id=%s source=%s message_id=%s", ticket_id, source, message_id)
+        if not message_id:
+            await record_safety_hold(ticket_id, tenant_id, ["delivery_uncertain"], manual=True)
+            await mark_ticket_send_failed(ticket_id, tenant_id, "Provider delivery could not be confirmed.")
+            return {"outbound_blocked": "delivery_uncertain", "outbound_sent": False}
+
+        await log_outbound_send(ticket_id=ticket_id, source=source, message_id=message_id)
+        await update_ticket_send_claim_status(ticket_id, tenant_id, "sent")
+        await mark_ticket_send_recovered(ticket_id, tenant_id)
+        logger.info("Sent reply | ticket_id=%s source=%s message_id=%s", ticket_id, source, message_id)
+        return {"outbound_sent": True, "auto_send_reason": "Reply sent."}
 
     return {
         "auto_send_reason": "Auto sending the ticket. Because the decision is auto_send"

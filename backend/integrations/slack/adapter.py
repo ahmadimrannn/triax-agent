@@ -105,7 +105,7 @@ class SlackAdapter(ChannelAdapter):
     def parse_inbound(self, raw: dict[str, Any]) -> NormalizedTicket:
         event = raw.get("event") if "event" in raw else raw
         external_id = str(raw.get("event_id") or event["ts"])
-        thread_ref = str(event.get("ts") or event.get("thread_ts") or "")
+        thread_ref = str(event.get("thread_ts") or event.get("ts") or "")
         has_attachments = bool(event.get("files"))
         text_body = (event.get("text") or "").strip()
         if not text_body and has_attachments:
@@ -125,8 +125,10 @@ class SlackAdapter(ChannelAdapter):
             has_attachments=has_attachments,
             metadata={"channel_id": channel_id},
             source_integration_id=self._integration_id,
-            external_thread_id=str(event.get("ts") or "") or None,
+            external_thread_id=thread_ref or None,
             source_meta={"channel_id": channel_id},
+            safety_context={"native_thread": f"{channel_id}:{thread_ref}"}
+            if channel_id and thread_ref else {},
         )
 
     def build_ticket_from_job(
@@ -141,6 +143,7 @@ class SlackAdapter(ChannelAdapter):
         sender_display_name: str,
         channel_name: str,
         source_resource_id: UUID | None = None,
+        safety_flags: list[str] | None = None,
     ) -> NormalizedTicket:
         """Build the Slack NormalizedTicket for a worker `slack_message` job."""
         external_ticket_id = f"{channel_id}:{ts}"
@@ -155,6 +158,10 @@ class SlackAdapter(ChannelAdapter):
             subject="",
             body=text,
             has_attachments=False,
+            safety_context={
+                "native_thread": f"{channel_id}:{ts}", "flags": safety_flags or [],
+                "sender_id": slack_user_id,
+            },
             metadata={"channel_id": channel_id, "thread_ts": ts, "slack_user_id": slack_user_id},
             source_integration_id=integration_id,
             source_resource_id=source_resource_id,
@@ -227,3 +234,7 @@ class SlackAdapter(ChannelAdapter):
             text=text,
             blocks=[{"type": "section", "text": {"type": "mrkdwn", "text": text}}],
         )
+
+
+# Capture mode substitutes outbound adapters. Ingress still uses real normalization.
+SlackInboundAdapter = SlackAdapter

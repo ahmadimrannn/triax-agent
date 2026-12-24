@@ -5,7 +5,9 @@ from uuid import UUID
 
 from graph.assembler import assemble_ticket_reply, message_fingerprint
 from graph.graph_executor import resume_graph
+from graph.inbound_safety import unsafe_reply_reasons
 from tools.db_pool import fetch_all, fetch_one
+from tools.database.inbound_safety import record_safety_hold
 from tools.database.jobs import enqueue_job
 from tools.database.proposals import (
     finalize_ticket_send_state,
@@ -224,6 +226,14 @@ async def finalize_if_all_decided(
         tenant_config=cfg.model_dump(),
     )
     final_hash = message_fingerprint(final_message) if final_message else ""
+    if final_message:
+        ticket = await fetch_one(
+            "SELECT sender FROM tickets WHERE id = %s AND tenant_id = %s", (ticket_id, tenant_id)
+        )
+        unsafe = unsafe_reply_reasons(final_message, (ticket or {}).get("sender"))
+        if unsafe:
+            await record_safety_hold(ticket_id, tenant_id, unsafe)
+            raise ReviewDecisionError(422, "The assembled reply failed its safety check. Edit the draft before sending.")
     claim_status = "claimed" if final_message else "no_send"
 
     claimed = await try_claim_ticket_send(
@@ -264,12 +274,22 @@ async def finalize_if_all_decided(
             use_final_message=True,
         )
 
+    sent = bool(final_message and (resumed or {}).get("outbound_sent"))
+    if final_message and not sent and cfg.mode != "shadow":
+        blocked = (resumed or {}).get("outbound_blocked") or "send_not_confirmed"
+        if blocked not in {"send_claim_unavailable", "delivery_uncertain"}:
+            await record_safety_hold(ticket_id, tenant_id, [blocked], manual=True)
+        return {
+            "ok": True, "ticket_id": str(ticket_id), "all_decided": True,
+            "sent": False, "outbound_blocked": blocked, "resumed": bool(resumed),
+        }
+
     await finalize_ticket_send_state(
         ticket_id=ticket_id,
         tenant_id=tenant_id,
         ticket_status=target_status,
         decisions_by_issue=decisions,
-        claim_status="sent" if final_message else "no_send",
+        claim_status="sent" if sent else "no_send",
     )
 
     return {
@@ -277,7 +297,7 @@ async def finalize_if_all_decided(
         "ticket_id": str(ticket_id),
         "all_decided": True,
         "already_claimed": False,
-        "sent": bool(final_message),
+        "sent": sent,
         "ticket_status": target_status,
         "final_message": final_message,
         "final_hash": final_hash,

@@ -171,6 +171,10 @@ async def test_reviewer_edit_recomputes_hash_and_auto_sends_edited_text():
         patch("graph.nodes.auto_send.ADAPTER_REGISTRY", {"webhook": FakeAdapter}),
         patch("graph.nodes.auto_send.get_adapter", return_value=FakeAdapter()),
         patch("graph.nodes.auto_send.log_outbound_send", new=AsyncMock()),
+        patch("graph.nodes.auto_send.db_pool.pool", object()),
+        patch("graph.nodes.auto_send.reserve_outbound", new=AsyncMock(return_value=None)),
+        patch("graph.nodes.auto_send.update_ticket_send_claim_status", new=AsyncMock()),
+        patch("graph.nodes.auto_send.mark_ticket_send_recovered", new=AsyncMock()),
     ):
         await auto_send_node(new_state)
 

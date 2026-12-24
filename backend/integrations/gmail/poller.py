@@ -81,20 +81,26 @@ async def poll_once(
         external_id = raw["id"]
 
         skip, reason = adapter.should_skip_message(raw, own_email=own_email)
-        if skip:
+        if skip and reason in {"sent_label", "own_email"}:
             logger.info("Skipping Gmail message %s (%s)", external_id, reason)
             stats["skipped_filtered"] += 1
             continue
 
         if await ticket_exists(tenant_id, "gmail", external_id):
-            logger.info("Skipping already-processed Gmail message %s", external_id)
-            stats["skipped_duplicate"] += 1
-            continue
+            from tools.database.inbound_safety import needs_intake_recovery
+            if not await needs_intake_recovery(tenant_id, "gmail", external_id):
+                logger.info("Skipping already-processed Gmail message %s", external_id)
+                stats["skipped_duplicate"] += 1
+                continue
 
+        raw = {**raw, "_triax_gmail_account": str(integration.get("id") or own_email or "")}
         ticket = adapter.parse_inbound(raw)
         try:
-            await execute_normalized_ticket(graph, ticket)
-            stats["ingested"] += 1
+            result = await execute_normalized_ticket(graph, ticket)
+            if isinstance(result, dict) and (result.get("intake_safety") or {}).get("disposition") in {"ignored", "ignored_spam"}:
+                stats["skipped_filtered"] += 1
+            else:
+                stats["ingested"] += 1
         except RuntimeError as exc:
             if isinstance(exc.__cause__, psycopg.errors.UniqueViolation):
                 logger.info("Concurrent duplicate ignored for Gmail message %s", external_id)

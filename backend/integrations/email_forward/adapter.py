@@ -43,6 +43,10 @@ class EmailForwardAdapter(ChannelAdapter):
         return hmac.compare_digest(expected, sig)
 
     def parse_inbound(self, raw: dict[str, Any]) -> NormalizedTicket:
+        import re
+
+        from graph.inbound_safety import email_safety_signals
+
         text_body = (raw.get("TextBody") or raw.get("text") or "").strip()
         if not text_body and (raw.get("HtmlBody") or raw.get("html")):
             soup = BeautifulSoup(raw.get("HtmlBody") or raw.get("html") or "", "html.parser")
@@ -54,6 +58,19 @@ class EmailForwardAdapter(ChannelAdapter):
             text_body = "[Customer sent an attachment with no text]"
 
         msg_id = str(raw.get("MessageID") or raw.get("message_id") or raw.get("id") or "")
+        raw_headers = raw.get("Headers") or raw.get("headers") or {}
+        if isinstance(raw_headers, list):
+            raw_headers = {
+                str(item.get("Name") or item.get("name") or ""): str(item.get("Value") or item.get("value") or "")
+                for item in raw_headers if isinstance(item, dict)
+            }
+        headers = {str(key).lower(): str(value) for key, value in raw_headers.items()} if isinstance(raw_headers, dict) else {}
+        refs = " ".join(str(value or "") for value in (
+            raw.get("InReplyTo"), raw.get("References"), headers.get("in-reply-to"), headers.get("references"),
+        ))
+        references = re.findall(r"<[^<>\s]{1,317}>", refs[:8000])
+        message_id = headers.get("message-id") or str(raw.get("MessageIDHeader") or "")
+        message_ref = message_id if re.fullmatch(r"<[^<>\s]{1,317}>", message_id) else None
         return NormalizedTicket(
             tenant_id=self.tenant_id,
             source="email_forward",
@@ -68,9 +85,10 @@ class EmailForwardAdapter(ChannelAdapter):
                 "references_header": str(raw.get("References") or ""),
                 "reply_to": str(raw.get("ReplyTo") or ""),
             },
+            safety_context={"flags": email_safety_signals(headers), "message_ref": message_ref,
+                            "references": references},
         )
 
-    @with_resilience()
     async def send_reply(self, ticket: NormalizedTicket, text: str) -> str | None:
         api_key = os.getenv("RESEND_API_KEY", "")
         from_email = os.getenv("RESEND_FROM_EMAIL", "Triax Support <support@triax.app>")
@@ -79,7 +97,7 @@ class EmailForwardAdapter(ChannelAdapter):
         resend.api_key = api_key
         subj = ticket.subject.strip()
         reply_subj = subj if subj.lower().startswith("re:") else (f"Re: {subj}" if subj else "Re: Your support request")
-        headers = {}
+        headers = {"Auto-Submitted": "auto-replied"}
         msg_id_hdr = (ticket.metadata or {}).get("message_id_header", "")
         if msg_id_hdr:
             headers["In-Reply-To"] = msg_id_hdr
