@@ -31,6 +31,7 @@ async def execute_graph(
     external_ticket_id: str | None = None,
     external_thread_id: str | None = None,
     source_meta: dict[str, Any] | None = None,
+    safety_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
 
     active_thread_id = thread_id or str(uuid.uuid4())
@@ -52,6 +53,7 @@ async def execute_graph(
         "external_ticket_id": external_ticket_id,
         "external_thread_id": external_thread_id,
         "source_meta": source_meta or {},
+        "safety_context": safety_context or {},
 
         "ticket_id": "",
         "tenant_name": "",
@@ -159,6 +161,7 @@ async def execute_normalized_ticket(
         external_ticket_id=ticket.external_ticket_id,
         external_thread_id=ticket.external_thread_id,
         source_meta=ticket.source_meta,
+        safety_context=ticket.safety_context,
     )
 
 

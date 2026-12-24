@@ -35,6 +35,11 @@ class AgentState(TypedDict):
     external_ticket_id: str | None
     external_thread_id: str | None
     source_meta: dict[str, Any]
+    safety_context: dict[str, Any]
+    intake_safety: dict[str, Any]
+    intake_proceed: bool
+    outbound_sent: bool
+    outbound_blocked: str
 
     ticket_id: UUID
     tenant_name: str

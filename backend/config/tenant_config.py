@@ -27,6 +27,10 @@ DEFAULT_ESCALATION_KEYWORDS = [
     "legal",
     "gdpr",
     "refund",
+    "cancel account",
+    "delete my account",
+    "data deletion",
+    "outage",
 ]
 
 
@@ -39,6 +43,10 @@ class TenantConfig(BaseModel):
     retrieval_max_distance: float = MAX_DISTANCE
     vip_senders: list[str] = Field(default_factory=list)
     escalation_keywords: list[str] = Field(default_factory=lambda: list(DEFAULT_ESCALATION_KEYWORDS))
+    inbound_sender_per_minute: int = Field(default=3, ge=1, le=60)
+    inbound_sender_burst: int = Field(default=3, ge=1, le=60)
+    inbound_tenant_per_minute: int = Field(default=12, ge=1, le=300)
+    inbound_tenant_burst: int = Field(default=12, ge=1, le=300)
     tone: str = ""
     greeting: str = "Hi there,"
     sign_off: str = ""
