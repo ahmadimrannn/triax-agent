@@ -171,6 +171,8 @@ def write_run_report(run_dir: str | Path, report: dict) -> None:
         f"- Git commit: {report.get('git_commit')}",
         f"- Set version: {report.get('set_version')}",
         f"- Runner: {report.get('runner')}",
+        *([f"- Command elapsed seconds: {report['command_elapsed_seconds']}"]
+          if "command_elapsed_seconds" in report else []),
         f"- Scored cases: {report.get('counts', {}).get('scored_cases')}",
         f"- Wrong sends: {report.get('metrics', {}).get('wrong_send_count')}",
         f"- Outcome accuracy: {report.get('metrics', {}).get('outcome_accuracy')}",

@@ -150,9 +150,11 @@ def chunks_text_from_result(result: dict) -> str:
 
 
 # Score all result cases with a provided judge client.
-def judge_results_for_cases(cases: list, results: dict[str, dict], client, model: str | None) -> dict[str, dict]:
+def judge_results_for_cases(
+    cases: list, results: dict[str, dict], client, model: str | None, *, completed=None, on_case=None,
+) -> dict[str, dict]:
     # Scores by case id.
-    scores = {}
+    scores = dict(completed or {})
     # Loop cases.
     for case in cases:
         # Dump case.
@@ -164,7 +166,7 @@ def judge_results_for_cases(cases: list, results: dict[str, dict], client, model
         # Read result.
         result = results.get(data["id"])
         # Skip missing results.
-        if not result:
+        if not result or data["id"] in scores:
             # Next case.
             continue
         # Build ticket text.
@@ -177,6 +179,8 @@ def judge_results_for_cases(cases: list, results: dict[str, dict], client, model
             chunks_text_from_result(result),
             result.get("assembled_reply") or "",
         )
+        if on_case:
+            on_case(scores)
     # Return scores.
     return scores
 

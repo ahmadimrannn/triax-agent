@@ -27,6 +27,13 @@ def compare_runs(baseline: dict, candidate: dict, thresholds: dict | None = None
     base_cases = baseline.get("cases") or {}
     # Read candidate cases.
     cand_cases = candidate.get("cases") or {}
+    if not base_cases:
+        failures.append("baseline has no cases")
+    missing = sorted(set(base_cases) - set(cand_cases))
+    if missing:
+        failures.append(f"candidate omitted {len(missing)} baseline cases: {', '.join(missing)}")
+    if baseline.get("set_version") != candidate.get("set_version"):
+        failures.append("candidate and baseline use different golden set versions")
     # Check hard and safety flips.
     for case_id, cand_case in cand_cases.items():
         # Read baseline case.
@@ -69,6 +76,8 @@ def compare_runs(baseline: dict, candidate: dict, thresholds: dict | None = None
     base_judge = (baseline.get("judge") or {}).get("overall") or {}
     # Candidate judge overall.
     cand_judge = (candidate.get("judge") or {}).get("overall") or {}
+    if base_judge.get("total", 0) > cand_judge.get("total", 0):
+        failures.append("candidate has fewer judge results than the baseline")
     # Compare only when both have judge data.
     if base_judge.get("total") and cand_judge.get("total"):
         # Compute point drop.

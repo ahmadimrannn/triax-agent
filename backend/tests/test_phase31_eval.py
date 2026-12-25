@@ -585,6 +585,12 @@ def test_compare_fails_planted_regression_and_passes_identical():
     # Check.
     assert compare_runs(baseline, dim_drop)["status"] == "FAIL"
 
+    missing = {"cases": {}, "metrics": {}, "judge": {}}
+    result = compare_runs(baseline, missing)
+    assert result["status"] == "FAIL"
+    assert any("omitted 1" in reason for reason in result["failures"])
+    assert any("fewer judge results" in reason for reason in result["failures"])
+
 
 # Parity detects planted difference.
 def test_parity_detects_planted_difference(tmp_path, monkeypatch):

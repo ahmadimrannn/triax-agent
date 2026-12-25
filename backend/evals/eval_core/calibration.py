@@ -3,6 +3,7 @@ import random
 from pathlib import Path
 
 from evals.eval_core.judge import chunks_text_from_result, judge_case, make_faulty_replies
+from evals.eval_core.scoring import case_scored
 
 # Calibration files.
 GOLDEN_DIR = Path(__file__).resolve().parents[1] / "golden"
@@ -11,9 +12,13 @@ LABELS_PATH = GOLDEN_DIR / "calibration_labels.json"
 
 
 # Select 40 reviewed cases stratified into dev 15 and test 25.
-def select_calibration_cases(cases: list, *, output_path: str | Path | None = None, seed: int = 31) -> list[dict]:
-    # Filter reviewed or fixed.
-    reviewed = [c for c in cases if c.review_status in {"reviewed", "fixed"}]
+def select_calibration_cases(
+    cases: list, *, output_path: str | Path | None = None, seed: int = 31, results: dict | None = None,
+) -> list[dict]:
+    reviewed = [
+        case for case in cases
+        if case_scored(case)[0] and (results is None or (results.get(case.id) or {}).get("assembled_reply"))
+    ]
     # Group by category.
     groups = {}
     # Loop reviewed.

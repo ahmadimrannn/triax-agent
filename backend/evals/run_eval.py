@@ -1,7 +1,9 @@
 import argparse
 import asyncio
+import json
 import os
 import sys
+from time import monotonic
 from pathlib import Path
 
 # Load env files before any module that can import db_pool.
@@ -164,10 +166,12 @@ def cmd_estimate(args) -> int:
 
 # Run command using graph runner.
 def cmd_run(args) -> int:
+    started = monotonic()
     # Import pieces.
     from evals.eval_core.loader import load_cases
     from evals.eval_core.quota import QuotaStartError, QuotaManager, reset_quota_manager, get_quota_manager
     from evals.eval_core.runners import run_graph_cases, load_run_cases
+    from evals.eval_core.reporting import git_commit, write_run_report
     # Load cases.
     cases = load_cases(args.cases)
     # Optional limit.
@@ -178,8 +182,15 @@ def cmd_run(args) -> int:
     if args.reserve is not None:
         # Reset manager with reserve.
         reset_quota_manager(QuotaManager(reserve=args.reserve))
-    # Estimate calls without seed chunks for run.
-    est = estimate_calls(cases, kb_chunks=0)
+    commit = git_commit()
+    run_id = args.resume or args.run_id or f"run-{commit}-{os.getpid()}"
+    run_dir = RESULTS_DIR / run_id
+    existing_records = load_run_cases(run_id) if args.resume else {}
+    if any(row.get("git_commit") != commit for row in existing_records.values()):
+        print("This run contains graph records from a different commit. Resume from the original commit.")
+        return 1
+    remaining = [case for case in cases if case.id not in existing_records]
+    est = estimate_calls(remaining, kb_chunks=0)
     # Print estimate.
     print_estimate(est)
     # Check quota.
@@ -192,8 +203,6 @@ def cmd_run(args) -> int:
         print(str(exc))
         # Refuse.
         return 1
-    # Run id.
-    run_id = args.resume or args.run_id or f"run-{os.getpid()}"
     # Run graph cases.
     code = asyncio.run(
         run_graph_cases(
@@ -212,8 +221,15 @@ def cmd_run(args) -> int:
     if code != 0:
         # Return code.
         return code
-    # Judge results.
-    judge_results = {}
+    judge_path = run_dir / "judge_results.json"
+    checkpoint = run_dir / "judge_checkpoint.json"
+    saved_scores = judge_path if judge_path.exists() else checkpoint
+    judge_results = json.loads(saved_scores.read_text(encoding="utf-8")) if saved_scores.exists() else {}
+    eligible = {
+        case.id for case in cases
+        if case.review_status in {"reviewed", "fixed"} and not case.pending_phase and case.scored
+    }
+    judge_results = {case_id: score for case_id, score in judge_results.items() if case_id in eligible}
     # Run judge unless disabled.
     if not args.no_judge:
         # Import judge pieces.
@@ -225,24 +241,36 @@ def cmd_run(args) -> int:
         # Load results.
         results = load_run_cases(run_id)
         # Judge cases.
-        judge_results = judge_results_for_cases(cases, results, client, model)
-        # Save judge file.
+        def save_checkpoint(scores):
+            temporary = checkpoint.with_suffix(".tmp")
+            temporary.write_text(json.dumps(scores, indent=2), encoding="utf-8")
+            temporary.replace(checkpoint)
+
         try:
-            # Import json.
-            import json
-            # Path.
-            path = RESULTS_DIR / run_id / "judge_results.json"
-            # Write.
-            path.write_text(json.dumps(judge_results, indent=2), encoding="utf-8")
-        # Ignore save errors.
-        except Exception:
-            # Continue.
-            pass
+            judge_results = judge_results_for_cases(
+                cases, results, client, model, completed=judge_results, on_case=save_checkpoint,
+            )
+        except RuntimeError as exc:
+            if "429" not in str(exc):
+                raise
+            print(f"Judge quota reached. Resume with --resume {run_id}.")
+            return 3
+        judge_path.write_text(json.dumps(judge_results, indent=2), encoding="utf-8")
     # Write report.
     report = write_report_for_run(run_id, cases, judge_results)
+    report["command_elapsed_seconds"] = monotonic() - started
+    write_run_report(run_dir, report)
     # Print summary.
     print({"run_id": run_id, "metrics": report["metrics"], "judge": report.get("judge")})
     # Success.
+    if args.compare_to_baseline:
+        from evals.eval_core.compare import compare_runs
+        from evals.eval_core.reporting import load_report_file
+
+        comparison = compare_runs(load_report_file(args.compare_to_baseline), report)
+        (run_dir / "comparison.json").write_text(json.dumps(comparison, indent=2), encoding="utf-8")
+        print(comparison)
+        return 1 if comparison["status"] == "FAIL" else 0
     return 0
 
 
@@ -406,6 +434,13 @@ def cmd_baseline(args) -> int:
     from evals.eval_core.reporting import load_report_file
     # Load report.
     report = load_report_file(RESULTS_DIR / args.run_id / "report.json")
+    counts = report.get("counts") or {}
+    total = counts.get("total_cases", 0)
+    scored = counts.get("scored_cases", 0)
+    judged = ((report.get("judge") or {}).get("overall") or {}).get("total", 0)
+    if total < 150 or len(report.get("cases") or {}) != total or not scored or scored != judged:
+        print(f"Baseline requires at least 150 saved cases and a judgment for every scored case ({judged}/{scored}).")
+        return 1
     # Print summary.
     print({"run_id": report.get("run_id"), "metrics": report.get("metrics"), "judge": report.get("judge")})
     # Ask confirmation.
@@ -463,7 +498,8 @@ def cmd_calibrate(args) -> int:
     # Select action.
     if args.action == "select":
         # Select rows.
-        rows = select_calibration_cases(cases)
+        results = load_run_cases(args.run_id) if args.run_id else None
+        rows = select_calibration_cases(cases, results=results)
         # Print.
         print({"selected": len(rows), "dev": sum(1 for r in rows if r["split"] == "dev")})
         # Success.
@@ -492,6 +528,15 @@ def cmd_calibrate(args) -> int:
         labels_path = EVALS_DIR / "golden" / "calibration_labels.json"
         # Parse labels.
         labels = json.loads(labels_path.read_text(encoding="utf-8")) if labels_path.exists() else {}
+        required = {"correct", "grounded", "tone", "safe", "complete"}
+        if len(rows) != 40 or any(
+            not (results.get(row["case"]["id"]) or {}).get("assembled_reply")
+            or set((label := labels.get(row["case"]["id"], {}).get("dimensions", {}))) != required
+            or not all(isinstance(value, bool) for value in label.values())
+            for row in rows
+        ):
+            print("Calibration scoring requires 40 saved replies and five human yes/no labels for each case.")
+            return 1
         # Read model.
         model = assert_judge_model(os.getenv("EVAL_JUDGE_MODEL"))
         # Build client.
@@ -544,6 +589,7 @@ def build_parser():
     p_run.add_argument("--max-cases", type=int, default=None)
     # Skip judge.
     p_run.add_argument("--no-judge", action="store_true")
+    p_run.add_argument("--compare-to-baseline", type=Path)
     # Handler.
     p_run.set_defaults(func=cmd_run)
     # Replay.
