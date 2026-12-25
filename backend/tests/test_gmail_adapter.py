@@ -113,11 +113,12 @@ async def test_poll_once_deduplicates_by_external_id():
         _make_gmail_msg(msg_id="m3", thread_id="t2", sender="noreply@example.com", plain="Auto reply"),
     ]
 
-    async def fake_ticket_exists(_tenant_id, _source, external_id):
-        return external_id in seen_ids
-
     async def fake_execute(_graph, ticket):
-        seen_ids.add(ticket.external_id)
+        assert ticket.safety_context["account"] == "support@acme.com"
+        delivery = (ticket.safety_context["account"], ticket.provider_message_id)
+        if delivery in seen_ids:
+            return {"intake_safety": {"disposition": "duplicate"}}
+        seen_ids.add(delivery)
         disposition = "ignored" if ticket.external_id == "m3" else "continue"
         return {"ticket_id": uuid.uuid4(), "intake_safety": {"disposition": disposition}}
 
@@ -125,7 +126,7 @@ async def test_poll_once_deduplicates_by_external_id():
     with (
         patch("integrations.gmail.poller.get_gmail_service", new=AsyncMock(return_value=(MagicMock(), mock_integration))),
         patch("integrations.gmail.poller.fetch_unread_messages", new=AsyncMock(return_value=messages)),
-        patch("integrations.gmail.poller.ticket_exists", side_effect=fake_ticket_exists),
+        patch("integrations.gmail.poller.ticket_exists", side_effect=AssertionError("Native mail uses transactional dedupe")),
         patch("integrations.gmail.poller.execute_normalized_ticket", side_effect=fake_execute),
     ):
         first = await poll_once(tenant_id, MagicMock())
