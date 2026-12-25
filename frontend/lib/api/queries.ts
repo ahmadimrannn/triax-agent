@@ -50,13 +50,15 @@ export function useDecideReview() {
       action,
       edited_text,
       reject_reason,
+      review_ref,
     }: {
       ticketId: string;
       issue_id: string;
       action: "approve" | "reject";
       edited_text?: string;
       reject_reason?: string;
-    }) => apiClient.decideReview(ticketId, { issue_id, action, edited_text, reject_reason }),
+      review_ref?: string;
+    }) => apiClient.decideReview(ticketId, { issue_id, action, edited_text, reject_reason, review_ref }),
     onSettled: (_data, _err, vars) => {
       qc.invalidateQueries({ queryKey: queryKeys.reviewQueue });
       qc.invalidateQueries({ queryKey: queryKeys.reviewPreview(vars.ticketId) });

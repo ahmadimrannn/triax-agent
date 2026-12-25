@@ -54,8 +54,14 @@ async def _process_slack_message_job(graph, tenant_id: UUID, payload: dict) -> N
 
     client = get_slack_client()
     sender_display_name = slack_user_id
+    internal_author = False
     try:
         user = await client.users_info(integration_id, slack_user_id)
+        internal_author = (
+            user.get("team_id") == integration.get("external_account_id")
+            and bool(user.get("team_id"))
+            and not user.get("is_stranger")
+        )
         profile = user.get("profile") or {}
         display = (
             profile.get("display_name")
@@ -97,6 +103,10 @@ async def _process_slack_message_job(graph, tenant_id: UUID, payload: dict) -> N
         channel_name=channel_name,
         source_resource_id=source_resource_id,
         safety_flags=payload.get("safety_flags"),
+        thread_ts=payload.get("thread_ts"),
+        event_ts=payload.get("event_ts"),
+        excluded_reason=payload.get("excluded_reason"),
+        internal_author=internal_author,
     )
     await execute_normalized_ticket(graph, ticket)
 
@@ -158,6 +168,8 @@ async def _process_slack_review_refresh_job(graph, tenant_id: UUID, payload: dic
         "reply_sent_at": reply_sent_at,
         "finalized_no_send": finalized_no_send,
     }
+    if proposals:
+        state.update(turn_id=proposals[0].get("turn_id"), turn_revision=proposals[0].get("turn_revision"))
     blocks, fallback = build_review_message_blocks(state)
 
     integration_id = review_message.get("integration_id") or ticket.get("source_integration_id")

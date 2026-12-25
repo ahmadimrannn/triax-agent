@@ -180,16 +180,54 @@ async def record_safety_hold(ticket_id, tenant_id, reasons, *, manual=False):
     )
 
 
+async def reserve_send_attempt(cur, ticket_id, tenant_id, scope, conversation, turn_id=None, attempt_no=1):
+    # A reopened ticket has a different row lock but uses the same daily budget.
+    await cur.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 33))",
+        (_key(tenant_id, scope, conversation),),
+    )
+    await cur.execute(
+        """
+        SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date AS today,
+               EXISTS (
+                   SELECT 1 FROM safety_send_attempts
+                   WHERE (turn_id = %s AND attempt_no = %s)
+                      OR (ticket_id = %s AND turn_id IS NULL AND %s::uuid IS NULL)
+               ) AS attempted
+        """,
+        (turn_id, attempt_no, ticket_id, turn_id),
+    )
+    reservation = await cur.fetchone()
+    if reservation["attempted"]:
+        return "send_claim_unavailable"
+    await cur.execute(
+        """SELECT count(*) AS attempts FROM safety_send_attempts
+           WHERE tenant_id = %s AND source_scope = %s AND conversation = %s AND reply_day = %s""",
+        (tenant_id, scope, conversation, reservation["today"]),
+    )
+    if (await cur.fetchone())["attempts"] >= 5:
+        return "thread_reply_cap"
+    await cur.execute(
+        """INSERT INTO safety_send_attempts (
+               ticket_id, tenant_id, source_scope, conversation, reply_day, turn_id, attempt_no
+           ) VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+        (ticket_id, tenant_id, scope, conversation, reservation["today"], turn_id, attempt_no),
+    )
+    return None
+
+
 async def reserve_outbound(ticket_id, tenant_id, final_text, final_hash):
     """Return None only to the single caller entitled to attempt delivery."""
     async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
         await cur.execute(
-            """SELECT safety_source_scope, safety_conversation, intake_safety FROM tickets
+            """SELECT safety_source_scope, safety_conversation, intake_safety, active_turn_id FROM tickets
                WHERE id = %s AND tenant_id = %s FOR UPDATE""", (ticket_id, tenant_id),
         )
         row = await cur.fetchone()
         if not row or not row["safety_conversation"] or not row["safety_source_scope"]:
             return "missing_conversation_key"
+        if row["active_turn_id"] and row["active_turn_id"] != ticket_id:
+            return "stale_turn"
         if (row["intake_safety"] or {}).get("disposition") != "continue":
             return "intake_blocks_send"
         await cur.execute(
@@ -199,15 +237,11 @@ async def reserve_outbound(ticket_id, tenant_id, final_text, final_hash):
         claim = await cur.fetchone()
         if claim and (claim["status"] != "claimed" or claim["final_hash"] != final_hash):
             return "send_claim_unavailable"
-        await cur.execute(
-            """INSERT INTO safety_send_attempts (ticket_id, tenant_id, source_scope, conversation, reply_day)
-               VALUES (%s, %s, %s, %s, (clock_timestamp() AT TIME ZONE 'UTC')::date)
-               ON CONFLICT DO NOTHING RETURNING ticket_id""",
-            (ticket_id, tenant_id, row["safety_source_scope"], row["safety_conversation"]),
+        blocked = await reserve_send_attempt(
+            cur, ticket_id, tenant_id, row["safety_source_scope"], row["safety_conversation"]
         )
-        if not await cur.fetchone():
-            await cur.execute("SELECT 1 FROM safety_send_attempts WHERE ticket_id = %s", (ticket_id,))
-            return "send_claim_unavailable" if await cur.fetchone() else "thread_reply_cap"
+        if blocked:
+            return blocked
         if not claim:
             await cur.execute(
                 """INSERT INTO ticket_send_claims (ticket_id, tenant_id, status, final_message, final_hash, claimed_by)

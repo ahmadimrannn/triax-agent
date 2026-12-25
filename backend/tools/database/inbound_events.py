@@ -89,12 +89,15 @@ async def record_slack_message_event_and_job(
     user_id: str,
     text: str,
     safety_flags: list[str] | None = None,
+    thread_ts: str | None = None,
+    event_ts: str | None = None,
+    excluded_reason: str | None = None,
 ) -> bool:
     """
     Write the Slack inbound dedupe row and the slack_message job row in one transaction.
     Returns True when both rows were written, False when this event was already seen.
     """
-    dedupe_key = f"{team_id}:{channel_id}:{ts}"
+    dedupe_key = f"{team_id}:{channel_id}:{event_ts or ts}"
     async with db_pool.get_db_connection() as conn:
         async with conn.transaction():
             async with conn.cursor() as cur:
@@ -125,6 +128,12 @@ async def record_slack_message_event_and_job(
                 }
                 if safety_flags:
                     job_payload["safety_flags"] = safety_flags
+                if thread_ts:
+                    job_payload["thread_ts"] = thread_ts
+                if event_ts:
+                    job_payload["event_ts"] = event_ts
+                if excluded_reason:
+                    job_payload["excluded_reason"] = excluded_reason
                 await cur.execute(
                     """
                     INSERT INTO jobs (

@@ -9,6 +9,7 @@ from graph.schemas.schemas import TriageAgentSchema
 from graph.prompts.prompts import generate_triage_agent_prompt
 # Import the deterministic intent guard.
 from graph.intent_guard import apply_intent_guard
+from tools.database.conversations import persist_turn_issues
 
 from tools.database.ticket_actions import (
     get_ticket_id_by_external_ticket,
@@ -67,6 +68,9 @@ async def triage_agent_node(state: AgentState):
         ticket_text,
         categories=tenant_cfg.categories,
         scope_description=tenant_cfg.scope_description,
+        recent_messages=state.get("recent_messages"),
+        pending_question=state.get("pending_question"),
+        required_field=state.get("required_field"),
     )
 
     token_usage: dict[str, int] = {}
@@ -109,7 +113,9 @@ async def triage_agent_node(state: AgentState):
 
     try:
         ticket_id = state.get("ticket_id") if state.get("intake_proceed") else None
-        if ticket_id:
+        if state.get("turn_id"):
+            await persist_turn_issues(state, primary, issues)
+        elif ticket_id:
             await update_admitted_ticket(ticket_id, tenant_id, primary["category"], primary["urgency"])
         # Slack job retries reuse the existing ticket row instead of colliding on the unique index.
         if not ticket_id and source == "slack" and source_integration_id and external_ticket_id:
@@ -138,7 +144,7 @@ async def triage_agent_node(state: AgentState):
                 source_meta=source_meta,
             )
 
-        if not await ticket_has_issues(ticket_id, tenant_id):
+        if not state.get("turn_id") and not await ticket_has_issues(ticket_id, tenant_id):
             await write_ticket_issues(
                 ticket_id=ticket_id,
                 issues=issues
@@ -178,4 +184,5 @@ async def triage_agent_node(state: AgentState):
         "tenant_config": tenant_cfg.model_dump(),
         "language": response.language,
         "issues": issues,
+        "answers_pending_question": getattr(response, "answers_pending_question", False),
     }

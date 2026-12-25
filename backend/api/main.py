@@ -41,6 +41,7 @@ from api.slack_routes import router as slack_router
 from config.slack_config import validate_slack_config
 from graph.gate import normalize_uncovered_aspects
 from graph.graph_executor import execute_graph, execute_normalized_ticket, resume_graph
+from services.review_service import ReviewDecisionError, decide_turn_from_link
 from graph.graph_builder import build_graph
 from integrations.email_forward.adapter import EmailForwardAdapter
 from integrations.slack.adapter import SlackAdapter
@@ -414,6 +415,14 @@ async def decide_via_hmac_link(request: Request, token: str):
 
     action = claims["action"]
     new_status = "approved" if action == "approve" else "rejected"
+    if review_ref := claims.get("review_ref"):
+        try:
+            return await decide_turn_from_link(
+                graph=request.app.state.graph, ticket_id=ticket_id, tenant_id=tenant_id,
+                action=action, review_ref=review_ref, draft_hash=claims["draft_hash"],
+            )
+        except ReviewDecisionError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     claimed = await claim_proposal_decision(ticket_id, tenant_id, new_status, decided_by="email_link")
     if not claimed:

@@ -3,6 +3,7 @@ import base64
 import logging
 import os
 import re
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import parseaddr
 from typing import Any
@@ -151,13 +152,29 @@ class GmailAdapter(ChannelAdapter):
         from graph.inbound_safety import email_safety_signals
 
         flags = email_safety_signals(headers)
+        skipped, reason = self.should_skip_message(raw, raw.get("_triax_gmail_own_email"))
+        own = reason in {"sent_label", "own_email"}
+        system = own or (
+            skipped and (reason == "noreply_sender" or (reason or "").startswith("auto_submitted:"))
+        ) or (payload.get("mimeType") or "").lower() == "multipart/report"
+        if own or (system and not flags):
+            flags.append("system_sender")
         if "SPAM" in (raw.get("labelIds") or []):
             flags.append("provider_spam")
+        try:
+            provider_timestamp = datetime.fromtimestamp(int(raw["internalDate"]) / 1000, timezone.utc)
+        except (KeyError, ValueError, OverflowError, OSError, TypeError):
+            provider_timestamp = None
         return NormalizedTicket(
             tenant_id=self.tenant_id,
             source="gmail",
             external_id=raw["id"],
             thread_ref=raw.get("threadId"),
+            external_thread_id=raw.get("threadId"),
+            provider_message_id=raw["id"],
+            provider_timestamp=provider_timestamp,
+            sender_role="system" if system else "customer",
+            message_direction="outbound" if own else "inbound",
             sender=headers.get("from", "unknown"),
             subject=headers.get("subject", ""),
             body=cleaned_body,
@@ -165,16 +182,21 @@ class GmailAdapter(ChannelAdapter):
             metadata={
                 "message_id_header": headers.get("message-id", ""),
                 "references_header": headers.get("references", ""),
+                "mailbox_sender": raw.get("_triax_gmail_own_email"),
             },
             safety_context={
                 "native_thread": raw.get("threadId"), "flags": flags,
                 "account": raw.get("_triax_gmail_account"),
+                **({"excluded_reason": reason} if own else {}),
             },
         )
 
     async def send_reply(self, ticket: NormalizedTicket, text: str) -> str | None:
         """Send a threaded reply via Gmail API (threadId, In-Reply-To, References, Re: subject)."""
-        service, _ = await get_gmail_service(self.tenant_id)
+        service, integration = await get_gmail_service(self.tenant_id)
+        account = ticket.safety_context.get("account")
+        if account and account != str(integration.get("id") or integration.get("external_account_id") or ""):
+            raise RuntimeError("The registered Gmail mailbox changed after intake.")
 
         msg = EmailMessage()
         msg["To"] = ticket.sender

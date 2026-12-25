@@ -28,6 +28,7 @@ export interface ReviewerNote {
 
 export interface ReviewIssueItem {
   issue_id: string;
+  review_ref?: string | null;
   proposal_id: string;
   category: string;
   urgency: "low" | "medium" | "high" | "critical" | string;
@@ -135,17 +136,53 @@ export interface TokenUsageItem {
   created_at: string;
 }
 
+export interface ConversationMessage {
+  id: string;
+  ticket_id: string;
+  direction: "inbound" | "outbound";
+  sender_role: "customer" | "staff" | "system";
+  sender: string | null;
+  subject: string | null;
+  body: string | null;
+  provider_message_id: string | null;
+  provider_timestamp: string | null;
+  recorded_at: string;
+  admission: { disposition?: string; reasons?: string[] };
+}
+
+export interface ConversationPage {
+  messages: ConversationMessage[];
+  next_before: string | null;
+}
+
+export interface DeliveryEvidence {
+  status: "found" | "no_match" | "ambiguous" | "inconclusive";
+  lookup_id: string;
+  provider_message_id: string | null;
+  candidate_ids: string[];
+}
+
+export interface UnconfirmedDelivery {
+  turn_id: string;
+  claimed_at: string;
+  retry_eligible: boolean;
+}
+
 export interface TicketDetailResponse {
   ticket: TicketSummary & {
     external_id?: string | null;
     thread_ref?: string | null;
     thread_id?: string | null;
+    turn_status?: string | null;
+    pending_question?: string | null;
+    previous_ticket_id?: string | null;
     intake_safety?: {
       disposition: string;
       reasons: string[];
       send_reasons?: string[];
       excerpt?: string;
       retry_at?: string;
+      send_retry_at?: string;
       original_truncated?: boolean;
       handled_at?: string;
     } | null;
@@ -154,6 +191,8 @@ export interface TicketDetailResponse {
   proposals: TicketProposalItem[];
   outbound_log: OutboundLogItem[];
   token_usage: TokenUsageItem[];
+  transcript?: ConversationPage;
+  unconfirmed_deliveries?: UnconfirmedDelivery[];
 }
 
 export interface PlaygroundSubmitResponse {

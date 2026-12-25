@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { TicketThread } from "@/components/dashboard/ticket-thread";
 import { GroundingBadge, UrgencyBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useDecideReview, useReviewPreview, useReviewQueue } from "@/lib/api/queries";
+import { useDecideReview, useReviewPreview, useReviewQueue, useTicketDetail } from "@/lib/api/queries";
 import type { ReviewIssueItem, ReviewQueueTicket } from "@/lib/api/types";
 import { formatRelativeTime } from "@/lib/format";
 import {
@@ -85,6 +86,7 @@ export default function ReviewQueuePage() {
   }, [selected, activeIssueId]);
 
   const preview = useReviewPreview(selected?.ticket_id);
+  const ticketDetail = useTicketDetail(selected?.ticket_id ?? "");
 
   const handleSelectTicket = useCallback((ticketId: string) => {
     setSelectedTicketId(ticketId);
@@ -104,6 +106,7 @@ export default function ReviewQueuePage() {
         const res = await decideMutation.mutateAsync({
           ticketId: ticket.ticket_id,
           issue_id: issue.issue_id,
+          review_ref: issue.review_ref ?? undefined,
           action: "approve",
           edited_text: editedText !== undefined ? editedText : undefined,
         });
@@ -131,6 +134,7 @@ export default function ReviewQueuePage() {
       const res = await decideMutation.mutateAsync({
         ticketId: selected.ticket_id,
         issue_id: rejectTargetIssue.issue_id,
+        review_ref: rejectTargetIssue.review_ref ?? undefined,
         action: "reject",
         reject_reason: rejectReason.trim(),
       });
@@ -320,10 +324,10 @@ export default function ReviewQueuePage() {
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                          Customer message
+                          Conversation
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
-                          {selected.sender && (
+                          {!ticketDetail.data?.transcript?.messages.length && selected.sender && (
                             <span className="text-xs text-muted-foreground">{selected.sender}</span>
                           )}
                           {selected.ticket_source && (
@@ -343,12 +347,17 @@ export default function ReviewQueuePage() {
                           Reply will post to the Slack thread.
                         </p>
                       )}
-                      {selected.subject && (
+                      {!ticketDetail.data?.transcript?.messages.length && selected.subject && (
                         <p className="text-sm font-medium text-foreground">{selected.subject}</p>
                       )}
-                      <div className="rounded-lg border bg-muted/40 p-3.5 text-sm leading-relaxed whitespace-pre-wrap">
-                        {selected.ticket_body}
-                      </div>
+                      <TicketThread
+                        key={selected.ticket_id}
+                        ticketId={selected.ticket_id}
+                        page={ticketDetail.data?.transcript}
+                        fallback={selected.ticket_body}
+                        deliveries={ticketDetail.data?.unconfirmed_deliveries}
+                        refresh={() => { void ticketDetail.refetch(); }}
+                      />
                     </div>
 
                     {/* Per-issue cards */}
@@ -364,9 +373,9 @@ export default function ReviewQueuePage() {
 
                       {selected.issues.map((issue) => {
                         const isFocused = activeIssue?.issue_id === issue.issue_id;
-                        const isEditing = editingIssueId === issue.issue_id;
+                        const isEditing = editingIssueId === issue.proposal_id;
                         const currentEditText =
-                          editDraftMap[issue.issue_id] ?? issue.edited_text ?? issue.draft_text ?? "";
+                          editDraftMap[issue.proposal_id] ?? issue.edited_text ?? issue.draft_text ?? "";
                         const approvable = canApproveIssue(issue, isEditing ? currentEditText : issue.edited_text);
 
                         return (
@@ -448,7 +457,7 @@ export default function ReviewQueuePage() {
                                     onChange={(e) =>
                                       setEditDraftMap((prev) => ({
                                         ...prev,
-                                        [issue.issue_id]: e.target.value,
+                                        [issue.proposal_id]: e.target.value,
                                       }))
                                     }
                                     rows={4}
@@ -549,9 +558,9 @@ export default function ReviewQueuePage() {
                                     setActiveIssueId(issue.issue_id);
                                     setEditDraftMap((prev) => ({
                                       ...prev,
-                                      [issue.issue_id]: issue.edited_text ?? issue.draft_text ?? "",
+                                      [issue.proposal_id]: issue.edited_text ?? issue.draft_text ?? "",
                                     }));
-                                    setEditingIssueId(issue.issue_id);
+                                    setEditingIssueId(issue.proposal_id);
                                   }}
                                   className="gap-1.5"
                                 >

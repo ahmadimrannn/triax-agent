@@ -64,14 +64,16 @@ async def handle_slack_event_payload(payload: dict) -> dict:
         return {"ok": True}
 
     meta = integration.get("metadata") or {}
-    filter_payload = payload
-    if event_type == "app_mention":
-        # Treat mentions like top-level channel messages for the D6 filters.
-        filter_payload = {**payload, "event": {**event, "type": "message"}}
+    edited = event.get("message") if event.get("subtype") == "message_changed" else None
+    message = event
+    if isinstance(edited, dict):
+        message = {**edited, "channel": event.get("channel"), "channel_type": event.get("channel_type")}
+    filter_payload = {**payload, "event": {**message, "type": "message"}}
     skip, _reason = SlackInboundAdapter.should_skip_event(
         filter_payload,
         bot_user_id=str(meta.get("bot_user_id") or ""),
         review_channel_id=meta.get("review_channel_id"),
+        allow_thread_replies=True,
     )
     supported_bot = (
         skip and _reason == "bot_or_subtype" and bool(event.get("bot_id"))
@@ -84,12 +86,14 @@ async def handle_slack_event_payload(payload: dict) -> dict:
         return {"ok": True}
 
     channel_id = str(event.get("channel") or "")
-    ts = str(event.get("ts") or "")
-    user_id = str(event.get("user") or "")
+    ts = str(message.get("ts") or "")
+    thread_ts = str(message.get("thread_ts") or "")
+    event_ts = str(event.get("event_ts") or event.get("ts") or "") if edited else ts
+    user_id = str(message.get("user") or "")
     from graph.inbound_safety import MAX_TICKET_TEXT
 
-    text = str(event.get("text") or "")[:MAX_TICKET_TEXT + 1]
-    if not channel_id or not ts:
+    text = str(message.get("text") or "")[:MAX_TICKET_TEXT + 1]
+    if not channel_id or not ts or not event_ts or (edited and event_ts == ts):
         return {"ok": True}
 
     inserted = await record_slack_message_event_and_job(
@@ -101,6 +105,8 @@ async def handle_slack_event_payload(payload: dict) -> dict:
         user_id=user_id,
         text=text,
         **({"safety_flags": ["automated_reply"]} if supported_bot else {}),
+        **({"thread_ts": thread_ts} if thread_ts and thread_ts != ts else {}),
+        **({"event_ts": event_ts, "excluded_reason": "slack_message_edit"} if edited else {}),
     )
     if not inserted:
         return {"ok": True, "duplicate": True}
@@ -149,7 +155,7 @@ async def _handle_slack_block_actions(payload: dict, integration: dict) -> dict:
     issue_row = await db_pool.fetch_one(
         """
         SELECT 1
-        FROM proposals
+        FROM active_ticket_proposals
         WHERE ticket_id = %s AND issue_id = %s AND tenant_id = %s
         LIMIT 1
         """,
@@ -174,6 +180,7 @@ async def _handle_slack_block_actions(payload: dict, integration: dict) -> dict:
                 tenant_id=tenant_id,
                 action="approve",
                 decided_by=decided_by,
+                **({"review_ref": value["review_ref"]} if value.get("review_ref") else {}),
             )
         except ReviewDecisionError as exc:
             return ephemeral_response(exc.detail)
@@ -188,6 +195,7 @@ async def _handle_slack_block_actions(payload: dict, integration: dict) -> dict:
             "issue_id": issue_id,
             "channel_id": channel_id,
             "message_ts": message_ts,
+            **({"review_ref": value["review_ref"]} if value.get("review_ref") else {}),
         }
     )
     view = {
@@ -254,7 +262,7 @@ async def _handle_slack_view_submission(payload: dict, integration: dict) -> dic
         return None
     issue_row = await db_pool.fetch_one(
         """
-        SELECT 1 FROM proposals
+        SELECT 1 FROM active_ticket_proposals
         WHERE ticket_id = %s AND issue_id = %s AND tenant_id = %s
         LIMIT 1
         """,
@@ -271,6 +279,7 @@ async def _handle_slack_view_submission(payload: dict, integration: dict) -> dic
             action="reject",
             decided_by=f"slack:{user_id}",
             reject_reason=reason,
+            **({"review_ref": private["review_ref"]} if private.get("review_ref") else {}),
         )
     except ReviewDecisionError as exc:
         if exc.status_code == 409:

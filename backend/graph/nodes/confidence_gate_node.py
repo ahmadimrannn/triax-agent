@@ -5,6 +5,7 @@ from graph.gate import gate_node
 from graph.state.state import AgentState
 from tools.database.proposals import mark_proposals_would_auto_send
 from tools.database.inbound_safety import record_safety_hold
+from tools.database.conversations import record_turn_hold
 
 logger = logging.getLogger(__name__)
 
@@ -12,13 +13,24 @@ logger = logging.getLogger(__name__)
 async def confidence_gate_node(state: AgentState):
     result = gate_node(state)
     decision = result["gate_decision"]
+    if state.get("pending_question") and not state.get("answers_pending_question"):
+        decision = {
+            **decision, "route": "human_review", "reasons": [*decision.get("reasons", []), "clarification_not_answered"],
+        }
+        result = {"gate_decision": decision}
+    if state.get("clarification_field") and decision.get("route") != "human_review":
+        decision = {
+            **decision, "route": "human_review", "reasons": [*decision.get("reasons", []), "clarification_requires_review"],
+        }
+        result = {"gate_decision": decision}
     would_auto_send = decision.get("route") == "auto_send"
 
     tenant_id = state.get("tenant_id")
     ticket_id = state.get("ticket_id")
     if tenant_id and ticket_id:
         try:
-            await mark_proposals_would_auto_send(ticket_id, tenant_id, would_auto_send)
+            scope = {"turn_id": state["turn_id"], "turn_revision": state["turn_revision"]} if state.get("turn_id") else {}
+            await mark_proposals_would_auto_send(ticket_id, tenant_id, would_auto_send, **scope)
         except Exception:
             logger.debug("Skipped persisting would_auto_send", exc_info=True)
         if state.get("intake_proceed") and decision.get("route") == "human_review":
@@ -32,7 +44,10 @@ async def confidence_gate_node(state: AgentState):
             }
             reasons = [code for text, code in checks.items() if any(text in reason for reason in decision["reasons"])]
             if reasons:
-                await record_safety_hold(ticket_id, tenant_id, reasons)
+                if state.get("turn_id"):
+                    await record_turn_hold(state, reasons)
+                else:
+                    await record_safety_hold(ticket_id, tenant_id, reasons)
 
     mode = (state.get("tenant_config") or {}).get("mode", "auto")
     if mode == "assist" and decision.get("route") == "auto_send":

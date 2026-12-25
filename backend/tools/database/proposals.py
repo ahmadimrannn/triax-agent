@@ -28,6 +28,7 @@ async def get_ticket_thread_id(ticket_id: UUID, tenant_id: UUID) -> str | None:
         SELECT thread_id
         FROM tickets
         WHERE id = %s AND tenant_id = %s
+          AND (active_turn_id IS NULL OR active_turn_id = id)
         """,
         (ticket_id, tenant_id),
     )
@@ -39,6 +40,9 @@ async def mark_proposals_would_auto_send(
     ticket_id: UUID,
     tenant_id: UUID,
     would_auto_send: bool,
+    *,
+    turn_id: UUID | None = None,
+    turn_revision: int | None = None,
 ) -> None:
     """Record whether the gate would have auto-sent this ticket (used in Shadow/Assist reporting)."""
     await execute(
@@ -47,8 +51,10 @@ async def mark_proposals_would_auto_send(
         SET would_auto_send = %s,
             updated_at = now()
         WHERE ticket_id = %s AND tenant_id = %s
+          AND turn_revision IS NOT DISTINCT FROM %s
+          AND (%s::uuid IS NULL OR turn_id = %s::uuid)
         """,
-        (would_auto_send, ticket_id, tenant_id),
+        (would_auto_send, ticket_id, tenant_id, turn_revision, turn_id, turn_id),
     )
 
 
@@ -109,6 +115,8 @@ async def claim_proposal_decision(
             WHERE ticket_id = %s
               AND tenant_id = %s
               AND status = 'drafted'
+              AND turn_revision IS NULL
+              AND EXISTS (SELECT 1 FROM active_ticket_proposals p WHERE p.proposal_id = proposals.proposal_id)
             RETURNING proposal_id
             """,
             (new_status, decided_by, note, clean_edit, clean_edit, clean_edit, ticket_id, tenant_id),
@@ -126,6 +134,8 @@ async def claim_proposal_decision(
         WHERE ticket_id = %s
           AND tenant_id = %s
           AND status = 'drafted'
+          AND turn_revision IS NULL
+          AND EXISTS (SELECT 1 FROM active_ticket_proposals p WHERE p.proposal_id = proposals.proposal_id)
         RETURNING proposal_id
         """,
         (new_status, decided_by, note, ticket_id, tenant_id),
@@ -163,7 +173,7 @@ async def upsert_issue_decision(
             ticket_id, issue_id, tenant_id, decision, edited_text, reject_reason, decided_by, decided_at
         )
         VALUES (%s, %s, %s, %s, %s, %s, %s, now())
-        ON CONFLICT (ticket_id, issue_id) DO UPDATE SET
+        ON CONFLICT (ticket_id, issue_id) WHERE turn_revision IS NULL DO UPDATE SET
             decision = EXCLUDED.decision,
             edited_text = EXCLUDED.edited_text,
             reject_reason = EXCLUDED.reject_reason,
@@ -181,7 +191,7 @@ async def get_issue_decisions(ticket_id: UUID, tenant_id: UUID) -> dict[str, dic
     rows = await fetch_all(
         """
         SELECT issue_id, decision, edited_text, reject_reason, decided_by, decided_at
-        FROM issue_decisions
+        FROM active_ticket_issue_decisions
         WHERE ticket_id = %s AND tenant_id = %s
         ORDER BY issue_id ASC
         """,
@@ -196,7 +206,7 @@ async def get_ticket_send_claim(ticket_id: UUID, tenant_id: UUID) -> dict | None
     return await fetch_one(
         """
         SELECT ticket_id, tenant_id, status, final_message, final_hash, claimed_by, claimed_at
-        FROM ticket_send_claims
+        FROM active_ticket_claims
         WHERE ticket_id = %s AND tenant_id = %s
         """,
         (ticket_id, tenant_id),

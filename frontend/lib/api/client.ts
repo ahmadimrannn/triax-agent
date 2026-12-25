@@ -1,5 +1,7 @@
 import type {
   AdminProfile,
+  ConversationPage,
+  DeliveryEvidence,
   EvalRun,
   IntegrationInfo,
   KnowledgeDocument,
@@ -70,6 +72,7 @@ export const apiClient = {
       action: "approve" | "reject";
       edited_text?: string;
       reject_reason?: string;
+      review_ref?: string;
     }
   ) =>
     apiFetch<{
@@ -96,6 +99,22 @@ export const apiClient = {
 
   getTicketDetail: (ticketId: string) =>
     apiFetch<TicketDetailResponse>(`/dashboard/tickets/${ticketId}`),
+
+  getEarlierMessages: (ticketId: string, before: string) =>
+    apiFetch<ConversationPage>(`/dashboard/tickets/${ticketId}/messages?before=${encodeURIComponent(before)}`),
+
+  lookupDelivery: (ticketId: string, turnId: string) =>
+    apiFetch<DeliveryEvidence>(`/dashboard/tickets/${ticketId}/turns/${turnId}/lookup-delivery`, { method: "POST" }),
+
+  confirmDelivery: (ticketId: string, turnId: string, providerId: string) =>
+    apiFetch<{ ok: boolean }>(`/dashboard/tickets/${ticketId}/turns/${turnId}/confirm-delivery`, {
+      method: "POST", body: JSON.stringify({ provider_message_id: providerId }),
+    }),
+
+  retryDelivery: (ticketId: string, turnId: string, lookupId: string) =>
+    apiFetch<{ sent: boolean; reason: string | null }>(`/dashboard/tickets/${ticketId}/turns/${turnId}/retry-delivery`, {
+      method: "POST", body: JSON.stringify({ lookup_id: lookupId }),
+    }),
 
   markTicketHandled: (ticketId: string) =>
     apiFetch<{ ok: boolean }>(`/dashboard/tickets/${ticketId}/mark-handled`, { method: "POST" }),

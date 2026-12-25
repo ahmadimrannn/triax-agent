@@ -8,6 +8,9 @@ from graph.graph_executor import resume_graph
 from graph.inbound_safety import unsafe_reply_reasons
 from tools.db_pool import fetch_all, fetch_one
 from tools.database.inbound_safety import record_safety_hold
+from tools.database.conversations import (
+    active_turn_review, approval_ref, begin_turn_review, end_turn_review, record_turn_review_decision,
+)
 from tools.database.jobs import enqueue_job
 from tools.database.proposals import (
     finalize_ticket_send_state,
@@ -35,17 +38,17 @@ class ReviewDecisionError(Exception):
 async def _pending_proposals(ticket_id: UUID, tenant_id: UUID) -> list[dict[str, Any]]:
     return await fetch_all(
         """
-        SELECT p.issue_id, p.category, p.draft_text, p.grounding_status, p.reviewer_note,
+        SELECT p.issue_id, p.category, p.draft_text, p.grounding_status, p.reviewer_note, p.turn_id, p.turn_revision,
                ti.summary, ti.intent, ti.smalltalk_kind
-        FROM proposals p
+        FROM active_ticket_proposals p
         LEFT JOIN (
             SELECT
                 ti.ticket_id,
-                (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
+                COALESCE(ti.issue_id, (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at, ti.id) - 1)::text) AS issue_id,
                 ti.summary,
                 ti.intent,
                 ti.smalltalk_kind
-            FROM ticket_issues ti
+            FROM active_ticket_issues ti
             JOIN tickets t2 ON t2.id = ti.ticket_id
             WHERE t2.tenant_id = %s
         ) ti ON ti.ticket_id = p.ticket_id AND ti.issue_id = p.issue_id
@@ -62,7 +65,7 @@ async def get_ticket_review_context(ticket_id: UUID, tenant_id: UUID) -> dict[st
         """
         SELECT id, tenant_id, body, body AS ticket_text, source, source_integration_id,
                external_ticket_id, external_thread_id, thread_id, sender, subject,
-               source_meta, thread_ref
+               source_meta, thread_ref, active_turn_id
         FROM tickets
         WHERE id = %s AND tenant_id = %s
         """,
@@ -73,19 +76,19 @@ async def get_ticket_review_context(ticket_id: UUID, tenant_id: UUID) -> dict[st
 
     rows = await fetch_all(
         """
-        SELECT p.issue_id, p.category, p.draft_text, p.grounding_status, p.status,
+        SELECT p.issue_id, p.category, p.draft_text, p.grounding_status, p.status, p.turn_id, p.turn_revision,
                p.reviewer_note, p.decided_by, p.decision_note, ti.summary, ti.urgency,
                ti.intent, ti.smalltalk_kind
-        FROM proposals p
+        FROM active_ticket_proposals p
         LEFT JOIN (
             SELECT
                 ti.ticket_id,
-                (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
+                COALESCE(ti.issue_id, (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at, ti.id) - 1)::text) AS issue_id,
                 ti.summary,
                 ti.urgency,
                 ti.intent,
                 ti.smalltalk_kind
-            FROM ticket_issues ti
+            FROM active_ticket_issues ti
             JOIN tickets t2 ON t2.id = ti.ticket_id
             WHERE t2.tenant_id = %s
         ) ti ON ti.ticket_id = p.ticket_id AND ti.issue_id = p.issue_id
@@ -113,6 +116,7 @@ async def submit_issue_decision(
     decided_by: str,
     edited_text: str | None = None,
     reject_reason: str | None = None,
+    review_ref: str | None = None,
 ) -> dict[str, Any]:
     """Record one per-issue approve/reject decision using the shared dashboard/Slack rules."""
     if action not in {"approve", "reject"}:
@@ -134,6 +138,9 @@ async def submit_issue_decision(
     target_issue = proposals_by_issue.get(str(issue_id))
     if not target_issue:
         raise ReviewDecisionError(404, f"Issue '{issue_id}' not found on ticket.")
+    expected_ref = approval_ref(target_issue.get("turn_id"), target_issue.get("turn_revision"))
+    if expected_ref != review_ref:
+        raise ReviewDecisionError(409, "This draft was superseded. Refresh the ticket before reviewing.")
 
     if action == "approve":
         effective_text = (edited_text if edited_text is not None else target_issue.get("draft_text")) or ""
@@ -144,15 +151,23 @@ async def submit_issue_decision(
             )
 
     decision_str = "approved" if action == "approve" else "rejected"
-    ok = await upsert_issue_decision(
-        ticket_id=ticket_id,
-        issue_id=str(issue_id),
-        tenant_id=tenant_id,
-        decision=decision_str,
-        decided_by=decided_by,
-        edited_text=edited_text if action == "approve" else None,
-        reject_reason=reason if action == "reject" else None,
-    )
+    if expected_ref:
+        if target_issue.get("intent") == "unclear" and edited_text and edited_text.strip() != target_issue["draft_text"]:
+            raise ReviewDecisionError(422, "Approve the proposed question as written or reject it.")
+        ok = await record_turn_review_decision(
+            ticket_id, tenant_id, expected_ref, str(issue_id), decision_str, decided_by,
+            edited_text if action == "approve" else None, reason if action == "reject" else None,
+        )
+    else:
+        ok = await upsert_issue_decision(
+            ticket_id=ticket_id,
+            issue_id=str(issue_id),
+            tenant_id=tenant_id,
+            decision=decision_str,
+            decided_by=decided_by,
+            edited_text=edited_text if action == "approve" else None,
+            reject_reason=reason if action == "reject" else None,
+        )
     if not ok:
         raise ReviewDecisionError(409, "Ticket decisions are locked after send.")
 
@@ -216,6 +231,36 @@ async def finalize_if_all_decided(
             "resumed": False,
             "sent": False,
         }
+
+    turn = proposals[0]
+    if turn.get("turn_revision") is not None:
+        turn_id, revision = turn["turn_id"], turn["turn_revision"]
+        checkpoint = await begin_turn_review(ticket_id, tenant_id, turn_id, revision)
+        if not checkpoint:
+            raise ReviewDecisionError(409, "This draft is already being processed or was superseded.")
+        result = {}
+        try:
+            decisions = await get_issue_decisions(ticket_id, tenant_id)
+            if len(decisions) < len(proposals):
+                return {"all_decided": False, "sent": False}
+            cfg = await get_tenant_config(tenant_id)
+            final_message, target = assemble_ticket_reply(
+                proposals, {str(p["issue_id"]): p for p in proposals}, decisions, cfg.model_dump(),
+            )
+            result = await resume_graph(
+                graph, checkpoint, "approve" if final_message else "reject", decided_by,
+                final_message=final_message, final_hash=message_fingerprint(final_message),
+                use_final_message=True, ticket_status=target,
+            )
+            return {
+                "ok": True, "ticket_id": str(ticket_id), "all_decided": True,
+                "sent": bool(result.get("outbound_sent")), "resumed": bool(result),
+                "final_message": final_message, "outbound_blocked": result.get("outbound_blocked"),
+                "decided_count": len(decisions), "total_issues": len(proposals), "decisions": decisions,
+            }
+        finally:
+            closed = "needs_human_reply" if result and not final_message else None
+            await end_turn_review(ticket_id, tenant_id, turn_id, revision, closed)
 
     cfg = await get_tenant_config(tenant_id)
     proposals_by_issue = {str(p["issue_id"]): p for p in proposals}
@@ -306,6 +351,22 @@ async def finalize_if_all_decided(
         "total_issues": len(proposals),
         "decisions": decisions,
     }
+
+
+async def decide_turn_from_link(*, graph, ticket_id, tenant_id, action, review_ref, draft_hash):
+    active = await active_turn_review(ticket_id, tenant_id)
+    if not active or approval_ref(active["turn_id"], active["revision"]) != review_ref or active["draft_hash"] != draft_hash:
+        raise ReviewDecisionError(409, "This draft was superseded. Open the latest approval link.")
+    proposals = await _pending_proposals(ticket_id, tenant_id)
+    if not proposals:
+        raise ReviewDecisionError(409, "This draft is no longer pending.")
+    for proposal in proposals:
+        await submit_issue_decision(
+            ticket_id=ticket_id, tenant_id=tenant_id, action=action, review_ref=review_ref,
+            issue_id=str(proposal["issue_id"]), decided_by="email_link",
+            reject_reason="Rejected by email reviewer" if action == "reject" else None,
+        )
+    return await finalize_if_all_decided(ticket_id=ticket_id, tenant_id=tenant_id, graph=graph, decided_by="email_link")
 
 
 async def enqueue_slack_review_refresh(ticket_id: UUID, tenant_id: UUID) -> UUID | None:

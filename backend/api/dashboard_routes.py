@@ -11,6 +11,7 @@ from evals.regression import list_eval_runs, run_tenant_regression_eval
 from graph.assembler import assemble_ticket_reply, message_fingerprint
 from graph.gate import normalize_uncovered_aspects
 from graph.graph_executor import execute_graph, resume_graph
+from tools.database.conversations import approval_ref, get_conversation_messages, get_unconfirmed_deliveries
 from tools import db_pool
 from tools.database.admins import get_admin_by_email
 from tools.database.documents import (
@@ -35,6 +36,7 @@ from services.review_service import (
     finalize_if_all_decided,
     submit_issue_decision,
 )
+from services.delivery_reconciliation import confirm_delivery, lookup_delivery, retry_delivery
 from tools.database.tenants import get_tenant, update_tenant_config
 # Import tenant template helpers for the intent settings API.
 from tools.database.tenant_templates import list_tenant_templates, upsert_tenant_template
@@ -65,6 +67,15 @@ class DashboardDecisionRequest(BaseModel):
     edited_text: str | None = None
     reject_reason: str | None = None
     note: str | None = None
+    review_ref: str | None = None
+
+
+class ConfirmDeliveryRequest(BaseModel):
+    provider_message_id: str = Field(min_length=1, max_length=320)
+
+
+class RetryDeliveryRequest(BaseModel):
+    lookup_id: UUID
 
 
 class ShadowLabelRequest(BaseModel):
@@ -186,6 +197,8 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             p.proposal_id,
             p.ticket_id,
             p.issue_id,
+            p.turn_id,
+            p.turn_revision,
             p.category,
             p.urgency,
             p.draft_text,
@@ -213,25 +226,28 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             d.reject_reason,
             d.decided_by,
             d.decided_at
-        FROM proposals p
+        FROM active_ticket_proposals p
         JOIN tickets t ON t.id = p.ticket_id AND t.tenant_id = p.tenant_id
-        LEFT JOIN issue_decisions d
+        LEFT JOIN active_ticket_issue_decisions d
           ON d.ticket_id = p.ticket_id AND d.issue_id = p.issue_id AND d.tenant_id = p.tenant_id
         LEFT JOIN (
             SELECT
                 ti.ticket_id,
-                (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
+                COALESCE(ti.issue_id, (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at, ti.id) - 1)::text) AS issue_id,
                 ti.summary,
                 ti.intent,
                 ti.smalltalk_kind
-            FROM ticket_issues ti
+            FROM active_ticket_issues ti
             JOIN tickets t2 ON t2.id = ti.ticket_id
             WHERE t2.tenant_id = %s
         ) ti ON ti.ticket_id = p.ticket_id AND ti.issue_id = p.issue_id
         WHERE p.tenant_id = %s
           AND p.status IN ('drafted', 'failed')
+          AND (p.turn_revision IS NULL OR EXISTS (
+              SELECT 1 FROM conversation_turns v WHERE v.id = p.turn_id AND v.status = 'draft_pending'
+          ))
           AND NOT EXISTS (
-              SELECT 1 FROM ticket_send_claims tsc
+              SELECT 1 FROM active_ticket_claims tsc
               WHERE tsc.ticket_id = p.ticket_id AND tsc.tenant_id = p.tenant_id
           )
         ORDER BY p.ticket_id, p.issue_id ASC
@@ -252,6 +268,7 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
         issue_obj = {
             "issue_id": str(row["issue_id"]),
             "proposal_id": str(row["proposal_id"]),
+            "review_ref": approval_ref(row.get("turn_id"), row.get("turn_revision")),
             "category": row["category"],
             "urgency": row["urgency"],
             "summary": row.get("issue_summary"),
@@ -332,15 +349,15 @@ async def preview_review_reply(
         """
         SELECT p.issue_id, p.category, p.draft_text, p.grounding_status, p.reviewer_note,
                ti.summary, ti.intent, ti.smalltalk_kind
-        FROM proposals p
+        FROM active_ticket_proposals p
         LEFT JOIN (
             SELECT
                 ti.ticket_id,
-                (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at ASC, ti.id ASC) - 1)::text AS issue_id,
+                COALESCE(ti.issue_id, (ROW_NUMBER() OVER (PARTITION BY ti.ticket_id ORDER BY ti.created_at, ti.id) - 1)::text) AS issue_id,
                 ti.summary,
                 ti.intent,
                 ti.smalltalk_kind
-            FROM ticket_issues ti
+            FROM active_ticket_issues ti
             JOIN tickets t2 ON t2.id = ti.ticket_id
             WHERE t2.tenant_id = %s
         ) ti ON ti.ticket_id = p.ticket_id AND ti.issue_id = p.issue_id
@@ -390,6 +407,7 @@ async def decide_review_item(
             decided_by=decided_by,
             edited_text=body.edited_text,
             reject_reason=reason,
+            **({"review_ref": body.review_ref} if body.review_ref else {}),
         )
         if not decision_result["all_decided"]:
             await enqueue_slack_review_refresh_if_message_exists(ticket_id, admin.tenant_id)
@@ -702,10 +720,11 @@ async def get_dashboard_ticket_detail(
     """Return full tenant-scoped details for a single ticket."""
     ticket = await db_pool.fetch_one(
         """
-        SELECT id, tenant_id, body, category, urgency, status, source, external_id, thread_ref, thread_id,
-               sender, subject, intake_safety, created_at
-        FROM tickets
-        WHERE id = %s AND tenant_id = %s
+        SELECT t.id, t.tenant_id, t.body, t.category, t.urgency, t.status, t.source, t.external_id,
+               t.thread_ref, t.thread_id, t.sender, t.subject, t.intake_safety, t.created_at, t.last_error,
+               t.previous_ticket_id, v.status AS turn_status, v.pending_question
+        FROM tickets t LEFT JOIN conversation_turns v ON v.ticket_id = t.id AND v.id = t.active_turn_id
+        WHERE t.id = %s AND t.tenant_id = %s
         """,
         (ticket_id, admin.tenant_id),
     )
@@ -715,7 +734,7 @@ async def get_dashboard_ticket_detail(
     issues = await db_pool.fetch_all(
         """
         SELECT ti.category, ti.urgency, ti.summary, ti.intent, ti.smalltalk_kind
-        FROM ticket_issues ti
+        FROM active_ticket_issues ti
         JOIN tickets t ON t.id = ti.ticket_id
         WHERE ti.ticket_id = %s AND t.tenant_id = %s
         """,
@@ -726,7 +745,7 @@ async def get_dashboard_ticket_detail(
         SELECT proposal_id, issue_id, category, urgency, draft_text, citations,
                grounding_status, uncovered_aspects, status, decided_by, decided_at,
                reviewer_note
-        FROM proposals
+        FROM active_ticket_proposals
         WHERE ticket_id = %s AND tenant_id = %s
         ORDER BY issue_id ASC
         """,
@@ -744,7 +763,21 @@ async def get_dashboard_ticket_detail(
         "proposals": normalized_proposals,
         "outbound_log": outbound,
         "token_usage": tokens,
+        "transcript": await get_conversation_messages(ticket_id, admin.tenant_id),
+        "unconfirmed_deliveries": await get_unconfirmed_deliveries(ticket_id, admin.tenant_id),
     }
+
+
+@router.get("/dashboard/tickets/{ticket_id}/messages")
+async def list_dashboard_ticket_messages(
+    ticket_id: UUID, before: UUID | None = None, admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
+    owner = await db_pool.fetch_one(
+        "SELECT id FROM tickets WHERE id = %s AND tenant_id = %s", (ticket_id, admin.tenant_id),
+    )
+    if not owner:
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+    return await get_conversation_messages(ticket_id, admin.tenant_id, before)
 
 
 @router.post("/dashboard/tickets/{ticket_id}/mark-handled")
@@ -752,7 +785,7 @@ async def mark_dashboard_ticket_handled(
     ticket_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin),
 ):
     row = await db_pool.fetch_one(
-        """UPDATE tickets SET status = 'resolved',
+        """UPDATE tickets SET status = 'resolved', resolved_at = clock_timestamp(),
                intake_safety = intake_safety || jsonb_build_object(
                    'handled_at', now(), 'handled_by', %s::text)
            WHERE id = %s AND tenant_id = %s
@@ -764,6 +797,34 @@ async def mark_dashboard_ticket_handled(
     if not row:
         raise HTTPException(status_code=404, detail="No ticket awaiting manual handling.")
     return {"ok": True}
+
+
+@router.post("/dashboard/tickets/{ticket_id}/turns/{turn_id}/lookup-delivery")
+async def lookup_dashboard_delivery(
+    ticket_id: UUID, turn_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
+    evidence = await lookup_delivery(ticket_id, admin.tenant_id, turn_id)
+    if evidence is None:
+        raise HTTPException(status_code=404, detail="Unconfirmed delivery not found.")
+    return evidence
+
+
+@router.post("/dashboard/tickets/{ticket_id}/turns/{turn_id}/confirm-delivery")
+async def confirm_dashboard_delivery(
+    ticket_id: UUID, turn_id: UUID, body: ConfirmDeliveryRequest,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
+    if not await confirm_delivery(ticket_id, admin.tenant_id, turn_id, body.provider_message_id, str(admin.email)):
+        raise HTTPException(status_code=409, detail="The provider result is unavailable or has changed. Look it up again.")
+    return {"ok": True}
+
+
+@router.post("/dashboard/tickets/{ticket_id}/turns/{turn_id}/retry-delivery")
+async def retry_dashboard_delivery(
+    ticket_id: UUID, turn_id: UUID, body: RetryDeliveryRequest,
+    admin: AuthenticatedAdmin = Depends(get_current_admin),
+):
+    return await retry_delivery(ticket_id, admin.tenant_id, turn_id, str(body.lookup_id), str(admin.email))
 
 
 @router.get("/dashboard/integrations")

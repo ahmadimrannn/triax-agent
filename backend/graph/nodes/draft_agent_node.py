@@ -192,6 +192,12 @@ def _no_evidence_note(issue_summary: str, distances: dict, chunk_ids: list[str],
     return note
 
 
+def _proposal_scope(state):
+    if not state.get("turn_id"):
+        return {}
+    return {"turn_id": state["turn_id"], "turn_revision": state["turn_revision"]}
+
+
 # Write one proposal and build its draft result.
 async def _store_draft_result(
     *,
@@ -212,6 +218,8 @@ async def _store_draft_result(
     result_status: str = "ok",
     skipped: bool = False,
     skip_reason: str | None = None,
+    turn_id=None,
+    turn_revision=None,
 ):
     # Persist the draft row.
     await upsert_draft_proposal(
@@ -228,6 +236,7 @@ async def _store_draft_result(
         retrieved_distances=retrieved_distances,
         status=status,
         reviewer_note=reviewer_note,
+        **({"turn_id": turn_id, "turn_revision": turn_revision} if turn_id else {}),
     )
     # Build the in memory draft result.
     result = {
@@ -280,6 +289,7 @@ async def _draft_real_issue(
         language=state.get("language") or "en",
         tone=tenant_cfg.get("tone") or "",
         sign_off=tenant_cfg.get("sign_off") or "",
+        recent_messages=state.get("recent_messages"),
     )
     # Prepare token usage holder.
     token_usage: dict[str, int] = {}
@@ -447,6 +457,7 @@ async def _draft_real_issue(
             retrieved_distances=retrieved_distances,
             reviewer_note=reviewer_note,
             intent="real_issue",
+            **_proposal_scope(state),
         )
         # Keep extra fields from the model output.
         result.update(drafted)
@@ -504,6 +515,7 @@ async def _draft_real_issue(
                     retrieved_distances=retrieved_distances,
                     status="failed",
                     reviewer_note=failed_note,
+                    **_proposal_scope(state),
                 )
             # Ignore persistence errors here.
             except Exception:
@@ -576,6 +588,7 @@ async def _draft_social_issue(
             intent=intent,
             skipped=True,
             skip_reason="thanks_skipped_in_mixed_ticket",
+            **_proposal_scope(state),
         )
     # Check for a tenant template for known social kinds.
     template_text = None
@@ -604,6 +617,7 @@ async def _draft_social_issue(
             retrieved_distances={},
             reviewer_note=None,
             intent=intent,
+            **_proposal_scope(state),
         )
     # Fall back to a short LLM social reply.
     tenant_cfg = state.get("tenant_config") or {}
@@ -670,6 +684,7 @@ async def _draft_social_issue(
         retrieved_distances={},
         reviewer_note=note,
         intent=intent,
+        **_proposal_scope(state),
     )
 
 
@@ -696,9 +711,11 @@ async def _draft_unclear_issue(
         tenant_name=tenant_name,
         tone=tenant_cfg.get("tone") or "",
         language=state.get("language") or "en",
+        recent_messages=state.get("recent_messages"),
     )
     # Holder for token counts.
     token_usage: dict[str, int] = {}
+    required_field = "problem_details"
     # Catch LLM failures and use the default question.
     try:
         # Call the unclear LLM once.
@@ -707,6 +724,7 @@ async def _draft_unclear_issue(
             prompt,
             token_usage_out=token_usage,
         )
+        required_field = getattr(res, "required_field", "problem_details")
         # Log token usage when available.
         if ticket_id and token_usage.get("total_tokens", 0) > 0:
             # Write usage.
@@ -757,7 +775,7 @@ async def _draft_unclear_issue(
             # Store the check reason.
             note["check_reason"] = check.reason
     # Store the unclear draft.
-    return await _store_draft_result(
+    result = await _store_draft_result(
         tenant_id=tenant_id,
         ticket_id=ticket_id,
         issue_id=issue_id,
@@ -771,12 +789,16 @@ async def _draft_unclear_issue(
         retrieved_distances={},
         reviewer_note=note,
         intent="unclear",
+        **_proposal_scope(state),
     )
+    result["required_field"] = required_field if valid_question else "problem_details"
+    return result
 
 
 # Draft one out_of_scope issue with the tenant template only.
 async def _draft_out_of_scope_issue(
     *,
+    state: AgentState,
     issue_id: str,
     issue: dict,
     issue_summary: str,
@@ -805,6 +827,7 @@ async def _draft_out_of_scope_issue(
         retrieved_distances={},
         reviewer_note=None,
         intent="out_of_scope",
+        **_proposal_scope(state),
     )
 
 
@@ -896,6 +919,7 @@ async def draft_agent_node(state: AgentState):
         else:
             # Draft and store one out of scope issue.
             result = await _draft_out_of_scope_issue(
+                state=state,
                 issue_id=issue_id,
                 issue=working_issue,
                 issue_summary=issue_summary,
@@ -907,6 +931,8 @@ async def draft_agent_node(state: AgentState):
         # Append the result.
         draft_results.append(result)
 
-    return {
-        "draft_results": draft_results,
-    }
+    update = {"draft_results": draft_results}
+    eligible = [draft for draft in draft_results if not draft.get("skipped")]
+    if state.get("turn_id") and len(eligible) == 1 and eligible[0].get("intent") == "unclear":
+        update["clarification_field"] = eligible[0]["required_field"]
+    return update

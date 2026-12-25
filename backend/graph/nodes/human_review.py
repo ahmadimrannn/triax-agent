@@ -11,6 +11,7 @@ from graph.gate import GateBypassError, draft_fingerprint
 from graph.state.state import AgentState
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
 from integrations.slack.adapter import SlackAdapter
+from tools.database.conversations import approval_ref, publish_turn_review
 from tools.database.slack import get_slack_integration_by_id, upsert_slack_review_message
 from utils.approval_tokens import create_approval_token
 
@@ -48,8 +49,9 @@ def _format_review_notification(state: AgentState, reasons: list[str]) -> str:
     if ticket_id and os.getenv("APPROVAL_HMAC_SECRET", os.getenv("CREDENTIALS_ENCRYPTION_KEY", "")):
         base_url = os.getenv("APP_BASE_URL", "http://localhost:8000").rstrip("/")
         tenant_id_str = str(state.get("tenant_id") or "")
-        approve_tok = create_approval_token(ticket_id, "approve", draft_hash, tenant_id=tenant_id_str)
-        reject_tok = create_approval_token(ticket_id, "reject", draft_hash, tenant_id=tenant_id_str)
+        ref = approval_ref(state.get("turn_id"), state.get("turn_revision"))
+        approve_tok = create_approval_token(ticket_id, "approve", draft_hash, tenant_id=tenant_id_str, review_ref=ref)
+        reject_tok = create_approval_token(ticket_id, "reject", draft_hash, tenant_id=tenant_id_str, review_ref=ref)
         plain += (
             f"\n\nApprove: {base_url}/approvals/decide?token={approve_tok}"
             f"\nReject:  {base_url}/approvals/decide?token={reject_tok}"
@@ -118,10 +120,13 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
 
     source = state.get("source")
     tenant_id = state.get("tenant_id")
-    if source == "slack":
+    published = await publish_turn_review(state, draft_hash) if state.get("turn_id") else "new"
+    if published == "stale":
+        return Command(goto=END, update={"human_review_reason": "Draft was superseded."})
+    if published == "new" and source == "slack":
         if tenant_id and ticket_id:
             await _post_slack_review_if_configured(state, tenant_id, ticket_id)
-    elif source and source in ADAPTER_REGISTRY and tenant_id:
+    elif published == "new" and source and source in ADAPTER_REGISTRY and tenant_id:
         adapter = get_adapter(source, tenant_id)
         message = _format_review_notification(state, reasons)
         try:
@@ -166,6 +171,7 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
             goto="auto_send",
             update={
                 "final_reply_text": final_msg,
+                "final_ticket_status": resume_payload.get("ticket_status"),
                 "gate_decision": approved_decision,
                 "human_review_reason": f"Approved by {reviewer}",
             },

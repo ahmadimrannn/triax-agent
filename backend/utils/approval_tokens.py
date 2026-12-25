@@ -25,6 +25,8 @@ def create_approval_token(
     draft_hash: str,
     tenant_id: UUID | str = "",
     expires_in: int = 86400,
+    *,
+    review_ref: str | None = None,
 ) -> str:
     """Create a URL-safe HMAC-SHA256 signed approval/rejection token bound to tenant_id."""
     payload = {
@@ -34,6 +36,8 @@ def create_approval_token(
         "draft_hash": draft_hash,
         "exp": int(time.time()) + expires_in,
     }
+    if review_ref:
+        payload["review_ref"] = review_ref
     payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     payload_b64 = base64.urlsafe_b64encode(payload_bytes).decode("ascii").rstrip("=")
     sig = hmac.new(_get_secret(), payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
