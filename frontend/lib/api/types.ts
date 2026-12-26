@@ -237,6 +237,17 @@ export interface EvalRun {
 }
 
 export interface TenantConfig {
+  enabled_languages: string[];
+  kb_language: string;
+  auto_send_non_english: boolean;
+  tone: string;
+  formality: string;
+  language_styles: Record<string, { greeting: string; greeting_no_name: string; sign_off: string; sign_off_no_name: string; required_lines: string[] }>;
+  language_template_overrides: Record<string, Record<string, string>>;
+  max_reply_words: number;
+  banned_words: string[];
+  emoji_allowed: boolean;
+  style_samples: string[];
   vip_senders?: string[];
   escalation_keywords?: string[];
   auto_send_max_distance: number;

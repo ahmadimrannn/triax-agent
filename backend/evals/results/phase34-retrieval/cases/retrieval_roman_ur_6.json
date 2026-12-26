@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_roman_ur_6",
+  "language": "roman_ur",
+  "question": "Export ka download link kitni dair tak valid rehta hai?",
+  "doc": "data_export_steps",
+  "required_chunk_text": [
+    "24 hours",
+    "download link"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.24710337063977394,
+    "top5": [
+      {
+        "chunk_id": "bde4cced-26f8-47c5-a0ca-ec3eb92a6c7d",
+        "distance": 0.24710337063977394,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "cffbac08-ca3f-4427-92e8-d85196cc2174",
+        "distance": 0.2483128757290305,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.3462576464933832,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.3474488051266179,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.38762847744310647,
+        "document": "audit_logs"
+      }
+    ]
+  },
+  "summary": "The customer is asking how long an export download link remains valid.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.227076915154088,
+    "top5": [
+      {
+        "chunk_id": "bde4cced-26f8-47c5-a0ca-ec3eb92a6c7d",
+        "distance": 0.227076915154088,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "cffbac08-ca3f-4427-92e8-d85196cc2174",
+        "distance": 0.22837946499524875,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.35899694913607527,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.35946552036599844,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.3759192676447938,
+        "document": "audit_logs"
+      }
+    ]
+  }
+}

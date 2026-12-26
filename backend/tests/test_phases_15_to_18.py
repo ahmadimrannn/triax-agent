@@ -45,7 +45,7 @@ async def test_phase15_hitl_interrupt_survives_restart_and_single_use(monkeypatc
         from graph.schemas.schemas import DraftedAgentResolution, TicketIssue, TriageAgentSchema
 
         triage_mock = AsyncMock(
-            return_value=TriageAgentSchema(
+            return_value=TriageAgentSchema(language="en", language_unsure=False,
                 issues=[TicketIssue(category="billing", urgency="medium", summary="Duplicate charge on invoice.")]
             )
         )

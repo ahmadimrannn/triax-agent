@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_hi_4",
+  "language": "hi",
+  "question": "Growth का मुफ्त परीक्षण कितने दिन चलता है?",
+  "doc": "trial_policy",
+  "required_chunk_text": [
+    "14 day",
+    "Growth"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.21828684861322756,
+    "top5": [
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.21828684861322756,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.21828684861322756,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.4064496048032724,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.4076429009437561,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.41303348541259766,
+        "document": "api_rate_limits"
+      }
+    ]
+  },
+  "summary": "The customer is asking how many days the free trial of Growth lasts.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.19139835808868244,
+    "top5": [
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.19139835808868244,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.19139835808868244,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.3677803716397684,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.36859130859375,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.38656890392303467,
+        "document": "api_rate_limits"
+      }
+    ]
+  }
+}

@@ -49,6 +49,7 @@ async def local_conversation_db(monkeypatch):
             admin.execute(sql.SQL("SET search_path TO {}").format(schema))
             make_phase32_schema(admin)
             admin.execute((MIGRATIONS / "021_phase33_conversations.sql").read_text(encoding="utf8"), prepare=False)
+            admin.execute((MIGRATIONS / "022_phase34_message_language.sql").read_text(encoding="utf8"), prepare=False)
             tenant = admin.execute("INSERT INTO tenants DEFAULT VALUES RETURNING id").fetchone()["id"]
 
             @asynccontextmanager
@@ -75,9 +76,64 @@ def state_from(ticket):
     state = ticket.model_dump()
     state.update(
         ticket_text=ticket.body, message_body=ticket.body, thread_id=str(uuid4()),
-        ticket_meta=ticket.metadata,
+        ticket_meta=ticket.metadata, language="en", language_unsure=False,
     )
     return state
+
+
+@pytest.mark.asyncio
+async def test_message_and_script_detection_commit_together(conversation_db):
+    conn, tenant = conversation_db
+    ticket = gmail(tenant, "hindi-message").model_copy(update={"body": "मेरा खाता काम नहीं करता"})
+    admitted = await admit_delivery(state_from(ticket), TenantConfig())
+    row = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE ticket_id = %s",
+                       (admitted[0],)).fetchone()
+    assert row == {"detected_language": "hi", "language_confident": True}
+
+
+@pytest.mark.asyncio
+async def test_failed_message_insert_rolls_back_ticket_and_detection(conversation_db):
+    conn, tenant = conversation_db
+    conn.execute("""CREATE FUNCTION reject_phase34_message() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN RAISE EXCEPTION 'test insert failure'; END $$""")
+    conn.execute("""CREATE TRIGGER reject_phase34_message BEFORE INSERT ON conversation_messages
+                    FOR EACH ROW EXECUTE FUNCTION reject_phase34_message()""")
+    ticket = gmail(tenant, "failure-message").model_copy(update={"body": "मेरा खाता काम नहीं करता"})
+    with pytest.raises(psycopg.errors.RaiseException, match="test insert failure"):
+        await admit_delivery(state_from(ticket), TenantConfig())
+    assert conn.execute("SELECT count(*) AS n FROM tickets").fetchone()["n"] == 0
+    assert conn.execute("SELECT count(*) AS n FROM conversation_messages").fetchone()["n"] == 0
+
+
+@pytest.mark.asyncio
+async def test_new_confident_message_does_not_inherit_old_null_language(conversation_db):
+    conn, tenant = conversation_db
+    first = gmail(tenant, "old-language").model_copy(update={"body": "Please help with this account"})
+    original = await admit_delivery(state_from(first), TenantConfig())
+    old = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE ticket_id=%s",
+                       (original[0],)).fetchone()
+    assert old == {"detected_language": None, "language_confident": False}
+    followup = gmail(tenant, "new-language").model_copy(update={"body": "मेरा खाता काम नहीं करता"})
+    await admit_delivery(state_from(followup), TenantConfig())
+    row = conn.execute("""SELECT detected_language, language_confident FROM conversation_messages
+                          WHERE provider_message_id = 'new-language'""").fetchone()
+    assert row == {"detected_language": "hi", "language_confident": True}
+
+
+@pytest.mark.asyncio
+async def test_short_followup_reuses_language_across_linked_ticket(conversation_db):
+    conn, tenant = conversation_db
+    first = gmail(tenant, "spanish-original").model_copy(update={"body": "Necesito ayuda con mi cuenta"})
+    original = await admit_delivery(state_from(first), TenantConfig())
+    conn.execute("UPDATE conversation_messages SET detected_language='es', language_confident=true WHERE ticket_id=%s",
+                 (original[0],))
+    conn.execute("UPDATE tickets SET status='resolved', resolved_at=now()-INTERVAL '31 days' WHERE id=%s", (original[0],))
+    followup = gmail(tenant, "spanish-short").model_copy(update={"body": "sí"})
+    result = await admit_delivery(state_from(followup), TenantConfig())
+    assert result[0] != original[0]
+    row = conn.execute("""SELECT detected_language, language_confident FROM conversation_messages
+                          WHERE provider_message_id = 'spanish-short'""").fetchone()
+    assert row == {"detected_language": "es", "language_confident": True}
 
 
 def gmail(tenant, ident, *, account="mailbox-a", thread="shared", own=False, sent_at=None):
@@ -114,7 +170,7 @@ async def test_concurrent_and_sequential_duplicate_delivery(conversation_db, mon
     send_double = AsyncMock()
     send_double.send_reply.return_value = "outbound-message"
     monkeypatch.setattr(auto_send, "get_adapter", lambda *_: send_double)
-    reply = "Open the account page and choose Settings."
+    reply = "Hi there,\n\nOpen the account page and choose Settings.\n\nBest regards,\nSupport Team"
     send_state = {
         **states[0], "ticket_id": admitted[0], "turn_id": admitted[2], "turn_revision": admitted[3],
         "final_reply_text": reply, "gate_decision": {"route": "auto_send", "draft_hash": message_fingerprint(reply)},
@@ -251,6 +307,7 @@ async def test_clarification_then_fresh_grounded_answer_after_graph_restart(conv
         if continuing:
             assert "order_reference" in prompt and "The order reference is ABC123" in prompt
         return TriageAgentSchema(
+            language="en", language_unsure=False,
             issues=[TicketIssue(
                 category="other", urgency="low",
                 summary="Install the integration" if continuing else "An unclear request",
@@ -305,7 +362,7 @@ async def test_clarification_then_fresh_grounded_answer_after_graph_restart(conv
     assert final["draft_results"][0]["citations"] == ["install"]
     question_text, answer_text = [call.args[1] for call in sender.send_reply.await_args_list]
     assert "What is your order reference?" in question_text
-    assert answer_text == "Open Integrations and select Install."
+    assert answer_text == "Hi there,\n\nOpen Integrations and select Install.\n\nBest regards,\nSupport Team"
 
 
 @pytest.mark.asyncio
@@ -352,7 +409,7 @@ async def test_uncertain_send_requires_operator_confirmation(conversation_db, mo
     conn, tenant = conversation_db
     initial = state_from(gmail(tenant, "message"))
     ticket_id, _, turn_id, revision, _ = await admit_delivery(initial, TenantConfig())
-    reply = "Open the Settings page."
+    reply = "Hi there,\n\nOpen the Settings page.\n\nBest regards,\nSupport Team"
     send_double = AsyncMock()
     send_double.send_reply.side_effect = TimeoutError()
     monkeypatch.setattr(auto_send, "get_adapter", lambda *_: send_double)
@@ -403,7 +460,7 @@ async def test_only_one_operator_retry_reserves_daily_capacity(conversation_db, 
     conn, tenant = conversation_db
     initial = state_from(gmail(tenant, "message"))
     ticket_id, _, turn_id, revision, _ = await admit_delivery(initial, TenantConfig())
-    reply = "Open the Settings page."
+    reply = "Hi there,\n\nOpen the Settings page.\n\nBest regards,\nSupport Team"
     send_double = AsyncMock()
     send_double.send_reply.side_effect = [TimeoutError(), TimeoutError()]
     monkeypatch.setattr(auto_send, "get_adapter", lambda *_: send_double)
@@ -462,6 +519,7 @@ async def test_unrelated_answer_forces_review_even_when_normal_gate_would_send(m
     })
     monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
     result = await confidence_gate_node.confidence_gate_node({
+        "language": "en",
         "pending_question": "What is your order reference?",
         "required_field": "order_reference",
         "ticket_text": "Where can I see invoices?",
@@ -469,3 +527,30 @@ async def test_unrelated_answer_forces_review_even_when_normal_gate_would_send(m
     })
     assert result["gate_decision"]["route"] == "human_review"
     assert result["gate_decision"]["reasons"] == ["clarification_not_answered"]
+
+@pytest.mark.asyncio
+async def test_failed_turn_redetects_null_message_before_send(conversation_db, monkeypatch):
+    import importlib
+    triage = importlib.import_module("graph.nodes.triage_agent_node")
+    conn, tenant = conversation_db
+    ticket = gmail(tenant, "recover-language").model_copy(update={"body": "Necesito ayuda con mi cuenta"})
+    first_state = state_from(ticket)
+    first = await admit_delivery(first_state, TenantConfig())
+    conn.execute("UPDATE conversation_turns SET status='failed', processing_lease_until=NULL WHERE id=%s", (first[2],))
+    row = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE turn_id=%s", (first[2],)).fetchone()
+    assert row == {"detected_language": None, "language_confident": False}
+    monkeypatch.setattr(confidence_gate_node, "gate_node", lambda _: {"gate_decision": {"route": "auto_send", "reasons": []}})
+    monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
+    held = await confidence_gate_node.confidence_gate_node({"language": None, "language_unsure": True, "tenant_config": TenantConfig().model_dump()})
+    assert held["gate_decision"]["route"] == "human_review"
+    recovered = await admit_delivery(state_from(ticket), TenantConfig())
+    assert recovered[4] is True and recovered[2] == first[2] and recovered[3] > first[3]
+    state = {**state_from(ticket), "ticket_id": recovered[0], "tenant_id": tenant, "turn_id": recovered[2], "turn_revision": recovered[3], "intake_proceed": True}
+    monkeypatch.setattr(triage, "get_tenant_name", AsyncMock(return_value={"name": "Test"}))
+    monkeypatch.setattr(triage, "get_tenant_config", AsyncMock(return_value=TenantConfig()))
+    monkeypatch.setattr(triage, "rate_limited_ainvoke", AsyncMock(return_value=TriageAgentSchema(language="es", language_unsure=False, issues=[TicketIssue(category="usage", urgency="low", summary="Account help")])))
+    monkeypatch.setattr(triage, "persist_turn_issues", AsyncMock())
+    result = await triage.triage_agent_node(state)
+    assert result["language"] == "es" and result["language_unsure"] is False
+    row = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE turn_id=%s", (first[2],)).fetchone()
+    assert row == {"detected_language": "es", "language_confident": True}

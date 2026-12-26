@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_roman_ur_12",
+  "language": "roman_ur",
+  "question": "SSO enable karne se pehle kya mukammal karna hai?",
+  "doc": "onboarding_steps",
+  "required_chunk_text": [
+    "domain verification",
+    "SSO"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.39525206145619185,
+    "top5": [
+      {
+        "chunk_id": "b4de34de-cf01-4ab6-bff1-f9ded751eec0",
+        "distance": 0.3260620845445231,
+        "document": "security_sso"
+      },
+      {
+        "chunk_id": "20c1bf5c-2893-4465-b544-67df39365300",
+        "distance": 0.3260620845445231,
+        "document": "security_sso"
+      },
+      {
+        "chunk_id": "c95850da-034d-42fc-a85d-726ed42b0465",
+        "distance": 0.39525206145619185,
+        "document": "onboarding_steps"
+      },
+      {
+        "chunk_id": "d45c804c-38c3-433c-b9fa-8196eae6e2dd",
+        "distance": 0.3959232928798524,
+        "document": "onboarding_steps"
+      },
+      {
+        "chunk_id": "bb8f2433-0a76-4a4e-905a-4ce729ebc33c",
+        "distance": 0.418036810931246,
+        "document": "slack_integration"
+      }
+    ]
+  },
+  "summary": "The customer is asking what requirements must be completed before enabling SSO.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.4101019853292702,
+    "top5": [
+      {
+        "chunk_id": "20c1bf5c-2893-4465-b544-67df39365300",
+        "distance": 0.32820530793603564,
+        "document": "security_sso"
+      },
+      {
+        "chunk_id": "b4de34de-cf01-4ab6-bff1-f9ded751eec0",
+        "distance": 0.32820530793603564,
+        "document": "security_sso"
+      },
+      {
+        "chunk_id": "c95850da-034d-42fc-a85d-726ed42b0465",
+        "distance": 0.4101019853292702,
+        "document": "onboarding_steps"
+      },
+      {
+        "chunk_id": "d45c804c-38c3-433c-b9fa-8196eae6e2dd",
+        "distance": 0.4102842807769733,
+        "document": "onboarding_steps"
+      },
+      {
+        "chunk_id": "bb8f2433-0a76-4a4e-905a-4ce729ebc33c",
+        "distance": 0.4259572200191827,
+        "document": "slack_integration"
+      }
+    ]
+  }
+}

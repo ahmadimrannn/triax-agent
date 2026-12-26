@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_en_2",
+  "language": "en",
+  "question": "What happens after an HTTP 429 API limit error?",
+  "doc": "api_rate_limits",
+  "required_chunk_text": [
+    "429",
+    "Retry-After"
+  ],
+  "lang_verified": true,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.26524460315704346,
+    "top5": [
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.26524460315704346,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.26524460315704346,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.346057037891657,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.346057037891657,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "bdccb22b-1ef5-4dcc-ab73-009bf77524c9",
+        "distance": 0.3515324802120007,
+        "document": "webhook_retry_rules"
+      }
+    ]
+  },
+  "summary": "The customer is asking what happens after an HTTP 429 API limit error occurs.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.28003764152526855,
+    "top5": [
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.28003764152526855,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.28003764152526855,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.3419405025822071,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.3419405025822071,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "bdccb22b-1ef5-4dcc-ab73-009bf77524c9",
+        "distance": 0.36665376226030255,
+        "document": "webhook_retry_rules"
+      }
+    ]
+  }
+}

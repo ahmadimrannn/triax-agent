@@ -100,7 +100,7 @@ async def stream_graph_with_timing(graph, initial_state: dict, config: dict) -> 
 
 
 # Build graph runner case record from final state.
-def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | None = None, llm_calls: dict | None = None, tenant_config: dict | None = None) -> dict:
+def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | None = None, llm_calls: dict | None = None, tenant_config: dict | None = None, localized_preview: bool = False) -> dict:
     # Read issues.
     issues = state.get("issues") or []
     # Read drafts.
@@ -114,7 +114,10 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
         # Import assembler lazily.
         from evals.eval_core.replay import assemble_from_record
         # Assemble from record shape.
-        reply, _status = assemble_from_record(issues, drafts, tenant_config or {})
+        if localized_preview:
+            reply, _status = assemble_from_record(issues, drafts, tenant_config or {}, language=state.get("language"))
+        else:
+            reply, _status = assemble_from_record(issues, drafts, tenant_config or {})
     # Read captures.
     captures = get_captured_sends()
     # Return record.
@@ -141,7 +144,7 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
 
 
 # Run one case through a compiled graph.
-async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict) -> dict:
+async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False) -> dict:
     from evals.eval_core.env import is_eval_mode
 
     # Reset captures for this case.
@@ -168,6 +171,11 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict) -> d
         # Synthetic cases have no provider conversation. Give each one its own
         # conversation only in eval mode so the capture path exercises the send guard.
         "safety_context": {"native_thread": thread_id} if is_eval_mode() else {},
+        "conversation_delivery": conversation_delivery,
+        "message_body": case.ticket.body,
+        "sender_role": "customer",
+        "message_direction": "inbound",
+        "provider_message_id": thread_id,
         "tenant_config": tenant_config,
         "ticket_id": "",
         "tenant_name": "",
@@ -185,7 +193,8 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict) -> d
         # Stream graph.
         state, latencies, _ = await stream_graph_with_timing(graph, initial_state, config)
     # Build record.
-    return build_case_record_from_state(case, state, latencies=latencies, llm_calls=llm_calls, tenant_config=tenant_config)
+    return build_case_record_from_state(case, state, latencies=latencies, llm_calls=llm_calls,
+                                        tenant_config=tenant_config, localized_preview=conversation_delivery)
 
 
 # Save one case result file.
@@ -211,6 +220,8 @@ async def run_graph_cases(
     resume: bool = False,
     yes: bool = False,
     graph=None,
+    conversation_delivery: bool = False,
+    continue_on_error: bool = False,
 ) -> int:
     # Require eval slug.
     if not tenant_slug.startswith("eval-"):
@@ -253,7 +264,10 @@ async def run_graph_cases(
             # Run case and catch quota stop.
             try:
                 # Run one case.
-                record = await run_graph_case(graph, case, tenant_id, tenant_config)
+                if conversation_delivery:
+                    record = await run_graph_case(graph, case, tenant_id, tenant_config, conversation_delivery=True)
+                else:
+                    record = await run_graph_case(graph, case, tenant_id, tenant_config)
             # Handle quota stop cleanly.
             except QuotaExceededError as exc:
                 # Print resume instructions.
@@ -261,6 +275,13 @@ async def run_graph_cases(
                 print(f"Resume with: python -m evals.run_eval run --run-id {run_id} --resume {run_id}")
                 # Exit code 3.
                 return 3
+            except Exception as exc:
+                if not continue_on_error:
+                    raise
+                # Preserve failures and any captured sends instead of counting them as holds.
+                record = {"case_id": case.id, "git_commit": git_commit(), "status": "error",
+                          "error": f"{type(exc).__name__}: {exc}", "captured_sends": get_captured_sends(),
+                          "gate_decision": {}, "assembled_reply": "", "raw_response": {}}
             # Save record.
             save_case_record(run_id, record)
         # Success.

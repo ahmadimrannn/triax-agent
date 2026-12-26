@@ -3,11 +3,13 @@
 from datetime import timedelta
 import re
 from uuid import uuid4
+from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
 from graph.inbound_automation import classify_inbound
 from graph.inbound_safety import MAX_TICKET_TEXT, PREVIEW_CHARS, normalize_sender
+from graph.language import select_language
 from tools import db_pool
 from tools.database.inbound_safety import _bounded, _key, _reserve_admission, reserve_send_attempt
 
@@ -15,6 +17,48 @@ from tools.database.inbound_safety import _bounded, _key, _reserve_admission, re
 LEASE = timedelta(minutes=10)
 REOPEN_WINDOW = timedelta(days=30)
 _ACK_ONLY = re.compile(r"(?:thanks(?: so much| a lot)?|thank you(?: so much)?|thx|ok(?:ay)?|got it)[\s.!]*", re.I)
+
+
+async def read_evidence_chunks(tenant_id, chunk_ids):
+    valid = []
+    for value in chunk_ids or []:
+        try:
+            valid.append(str(UUID(str(value))))
+        except (ValueError, TypeError, AttributeError):
+            continue
+    if not valid:
+        return ""
+    rows = await db_pool.fetch_all(
+        "SELECT chunk_text FROM document_chunks WHERE tenant_id = %s AND id::text = ANY(%s)",
+        (tenant_id, valid),
+    )
+    return "\n".join(str(row.get("chunk_text") or "") for row in rows)
+
+
+async def _prior_confident_language(cur, ticket_id, tenant_id, sender, *, before=None, exclude=None):
+    await cur.execute(
+        """WITH RECURSIVE ancestry AS (
+             SELECT id, previous_ticket_id, safety_sender, safety_source_scope, safety_conversation, ARRAY[id] AS seen
+             FROM tickets WHERE id = %s AND tenant_id = %s
+             UNION ALL
+             SELECT p.id, p.previous_ticket_id, p.safety_sender, p.safety_source_scope, p.safety_conversation,
+                    a.seen || p.id
+             FROM tickets p JOIN ancestry a ON p.id = a.previous_ticket_id
+             WHERE p.tenant_id = %s AND p.id <> ALL(a.seen)
+               AND p.safety_sender IS NOT DISTINCT FROM a.safety_sender
+               AND p.safety_source_scope IS NOT DISTINCT FROM a.safety_source_scope
+               AND p.safety_conversation IS NOT DISTINCT FROM a.safety_conversation
+           )
+           SELECT m.detected_language FROM conversation_messages m JOIN ancestry a ON a.id = m.ticket_id
+           WHERE m.tenant_id = %s AND m.direction = 'inbound' AND m.sender_role = 'customer'
+             AND m.sender_key = %s AND m.language_confident AND m.admission->>'disposition' = 'continue'
+             AND (%s::timestamptz IS NULL OR m.recorded_at < %s)
+             AND (%s::uuid IS NULL OR m.id <> %s)
+           ORDER BY m.recorded_at DESC, m.id DESC LIMIT 1""",
+        (ticket_id, tenant_id, tenant_id, tenant_id, sender, before, before, exclude, exclude),
+    )
+    row = await cur.fetchone()
+    return row["detected_language"] if row else None
 
 
 async def _delivery_conversation(cur, tenant_id, scope, signal):
@@ -254,17 +298,22 @@ async def admit_delivery(state, config):
                  state.get("subject"), owner or sender, Jsonb(safety), ticket_id, tenant_id),
             )
 
+        message_body = (state.get("message_body") or state["ticket_text"])[:MAX_TICKET_TEXT]
+        prior_language = None
+        if direction == "inbound" and role == "customer":
+            prior_language = await _prior_confident_language(cur, ticket_id, tenant_id, sender or None)
+        language, confident = select_language(message_body, None, True, prior_language)
         await cur.execute(
             """INSERT INTO conversation_messages (
                    id, ticket_id, turn_id, tenant_id, direction, sender_role, sender, subject, body,
                    source_scope, channel_id, provider_message_id, message_reference, sender_key,
-                   provider_timestamp, recorded_at, admission
-               ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   provider_timestamp, recorded_at, admission, detected_language, language_confident
+               ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                ON CONFLICT DO NOTHING""",
             (message_id, ticket_id, turn_id, tenant_id, direction, role, state.get("sender"),
-             state.get("subject"), (state.get("message_body") or state["ticket_text"])[:MAX_TICKET_TEXT],
+             state.get("subject"), message_body,
              scope, channel or None, provider_id, _bounded(signal.get("message_ref")), sender or None,
-             state.get("provider_timestamp"), now, Jsonb(safety)),
+             state.get("provider_timestamp"), now, Jsonb(safety), language, confident),
         )
         return ticket_id, safety, turn_id, revision, proceed
 
@@ -330,6 +379,38 @@ async def load_continuation(ticket_id, tenant_id, turn_id, revision):
            WHERE t.id = %s AND t.tenant_id = %s AND v.id = %s AND v.revision = %s""",
         (ticket_id, tenant_id, turn_id, revision),
     )
+
+
+async def persist_turn_language(state, model_language, model_unsure):
+    """Read the prior language and update only the active trigger message."""
+    from graph.language import select_language
+
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute(
+            """SELECT v.trigger_message_id, m.body, m.recorded_at, m.sender_key,
+                      m.detected_language, m.language_confident
+               FROM tickets t JOIN conversation_turns v ON v.id = t.active_turn_id
+               JOIN conversation_messages m ON m.id = v.trigger_message_id
+                    AND m.ticket_id = t.id AND m.tenant_id = t.tenant_id
+               WHERE t.id = %s AND t.tenant_id = %s AND v.id = %s AND v.revision = %s
+               FOR UPDATE OF t""",
+            (state["ticket_id"], state["tenant_id"], state["turn_id"], state["turn_revision"]),
+        )
+        current = await cur.fetchone()
+        if not current:
+            raise RuntimeError("Cannot detect language for a superseded turn")
+        previous = await _prior_confident_language(cur, state["ticket_id"], state["tenant_id"], current["sender_key"],
+                                                    before=current["recorded_at"], exclude=current["trigger_message_id"])
+        if current["language_confident"] and len((current["body"] or "").split()) < 4:
+            previous = current["detected_language"]
+        language, confident = select_language(current["body"] or "", model_language, model_unsure,
+                                               previous)
+        await cur.execute(
+            """UPDATE conversation_messages SET detected_language = %s, language_confident = %s
+               WHERE id = %s AND ticket_id = %s AND tenant_id = %s""",
+            (language, confident, current["trigger_message_id"], state["ticket_id"], state["tenant_id"]),
+        )
+        return language, confident
 
 
 async def persist_turn_issues(state, primary, issues):
@@ -560,10 +641,11 @@ async def finish_turn_send(state, reply_text, provider_message_id, *, confirmed_
 
 async def find_unconfirmed_delivery(ticket_id, tenant_id, turn_id):
     return await db_pool.fetch_one(
-        """SELECT c.turn_id, c.revision, c.final_message, c.provider_message_id, c.claimed_at, c.attempt_no,
-                  c.delivery_route, c.reconciliation, t.safety_source_scope
+        """SELECT c.turn_id, c.revision, c.final_message, c.final_hash, c.provider_message_id, c.claimed_at, c.attempt_no,
+                  c.delivery_route, c.reconciliation, t.safety_source_scope, m.body AS trigger_message_body
            FROM tickets t JOIN conversation_turns v ON v.ticket_id = t.id
            JOIN conversation_turn_claims c ON c.turn_id = v.id
+           LEFT JOIN conversation_messages m ON m.id = v.trigger_message_id AND m.tenant_id = t.tenant_id
            WHERE t.id = %s AND t.tenant_id = %s AND v.id = %s
              AND (c.status = 'uncertain' OR (c.status = 'claimed' AND c.claimed_at <= now() - interval '10 minutes'))""",
         (ticket_id, tenant_id, turn_id),
@@ -582,7 +664,7 @@ async def save_delivery_reconciliation(ticket_id, tenant_id, turn_id, attempt_no
     )
 
 
-async def reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
+async def reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, reviewer, expected_text, expected_hash):
     async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
         await cur.execute(
             """SELECT t.safety_source_scope, t.safety_conversation, c.final_message, c.revision, c.delivery_route
@@ -591,9 +673,10 @@ async def reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, revie
                WHERE t.id = %s AND t.tenant_id = %s AND v.id = %s AND c.attempt_no = 1
                  AND c.status = 'uncertain' AND c.reconciliation->>'status' = 'no_match'
                  AND c.reconciliation->>'lookup_id' = %s
+                 AND c.final_message = %s AND c.final_hash = %s
                  AND (c.reconciliation->>'observed_at')::timestamptz > now() - interval '5 minutes'
                FOR UPDATE OF t, c""",
-            (ticket_id, tenant_id, turn_id, lookup_id),
+            (ticket_id, tenant_id, turn_id, lookup_id, expected_text, expected_hash),
         )
         row = await cur.fetchone()
         if not row:

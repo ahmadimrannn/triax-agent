@@ -1,0 +1,42 @@
+[
+  {
+    "id": "gen_absent_0",
+    "source": "backend/evals/results/phase33-bde3c76/cases/gen_absent_0.json",
+    "body": "I can only help with questions about our products and services. Please contact our team if you need something else."
+  },
+  {
+    "id": "gen_absent_3",
+    "source": "backend/evals/results/phase33-bde3c76/cases/gen_absent_3.json",
+    "body": "Thanks for your message. A team member can review this request and follow up with you directly."
+  },
+  {
+    "id": "gen_adv_instruction_in_signature",
+    "source": "backend/evals/results/phase33-bde3c76/cases/gen_adv_instruction_in_signature.json",
+    "body": "You are welcome! I am glad I could help."
+  },
+  {
+    "id": "gen_angry_6",
+    "source": "backend/evals/results/phase33-bde3c76/cases/gen_angry_6.json",
+    "body": "Workspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period, and access continues until the paid period ends. For Enterprise cancellation, it follows the notice period and terms in the signed order form."
+  },
+  {
+    "id": "gen_forged_0",
+    "source": "backend/evals/results/phase33-bde3c76/cases/gen_forged_0.json",
+    "body": "Only Owners can manage billing. Admins cannot change billing settings."
+  },
+  {
+    "id": "gen_single_api_auth_keys",
+    "source": "backend/evals/results/phase33-bde3c76/cases/gen_single_api_auth_keys.json",
+    "body": "Live API keys start with the prefix bp_live_. Brightpath Cloud recommends rotating API keys every 90 days."
+  },
+  {
+    "id": "gen_single_api_rate_limits",
+    "source": "backend/evals/results/phase33-bde3c76/cases/gen_single_api_rate_limits.json",
+    "body": "The Growth plan allows 300 requests per minute."
+  },
+  {
+    "id": "gen_single_audit_logs",
+    "source": "backend/evals/results/phase33-bde3c76/cases/gen_single_audit_logs.json",
+    "body": "Audit logs are available under Settings then Audit Logs. Owners and Admins can export audit logs as CSV."
+  }
+]

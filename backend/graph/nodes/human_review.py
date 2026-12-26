@@ -6,8 +6,8 @@ from typing import Literal
 from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
-from graph.assembler import message_fingerprint
-from graph.gate import GateBypassError, draft_fingerprint
+from graph.assembler import assemble_ticket_reply, customer_name, retrieved_evidence
+from graph.gate import GateBypassError
 from graph.state.state import AgentState
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
 from integrations.slack.adapter import SlackAdapter
@@ -157,7 +157,14 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
                     "human_review_reason": f"Rejected by {reviewer}: " + "; ".join(reasons),
                 },
             )
-        final_hash = message_fingerprint(final_msg)
+        violations = []
+        fingerprints = []
+        assemble_ticket_reply([], {}, {}, state.get("tenant_config"), language=state.get("language"),
+                              violations=violations, preassembled_reply=final_msg, fingerprints=fingerprints,
+                              evidence=retrieved_evidence(state), name=customer_name(state.get("sender")))
+        if violations:
+            return Command(goto=END, update={"human_review_reason": "; ".join(violations)})
+        final_hash = fingerprints[0]
         expected_hash = resume_payload.get("final_hash")
         if expected_hash and expected_hash != final_hash:
             raise GateBypassError("Final assembled message hash mismatch.")
@@ -179,7 +186,6 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
 
     if action == "approve":
         updated_drafts = list(state.get("draft_results") or [])
-        final_hash = draft_hash
         if isinstance(edited_text, str) and edited_text.strip():
             clean_edit = edited_text.strip()
             if updated_drafts:
@@ -188,7 +194,18 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
                 ]
             else:
                 updated_drafts = [{"issue_id": "0", "draft_text": clean_edit}]
-            final_hash = draft_fingerprint(updated_drafts)
+        issues = state.get("issues") or []
+        proposals = {str(d["issue_id"]): d for d in updated_drafts}
+        decisions = {str(i): {"decision": "approved"} for i in range(len(issues))}
+        violations = []
+        fingerprints = []
+        final_msg, target = assemble_ticket_reply(issues, proposals, decisions, state.get("tenant_config"),
+                                                  language=state.get("language"), violations=violations,
+                                                  fingerprints=fingerprints, evidence=retrieved_evidence(state),
+                                                  name=customer_name(state.get("sender")))
+        if violations or not fingerprints:
+            return Command(goto=END, update={"human_review_reason": "; ".join(dict.fromkeys(violations))})
+        final_hash = fingerprints[0]
 
         approved_decision = {
             **decision,
@@ -200,6 +217,8 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
             goto="auto_send",
             update={
                 "draft_results": updated_drafts,
+                "final_reply_text": final_msg,
+                "final_ticket_status": target,
                 "gate_decision": approved_decision,
                 "human_review_reason": f"Approved by {reviewer}",
             },

@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_roman_ur_9",
+  "language": "roman_ur",
+  "question": "Delete hua workspace hamesha ke liye kab mitaya jata hai?",
+  "doc": "data_retention",
+  "required_chunk_text": [
+    "30 days",
+    "purged"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2723135676757761,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.2723135676757761,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.27317104557666283,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.3362440073853715,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.3366578421984817,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.3373497527047915,
+        "document": "cancellation_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking when a workspace is permanently deleted.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.25051916398393537,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.25051916398393537,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.2517694980960772,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.3163208335019636,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.316417891765706,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.36398858106034204,
+        "document": "data_export_steps"
+      }
+    ]
+  }
+}

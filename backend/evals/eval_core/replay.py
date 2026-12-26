@@ -35,7 +35,7 @@ def gate_config_from_tenant(tenant_config: dict) -> GateConfig:
 
 
 # Build assembler inputs from guarded issues and draft results.
-def assemble_from_record(guarded_issues: list[dict], draft_results: list[dict], tenant_config: dict):
+def assemble_from_record(guarded_issues: list[dict], draft_results: list[dict], tenant_config: dict, *, language=None):
     # Copy issues with issue ids.
     issues = []
     # Loop guarded issues.
@@ -61,7 +61,7 @@ def assemble_from_record(guarded_issues: list[dict], draft_results: list[dict], 
     # Approve every issue for preview assembly.
     decisions = {str(i): {"decision": "approved"} for i in range(len(guarded_issues))}
     # Assemble reply.
-    return assemble_ticket_reply(issues, proposals, decisions, tenant_config)
+    return assemble_ticket_reply(issues, proposals, decisions, tenant_config, language=language)
 
 
 # Compute social checks for a result record.

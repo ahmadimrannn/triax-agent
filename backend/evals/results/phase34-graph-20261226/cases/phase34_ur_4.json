@@ -1,0 +1,10 @@
+{
+  "case_id": "phase34_ur_4",
+  "git_commit": "9db86d7",
+  "status": "error",
+  "error": "RuntimeError: Triage classification failed.",
+  "captured_sends": [],
+  "gate_decision": {},
+  "assembled_reply": "",
+  "raw_response": {}
+}

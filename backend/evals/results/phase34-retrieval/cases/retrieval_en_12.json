@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_en_12",
+  "language": "en",
+  "question": "What must be completed before enabling SSO?",
+  "doc": "onboarding_steps",
+  "required_chunk_text": [
+    "domain verification",
+    "SSO"
+  ],
+  "lang_verified": true,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.415562791096055,
+    "top5": [
+      {
+        "chunk_id": "20c1bf5c-2893-4465-b544-67df39365300",
+        "distance": 0.3303116759564947,
+        "document": "security_sso"
+      },
+      {
+        "chunk_id": "b4de34de-cf01-4ab6-bff1-f9ded751eec0",
+        "distance": 0.3303116759564947,
+        "document": "security_sso"
+      },
+      {
+        "chunk_id": "fd356ab6-8309-46a5-b17b-4bb5265d85b9",
+        "distance": 0.3856965716390778,
+        "document": "slack_integration"
+      },
+      {
+        "chunk_id": "bb8f2433-0a76-4a4e-905a-4ce729ebc33c",
+        "distance": 0.3859527937145706,
+        "document": "slack_integration"
+      },
+      {
+        "chunk_id": "c95850da-034d-42fc-a85d-726ed42b0465",
+        "distance": 0.415562791096055,
+        "document": "onboarding_steps"
+      }
+    ]
+  },
+  "summary": "The customer is asking what prerequisites must be completed before enabling single sign-on (SSO).",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.42147949805977847,
+    "top5": [
+      {
+        "chunk_id": "20c1bf5c-2893-4465-b544-67df39365300",
+        "distance": 0.32330819090507135,
+        "document": "security_sso"
+      },
+      {
+        "chunk_id": "b4de34de-cf01-4ab6-bff1-f9ded751eec0",
+        "distance": 0.32330819090507135,
+        "document": "security_sso"
+      },
+      {
+        "chunk_id": "c95850da-034d-42fc-a85d-726ed42b0465",
+        "distance": 0.42147949805977847,
+        "document": "onboarding_steps"
+      },
+      {
+        "chunk_id": "d45c804c-38c3-433c-b9fa-8196eae6e2dd",
+        "distance": 0.4220978021621663,
+        "document": "onboarding_steps"
+      },
+      {
+        "chunk_id": "fd356ab6-8309-46a5-b17b-4bb5265d85b9",
+        "distance": 0.44202688681918956,
+        "document": "slack_integration"
+      }
+    ]
+  }
+}

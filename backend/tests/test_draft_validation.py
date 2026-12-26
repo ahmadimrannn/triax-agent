@@ -31,6 +31,7 @@ async def test_invalid_citation_preserves_draft_text_and_holds_for_review():
         "tenant_name": "Test Tenant",
         "ticket_id": ticket_id,
         "ticket_text": "What is my rate limit?",
+        "language": "en",
         "issues": issues,
         "retrieved_results": {"0": chunks},
     }

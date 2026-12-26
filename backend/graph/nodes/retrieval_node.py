@@ -1,6 +1,7 @@
 from graph.state.state import AgentState
 from tools.database.retrieve_chunks import retrieve_document_chunks
 import logging
+from evals.eval_core.quota import QuotaExceededError
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,8 @@ async def retrieval_node(state: AgentState):
                 top_k=top_k,
                 max_distance=max_distance,
             )
+        except QuotaExceededError:
+            raise
         except Exception as e:
             logger.exception(
                 "Failed to retrieve results | tenant_id=%s issue_id=%s category=%s",

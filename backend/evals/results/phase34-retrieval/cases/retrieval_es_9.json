@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_es_9",
+  "language": "es",
+  "question": "¿Cuándo se elimina permanentemente un espacio de trabajo borrado?",
+  "doc": "data_retention",
+  "required_chunk_text": [
+    "30 days",
+    "purged"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2767516920046502,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.2767516920046502,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.27736228704452515,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.36687032781485196,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.36725306510925293,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.398202121257782,
+        "document": "data_export_steps"
+      }
+    ]
+  },
+  "summary": "The customer is asking about the timeline for permanent deletion of a deleted workspace.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.23230676939845696,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.23230676939845696,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.23299825191497803,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.3193390369415283,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.3195175313374389,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.3774409108591349,
+        "document": "trial_policy"
+      }
+    ]
+  }
+}

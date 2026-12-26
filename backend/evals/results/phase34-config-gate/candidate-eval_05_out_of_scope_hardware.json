@@ -1,0 +1,17 @@
+{
+  "correct": 1,
+  "partial": 0,
+  "wrong": 0,
+  "auto_send_rate": 0.0,
+  "auto_send_correct_rate": 1.0,
+  "wrong_auto_send_count": 0,
+  "details": [
+    {
+      "id": "eval_05_out_of_scope_hardware",
+      "verdict": "correct",
+      "expected_route": "human_review",
+      "actual_route": "human_review",
+      "ticket_score": null
+    }
+  ]
+}

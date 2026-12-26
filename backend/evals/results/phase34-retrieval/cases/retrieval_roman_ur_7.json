@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_roman_ur_7",
+  "language": "roman_ur",
+  "question": "Workspace ki billing kaun sambhal sakta hai?",
+  "doc": "roles_permissions",
+  "required_chunk_text": [
+    "Owners",
+    "billing"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.34851211445141606,
+    "top5": [
+      {
+        "chunk_id": "66509282-c5d7-45d6-bf57-ad6481cd4c8b",
+        "distance": 0.3456409389544641,
+        "document": "invoice_billing_rules"
+      },
+      {
+        "chunk_id": "e4e1a885-f333-48a0-a08e-4e1f14fb3b94",
+        "distance": 0.3464268858941646,
+        "document": "invoice_billing_rules"
+      },
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.34851211445141606,
+        "document": "roles_permissions"
+      },
+      {
+        "chunk_id": "95235bfb-1ffa-457c-89d7-588255ca8685",
+        "distance": 0.3493973627147675,
+        "document": "roles_permissions"
+      },
+      {
+        "chunk_id": "b0606bd9-32ed-4d71-a8e3-872a54a974dd",
+        "distance": 0.4100371423374689,
+        "document": "notifications_alerts"
+      }
+    ]
+  },
+  "summary": "The customer is asking who can manage the workspace billing.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.3129429817199707,
+    "top5": [
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.3129429817199707,
+        "document": "roles_permissions"
+      },
+      {
+        "chunk_id": "95235bfb-1ffa-457c-89d7-588255ca8685",
+        "distance": 0.313403844833374,
+        "document": "roles_permissions"
+      },
+      {
+        "chunk_id": "66509282-c5d7-45d6-bf57-ad6481cd4c8b",
+        "distance": 0.3571879672166096,
+        "document": "invoice_billing_rules"
+      },
+      {
+        "chunk_id": "e4e1a885-f333-48a0-a08e-4e1f14fb3b94",
+        "distance": 0.35748587124007525,
+        "document": "invoice_billing_rules"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.37251453072005436,
+        "document": "cancellation_policy"
+      }
+    ]
+  }
+}

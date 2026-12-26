@@ -62,6 +62,7 @@ async def test_draft_failure_writes_failed_proposal_row():
         "tenant_name": "Acme",
         "ticket_id": ticket_id,
         "ticket_text": "Help",
+        "language": "en",
         "issues": [{"category": "usage", "urgency": "low", "summary": "Help"}],
         "retrieved_results": {"0": []},
     }

@@ -1,0 +1,75 @@
+{
+  "id": "retrieval_ur_11",
+  "language": "ur",
+  "question": "طے شدہ مینٹیننس کا نوٹس کتنی دیر پہلے دیا جاتا ہے؟",
+  "doc": "status_page",
+  "required_chunk_text": [
+    "72 hours",
+    "maintenance"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": false,
+    "distance": 0.42489406018817677,
+    "top5": [
+      {
+        "chunk_id": "0d8cc332-f472-464d-9995-e5a76cec7981",
+        "distance": 0.29992039799215653,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "91bf0223-5c7b-496e-9667-ca26a80ed7c5",
+        "distance": 0.30030027926863045,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "b0ac7d55-02a7-469b-b31f-1a5c8eccc615",
+        "distance": 0.39377365689795163,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "8931daea-f99a-438d-94b6-049c9b6c99a2",
+        "distance": 0.3951680660247803,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "66009330-a099-425a-abe5-7c5d1574f260",
+        "distance": 0.41463232040405273,
+        "document": "incident_communication"
+      }
+    ],
+    "expected_chunk_id": "8d108b12-8954-4768-85c0-e708bb0c8c1b"
+  },
+  "summary": "The customer is asking how much advance notice is provided for scheduled maintenance.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.376969374598888,
+    "top5": [
+      {
+        "chunk_id": "0d8cc332-f472-464d-9995-e5a76cec7981",
+        "distance": 0.29736195222365014,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "91bf0223-5c7b-496e-9667-ca26a80ed7c5",
+        "distance": 0.29774761518111503,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "b0ac7d55-02a7-469b-b31f-1a5c8eccc615",
+        "distance": 0.362127837944515,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "8931daea-f99a-438d-94b6-049c9b6c99a2",
+        "distance": 0.3635345264035983,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "8d108b12-8954-4768-85c0-e708bb0c8c1b",
+        "distance": 0.376969374598888,
+        "document": "status_page"
+      }
+    ]
+  }
+}

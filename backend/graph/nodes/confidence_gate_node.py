@@ -2,6 +2,9 @@ import logging
 
 from config.langfuse_config.handler import langfuse
 from graph.gate import gate_node
+from graph.assembler import assemble_ticket_reply, customer_name, retrieved_evidence
+from graph.language import non_english_send_hold, server_error_hold, trial_billing_hold
+from graph.language import non_english_send_hold
 from graph.state.state import AgentState
 from tools.database.proposals import mark_proposals_would_auto_send
 from tools.database.inbound_safety import record_safety_hold
@@ -11,8 +14,36 @@ logger = logging.getLogger(__name__)
 
 
 async def confidence_gate_node(state: AgentState):
+    language = state.get("language")
+    style_reasons = []
+    fingerprints = []
+    assembled = None
+    drafts = state.get("draft_results") or []
+    issues = state.get("issues") or []
+    if language and drafts and issues:
+        proposals = {str(d["issue_id"]): d for d in drafts}
+        decisions = {str(i): {"decision": "approved"} for i in range(len(issues))}
+        assembled, _ = assemble_ticket_reply(issues, proposals, decisions, state.get("tenant_config"),
+                                             language=language, violations=style_reasons, fingerprints=fingerprints,
+                                             evidence=retrieved_evidence(state), name=customer_name(state.get("sender")))
     result = gate_node(state)
     decision = result["gate_decision"]
+    language_reasons = [*(state.get("language_safety_flags") or []), *style_reasons]
+    if trial_billing_hold(state.get("message_body") or state.get("ticket_text") or "", state.get("tenant_config") or {}):
+        language_reasons.append("trial_billing_review")
+    if server_error_hold(state.get("message_body") or state.get("ticket_text") or ""):
+        language_reasons.append("server_error_review")
+    if state.get("language_unsure") or language not in {"en", "es", "hi", "ur", "roman_ur"}:
+        language_reasons.append("language_unsure")
+    elif state.get("language") not in (state.get("tenant_config") or {}).get("enabled_languages", ["en"]):
+        language_reasons.append("language_not_enabled")
+    if non_english_send_hold(state.get("message_body") or state.get("ticket_text") or "", language,
+                             state.get("tenant_config") or {}):
+        language_reasons.append("non_english_review_only")
+    if language_reasons:
+        decision = {**decision, "route": "human_review",
+                    "reasons": [*decision.get("reasons", []), *language_reasons]}
+        result = {"gate_decision": decision}
     if state.get("pending_question") and not state.get("answers_pending_question"):
         decision = {
             **decision, "route": "human_review", "reasons": [*decision.get("reasons", []), "clarification_not_answered"],
@@ -57,6 +88,10 @@ async def confidence_gate_node(state: AgentState):
             "reasons": list(decision.get("reasons") or []) + ["assist mode: human review required"],
         }
         result = {"gate_decision": decision}
+
+    if decision.get("route") == "auto_send" and assembled:
+        decision = {**decision, "draft_hash": fingerprints[0]}
+        result = {"gate_decision": decision, "final_reply_text": assembled}
 
     try:
         langfuse.update_current_trace(

@@ -32,6 +32,7 @@ from tools.database.proposals import (
 )
 from services.review_service import (
     ReviewDecisionError,
+    _review_language,
     enqueue_slack_review_refresh_if_message_exists,
     finalize_if_all_decided,
     submit_issue_decision,
@@ -372,11 +373,17 @@ async def preview_review_reply(
     decisions = await get_issue_decisions(ticket_id, admin.tenant_id)
     cfg = await get_tenant_config(admin.tenant_id)
     proposals_by_issue = {str(p["issue_id"]): p for p in proposals}
+    try:
+        language = await _review_language(ticket_id, admin.tenant_id)
+    except ReviewDecisionError:
+        language = "en"
+    violations = []
     final_message, target_status = assemble_ticket_reply(
         issues=proposals,
         proposals_by_issue=proposals_by_issue,
         decisions_by_issue=decisions,
         tenant_config=cfg.model_dump(),
+        language=language, violations=violations,
     )
     return {
         "ticket_id": str(ticket_id),
@@ -385,6 +392,7 @@ async def preview_review_reply(
         "decided_count": len(decisions),
         "total_issues": len(proposals),
         "all_decided": len(decisions) >= len(proposals),
+        "style_violations": violations,
     }
 
 

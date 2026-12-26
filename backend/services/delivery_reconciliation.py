@@ -14,7 +14,7 @@ from integrations.slack.client import get_slack_client
 from config.tenant_config import get_tenant_config
 from graph.inbound_safety import unsafe_reply_reasons
 from tools.database.conversations import (
-    find_unconfirmed_delivery, finish_turn_send, reserve_delivery_retry, save_delivery_reconciliation,
+    find_unconfirmed_delivery, finish_turn_send, reserve_delivery_retry, save_delivery_reconciliation, read_evidence_chunks,
 )
 from tools.database.inbound_safety import _key
 from tools.database.slack import get_slack_integration_by_id
@@ -120,6 +120,8 @@ async def confirm_delivery(ticket_id, tenant_id, turn_id, provider_message_id, r
 
 
 async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
+    from graph.assembler import assemble_ticket_reply, customer_name
+    from graph.language import non_english_send_hold
     claim = await find_unconfirmed_delivery(ticket_id, tenant_id, turn_id)
     route = claim["delivery_route"] if claim else {}
     source = route.get("source")
@@ -128,6 +130,20 @@ async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
     cfg = await get_tenant_config(tenant_id)
     if cfg.mode == "shadow":
         return {"sent": False, "reason": "shadow_mode"}
+    if not cfg.auto_send_non_english and not claim.get("trigger_message_body"):
+        return {"sent": False, "reason": "language_unsure"}
+    if non_english_send_hold(claim.get("trigger_message_body") or "", route.get("language"), cfg.model_dump()):
+        return {"sent": False, "reason": "non_english_review_only"}
+    style_reasons = []
+    fingerprints = []
+    evidence = await read_evidence_chunks(tenant_id, route.get("evidence_chunk_ids") or [])
+    assemble_ticket_reply([], {}, {}, cfg.model_dump(), language=route.get("language"),
+                          violations=style_reasons, preassembled_reply=claim["final_message"], fingerprints=fingerprints,
+                          evidence=evidence, name=customer_name(route.get("sender")))
+    if style_reasons:
+        return {"sent": False, "reason": style_reasons[0]}
+    if claim.get("final_hash") != fingerprints[0]:
+        return {"sent": False, "reason": "draft_hash_mismatch"}
     if unsafe_reply_reasons(claim["final_message"], route["sender"]):
         return {"sent": False, "reason": "reply_failed_safety"}
     ticket = NormalizedTicket(
@@ -137,7 +153,8 @@ async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
         source_integration_id=route.get("source_integration_id"), source_meta=route.get("source_meta") or {},
         safety_context={"account": route.get("mailbox_account")},
     )
-    reservation, blocked = await reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, reviewer)
+    reservation, blocked = await reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, reviewer,
+                                                         claim["final_message"], fingerprints[0])
     if not reservation:
         return {"sent": False, "reason": blocked}
     provider_id = None

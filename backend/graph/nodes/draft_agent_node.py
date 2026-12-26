@@ -26,6 +26,8 @@ from tools.database.tenant_templates import (
     get_tenant_templates,
     render_template,
 )
+from graph.localized_templates import templates_for
+from evals.eval_core.quota import QuotaExceededError
 from tools.database.token_usage import log_token_usage
 from utils.safety import redact_pii
 
@@ -132,12 +134,17 @@ def _template_values(state: AgentState) -> dict:
 async def _load_templates(state: AgentState) -> dict:
     # Read tenant config.
     tenant_cfg = state.get("tenant_config") or {}
+    language = state.get("language") if state.get("language") in {"en", "es", "hi", "ur", "roman_ur"} else "en"
+    templates = templates_for(language)
+    overrides = (tenant_cfg.get("language_template_overrides") or {}).get(language) or {}
+    templates.update({key: value for key, value in overrides.items() if isinstance(value, str) and value.strip()})
     # Use templates placed in state by tests or callers.
     inline_templates = tenant_cfg.get("templates")
     # Return inline templates when valid.
-    if isinstance(inline_templates, dict) and inline_templates:
+    if language == "en" and isinstance(inline_templates, dict) and inline_templates:
         # Copy the dict.
-        return dict(inline_templates)
+        templates.update({key: value for key, value in inline_templates.items() if isinstance(value, str) and value.strip()})
+        return templates
     # Read tenant id.
     tenant_id = state.get("tenant_id")
     # Try the database when tenant id exists.
@@ -145,29 +152,26 @@ async def _load_templates(state: AgentState) -> dict:
         # Catch DB errors so drafts still work with defaults.
         try:
             # Read templates for the ticket language.
-            rows = await get_tenant_templates(tenant_id, state.get("language") or "en")
+            rows = await get_tenant_templates(tenant_id, language)
             # Use database rows when present.
             if rows:
                 # Return the loaded templates.
-                return rows
+                templates.update({key: value for key, value in rows.items() if isinstance(value, str) and value.strip()})
         # Ignore database errors and fall back.
         except Exception:
             # Log at debug level.
             logger.debug("Template lookup failed; using defaults", exc_info=True)
+    templates.update({key: value for key, value in overrides.items() if isinstance(value, str) and value.strip()})
     # Return a copy of defaults.
-    return dict(DEFAULT_TEMPLATES)
+    return templates
 
 
 # Render one template with a safe default fallback.
 def _render_template_or_default(templates: dict, key: str, values: dict) -> str:
     # Read the tenant template or the default.
-    raw = templates.get(key) or DEFAULT_TEMPLATES.get(key) or ""
+    raw = templates.get(key) or ""
     # Render placeholders safely.
     text = render_template(str(raw), **values)
-    # Fall back to the default when the tenant template is blank.
-    if not text.strip():
-        # Render the built in default.
-        text = render_template(DEFAULT_TEMPLATES.get(key, ""), **values)
     # Return the rendered text.
     return text
 
@@ -290,6 +294,8 @@ async def _draft_real_issue(
         tone=tenant_cfg.get("tone") or "",
         sign_off=tenant_cfg.get("sign_off") or "",
         recent_messages=state.get("recent_messages"),
+        formality=tenant_cfg.get("formality") or "neutral",
+        style_samples=tenant_cfg.get("style_samples") or [],
     )
     # Prepare token usage holder.
     token_usage: dict[str, int] = {}
@@ -470,6 +476,8 @@ async def _draft_real_issue(
         # Return the result.
         return result
     # Handle draft failures as before.
+    except QuotaExceededError:
+        raise
     except Exception as exc:
         # Log the failure.
         logger.exception(
@@ -557,6 +565,8 @@ async def _draft_social_issue(
     intent = issue["intent"]
     # Read social kind, using thanks for thanks issues.
     kind = issue.get("smalltalk_kind") or ("thanks" if intent == "thanks" else "other")
+    if kind == "other" and state.get("language") in {"es", "hi", "ur", "roman_ur"}:
+        kind = "greeting"
     # Render the holding reply.
     holding_reply = _render_template_or_default(templates, "holding_reply", values)
     # Skip thanks issues in mixed tickets.
@@ -704,6 +714,17 @@ async def _draft_unclear_issue(
     # Read common fields.
     category = issue["category"]
     urgency = issue["urgency"]
+    override = ((state.get("tenant_config") or {}).get("language_template_overrides") or {}).get(state.get("language")) or {}
+    if state.get("language") in {"es", "hi", "ur", "roman_ur"} or override.get("clarifying_question"):
+        text = _render_template_or_default(templates, "clarifying_question", values)
+        result = await _store_draft_result(
+            tenant_id=tenant_id, ticket_id=ticket_id, issue_id=issue_id, category=category, urgency=urgency,
+            draft_text=text, grounding_status="grounded", citations=[], uncovered_aspects=[],
+            retrieved_chunk_ids=[], retrieved_distances={}, reviewer_note=None, intent="unclear",
+            **_proposal_scope(state),
+        )
+        result["required_field"] = "problem_details"
+        return result
     tenant_cfg = state.get("tenant_config") or {}
     # Build the clarifying question prompt.
     prompt = generate_clarifying_question_prompt(
@@ -744,6 +765,8 @@ async def _draft_unclear_issue(
         # Must be one question ending with a question mark.
         valid_question = check.passed and candidate.endswith("?") and candidate.count("?") == 1
     # Handle LLM errors.
+    except QuotaExceededError:
+        raise
     except Exception as exc:
         # Log the failure.
         logger.exception("Clarifying question failed | issue_id=%s", issue_id)
@@ -763,7 +786,7 @@ async def _draft_unclear_issue(
         note = None
     else:
         # Use the default question.
-        text = DEFAULT_CLARIFYING_QUESTION
+        text = _render_template_or_default(templates, "clarifying_question", values)
         # Build a fallback note.
         note = {
             "reason_code": "unclear_fallback",
@@ -868,6 +891,22 @@ async def draft_agent_node(state: AgentState):
         issue_summary = issue["summary"]
         # Default intent for old callers.
         intent = str(issue.get("intent") or "real_issue")
+        language = state.get("language")
+        allowed = (state.get("tenant_config") or {}).get("enabled_languages", ["en"])
+        if state.get("language_unsure") or language not in {"en", "es", "hi", "ur", "roman_ur"} or language not in allowed:
+            reason = "language_unsure" if state.get("language_unsure") or language not in {"en", "es", "hi", "ur", "roman_ur"} else "language_not_enabled"
+            result = await _store_draft_result(
+                tenant_id=tenant_id, ticket_id=ticket_id, issue_id=issue_id, category=category, urgency=urgency,
+                draft_text="Could you tell us which language you prefer for our reply?",
+                grounding_status="insufficient_evidence", citations=[], uncovered_aspects=[],
+                retrieved_chunk_ids=[], retrieved_distances={},
+                reviewer_note={"reason_code": reason, "suggested_action": "Confirm the customer's preferred language."},
+                intent=intent, **_proposal_scope(state),
+            )
+            if intent == "unclear":
+                result["required_field"] = "language_preference"
+            draft_results.append(result)
+            continue
         # Normalize the issue dict for dispatch.
         working_issue = {**issue, "intent": intent}
         formatted_chunks = retrieved_results.get(issue_id, [])

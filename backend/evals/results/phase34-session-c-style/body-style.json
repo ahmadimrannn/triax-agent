@@ -1,0 +1,78 @@
+{
+  "case_id": "phase34_en_1",
+  "ticket": "What is the Growth plan's per-minute API limit?",
+  "guides": {
+    "formal": {
+      "config": {
+        "tone": "professional",
+        "formality": "formal",
+        "max_reply_words": 90,
+        "banned_words": [],
+        "language_styles": {
+          "en": {
+            "greeting": "Dear customer,",
+            "greeting_no_name": "Dear customer,",
+            "sign_off": "Sincerely,\nSupport Team",
+            "sign_off_no_name": "Sincerely,\nSupport Team",
+            "required_lines": [
+              "We are here to help."
+            ]
+          }
+        }
+      },
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "The Growth plan allows 300 requests per minute.",
+        "citations": [
+          "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+        ],
+        "uncovered_aspects": []
+      },
+      "reply": "Dear customer,\n\nThe Growth plan allows 300 requests per minute.\n\nWe are here to help.\n\nSincerely,\nSupport Team",
+      "word_count": 18,
+      "violations": [],
+      "valid_citations": [
+        "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+      ],
+      "invalid_citations": [],
+      "body_word_count": 8,
+      "body_contractions": []
+    },
+    "casual": {
+      "config": {
+        "tone": "friendly",
+        "formality": "casual",
+        "max_reply_words": 50,
+        "banned_words": [],
+        "language_styles": {
+          "en": {
+            "greeting": "Hey there!",
+            "greeting_no_name": "Hey there!",
+            "sign_off": "Cheers,\nSupport Team",
+            "sign_off_no_name": "Cheers,\nSupport Team",
+            "required_lines": [
+              "Thanks for reaching out."
+            ]
+          }
+        }
+      },
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "The Growth plan allows 300 requests per minute.",
+        "citations": [
+          "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+        ],
+        "uncovered_aspects": []
+      },
+      "reply": "Hey there!\n\nThe Growth plan allows 300 requests per minute.\n\nThanks for reaching out.\n\nCheers,\nSupport Team",
+      "word_count": 17,
+      "violations": [],
+      "valid_citations": [
+        "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+      ],
+      "invalid_citations": [],
+      "body_word_count": 8,
+      "body_contractions": []
+    }
+  }
+}

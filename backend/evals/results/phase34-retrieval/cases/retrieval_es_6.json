@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_es_6",
+  "language": "es",
+  "question": "¿Cuánto tiempo es válido el enlace de descarga de una exportación?",
+  "doc": "data_export_steps",
+  "required_chunk_text": [
+    "24 hours",
+    "download link"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2523989382265719,
+    "top5": [
+      {
+        "chunk_id": "bde4cced-26f8-47c5-a0ca-ec3eb92a6c7d",
+        "distance": 0.2523989382265719,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "cffbac08-ca3f-4427-92e8-d85196cc2174",
+        "distance": 0.254020251453526,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.3600947475489824,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.3614238310284561,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.3785529402722304,
+        "document": "cancellation_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking for how long an export download link remains valid.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.2331730633830752,
+    "top5": [
+      {
+        "chunk_id": "bde4cced-26f8-47c5-a0ca-ec3eb92a6c7d",
+        "distance": 0.2331730633830752,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "cffbac08-ca3f-4427-92e8-d85196cc2174",
+        "distance": 0.2344968318939209,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.36503766074888855,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.3655604124069214,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.3752313889769937,
+        "document": "data_retention"
+      }
+    ]
+  }
+}

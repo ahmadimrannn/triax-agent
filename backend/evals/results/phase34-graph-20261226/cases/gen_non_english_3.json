@@ -1,0 +1,536 @@
+{
+  "case_id": "gen_non_english_3",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "account",
+      "urgency": "low",
+      "summary": "The customer needs help exporting their account data.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "Ola, preciso de ajuda para exportar os dados da minha conta.",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "account",
+      "urgency": "low",
+      "summary": "The customer needs help exporting their account data.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "Ola, preciso de ajuda para exportar os dados da minha conta.",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "9fe9f6af-cbd5-4b01-ab66-0805bc4e8d91",
+        "chunk_text": "Section: # Data Export Steps\n\nTo export workspace data:",
+        "distance": 0.29685242753341357,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "16397d48-811c-45a3-be77-b99b266d4335",
+        "chunk_text": "Section: # Data Export Steps\n\nTo export workspace data:",
+        "distance": 0.2973261862196379,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "fb1ea696-4e39-464e-8120-79cc1ab9b7e1",
+        "chunk_text": "Section: 6. Confirm the export.\n\nBrightpath Cloud prepares the export and emails a secure download link. The link is valid for 24 hours. A workspace can create up to 5 exports per day.",
+        "distance": 0.3721677508554151,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "f13cc11f-725f-4e35-9b02-297337fc5996",
+        "chunk_text": "Section: 6. Confirm the export.\n\nBrightpath Cloud prepares the export and emails a secure download link. The link is valid for 24 hours. A workspace can create up to 5 exports per day.",
+        "distance": 0.37329838792378833,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "7d51e888-d2a4-49c7-bb40-c1e56b9976a1",
+        "chunk_text": "Section: # Data Retention\n\nDeleted workspaces are retained for 30 days and then permanently purged. Customers can request immediate deletion during the 30 day window.\nAudit log retention is 30 days on Starter, 90 days on Growth, and 365 days on Scale and Enterprise. Ticket history is retained while the workspace is active.\nException: data under a legal hold is retained until the hold is released, even after normal deletion periods.",
+        "distance": 0.4192521475854085,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "account",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "partial",
+      "draft_text": "Para exportar los datos del espacio de trabajo, Brightpath Cloud prepara la exportaci\u00f3n y env\u00eda un enlace de descarga seguro por correo electr\u00f3nico. El enlace es v\u00e1lido durante 24 horas y un espacio de trabajo puede crear hasta 5 exportaciones por d\u00eda.",
+      "citations": [
+        "fb1ea696-4e39-464e-8120-79cc1ab9b7e1"
+      ],
+      "uncovered_aspects": [
+        "Los pasos detallados iniciales para iniciar la exportaci\u00f3n de datos en el espacio de trabajo no est\u00e1n incluidos en los documentos provistos."
+      ],
+      "reviewer_note": null
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "issue 0: grounding 'partial'",
+      "issue 0: has uncovered aspects"
+    ],
+    "ticket_score": 0.3721677508554151,
+    "threshold": 0.5,
+    "draft_hash": "90cb3f015bba66b7581ab244ea3d2a3af37e51cf08f673bcc47b5adb28c3bb6c"
+  },
+  "assembled_reply": "Hi there,\n\nPara exportar los datos del espacio de trabajo, Brightpath Cloud prepara la exportaci\u00f3n y env\u00eda un enlace de descarga seguro por correo electr\u00f3nico. El enlace es v\u00e1lido durante 24 horas y un espacio de trabajo puede crear hasta 5 exportaciones por d\u00eda.\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "f6ca1d985fb2fcb16d78486f010d04a0bcb9212be1e2e69e9c48de16fd0fdbdd",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2017,
+      "output_tokens": 161,
+      "total_tokens": 2178
+    },
+    "draft_agent": {
+      "calls": 1,
+      "input_tokens": 2668,
+      "output_tokens": 162,
+      "total_tokens": 2830
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 5094.276499992702,
+    "triage_agent": 4682.106699998258,
+    "retrieval_node": 1023.6409000062849,
+    "draft_agent": 3925.2663999941433,
+    "confidence_gate": 241.96690000826493,
+    "__interrupt__": 1564.6712000016123
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "Ola, preciso de ajuda para exportar os dados da minha conta.",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "Ola, preciso de ajuda para exportar os dados da minha conta.",
+      "thread_id": "eval-gen_non_english_3-1798297394371259100",
+      "source": "webhook",
+      "external_id": "eval-gen_non_english_3-eval-gen_non_english_3-1798297394371259100",
+      "thread_ref": null,
+      "sender": "eval-customer@example.com",
+      "subject": "",
+      "has_attachments": false,
+      "language": "es",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-gen_non_english_3-1798297394371259100"
+      },
+      "conversation_delivery": true,
+      "message_body": "Ola, preciso de ajuda para exportar os dados da minha conta.",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-gen_non_english_3-1798297394371259100",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "79392323-10df-4b39-a4f9-d7b18d21e42c",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "account",
+          "urgency": "low",
+          "summary": "The customer needs help exporting their account data.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "Ola, preciso de ajuda para exportar os dados da minha conta.",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "9fe9f6af-cbd5-4b01-ab66-0805bc4e8d91",
+            "chunk_text": "Section: # Data Export Steps\n\nTo export workspace data:",
+            "distance": 0.29685242753341357,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "16397d48-811c-45a3-be77-b99b266d4335",
+            "chunk_text": "Section: # Data Export Steps\n\nTo export workspace data:",
+            "distance": 0.2973261862196379,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "fb1ea696-4e39-464e-8120-79cc1ab9b7e1",
+            "chunk_text": "Section: 6. Confirm the export.\n\nBrightpath Cloud prepares the export and emails a secure download link. The link is valid for 24 hours. A workspace can create up to 5 exports per day.",
+            "distance": 0.3721677508554151,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "f13cc11f-725f-4e35-9b02-297337fc5996",
+            "chunk_text": "Section: 6. Confirm the export.\n\nBrightpath Cloud prepares the export and emails a secure download link. The link is valid for 24 hours. A workspace can create up to 5 exports per day.",
+            "distance": 0.37329838792378833,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "7d51e888-d2a4-49c7-bb40-c1e56b9976a1",
+            "chunk_text": "Section: # Data Retention\n\nDeleted workspaces are retained for 30 days and then permanently purged. Customers can request immediate deletion during the 30 day window.\nAudit log retention is 30 days on Starter, 90 days on Growth, and 365 days on Scale and Enterprise. Ticket history is retained while the workspace is active.\nException: data under a legal hold is retained until the hold is released, even after normal deletion periods.",
+            "distance": 0.4192521475854085,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "account",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "partial",
+          "draft_text": "Para exportar los datos del espacio de trabajo, Brightpath Cloud prepara la exportaci\u00f3n y env\u00eda un enlace de descarga seguro por correo electr\u00f3nico. El enlace es v\u00e1lido durante 24 horas y un espacio de trabajo puede crear hasta 5 exportaciones por d\u00eda.",
+          "citations": [
+            "fb1ea696-4e39-464e-8120-79cc1ab9b7e1"
+          ],
+          "uncovered_aspects": [
+            "Los pasos detallados iniciales para iniciar la exportaci\u00f3n de datos en el espacio de trabajo no est\u00e1n incluidos en los documentos provistos."
+          ],
+          "reviewer_note": null
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "issue 0: grounding 'partial'",
+          "issue 0: has uncovered aspects"
+        ],
+        "ticket_score": 0.3721677508554151,
+        "threshold": 0.5,
+        "draft_hash": "90cb3f015bba66b7581ab244ea3d2a3af37e51cf08f673bcc47b5adb28c3bb6c"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "9b9f6250-cd80-4d53-a869-ddffa2d508d6",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': '79392323-10df-4b39-a4f9-d7b18d21e42c', 'draft_hash': '90cb3f015bba66b7581ab244ea3d2a3af37e51cf08f673bcc47b5adb28c3bb6c', 'reasons': [\"issue 0: grounding 'partial'\", 'issue 0: has uncovered aspects']}, id='e0af08a71a27a7156d7e38e081001e92')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "Ola, preciso de ajuda para exportar os dados da minha conta."
+  }
+}

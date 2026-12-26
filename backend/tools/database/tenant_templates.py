@@ -5,6 +5,7 @@ from uuid import UUID
 
 from tools.db_pool import execute, fetch_all
 from utils.resilience import with_resilience
+from graph.localized_templates import templates_for
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +89,8 @@ def validate_template_kind(kind: str) -> str:
 @with_resilience()
 async def seed_default_templates(tenant_id: UUID, language: str = "en") -> None:
     # Build one bulk insert for all default kinds.
-    rows = [(kind, DEFAULT_TEMPLATES[kind]) for kind in TEMPLATE_KINDS]
+    localized = templates_for(language)
+    rows = [(kind, localized[kind]) for kind in TEMPLATE_KINDS]
     # Build value placeholders.
     placeholders = ", ".join(["(%s, %s)"] * len(rows))
     # Flatten parameters in the same order as placeholders.

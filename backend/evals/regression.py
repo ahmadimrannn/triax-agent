@@ -8,6 +8,7 @@ from psycopg.types.json import Json
 
 from config.llm import model, rate_limited_ainvoke
 from config.tenant_config import TenantConfig, get_tenant_config
+from evals.phase34.style_regression import score_style_regression
 from graph.gate import GateConfig, decide, normalize_uncovered_aspects
 from graph.nodes.draft_agent_node import _validate_citations
 from graph.prompts.prompts import generate_draft_agent_prompt, generate_triage_agent_prompt
@@ -70,7 +71,7 @@ async def _evaluate_config_snapshot(
         case_id = str(case["id"])
         ticket_text = case["ticket_text"]
 
-        triage_prompt = generate_triage_agent_prompt(ticket_text, categories=cfg.categories)
+        triage_prompt = generate_triage_agent_prompt(ticket_text, categories=cfg.categories, kb_language=cfg.kb_language)
         triage_resp = await _cached_llm_call(
             (f"{tenant_id}:{case_id}:triage", _prompt_hash(triage_prompt)),
             _triage_llm,
@@ -99,6 +100,10 @@ async def _evaluate_config_snapshot(
                 urgency=issue["urgency"],
                 issue_summary=issue["summary"],
                 ticket_text=ticket_text,
+                language="en",
+                tone=cfg.tone,
+                formality=cfg.formality,
+                style_samples=cfg.style_samples,
             )
             draft_resp = await _cached_llm_call(
                 (f"{tenant_id}:{case_id}:draft:{issue_id}", _prompt_hash(draft_prompt)),
@@ -177,6 +182,8 @@ async def run_tenant_regression_eval(
     tenant_id: UUID,
     candidate_config: TenantConfig,
     trigger_type: str = "config_update",
+    *,
+    snapshot_evaluator=None,
 ) -> dict[str, Any]:
     """
     Compare candidate_config against the tenant's current baseline config
@@ -184,12 +191,16 @@ async def run_tenant_regression_eval(
     correct count regresses below baseline.
     """
     baseline_cfg = await get_tenant_config(tenant_id)
-    baseline = await _evaluate_config_snapshot(tenant_id, baseline_cfg)
-    candidate = await _evaluate_config_snapshot(tenant_id, candidate_config)
+    evaluate = snapshot_evaluator or _evaluate_config_snapshot
+    baseline = await evaluate(tenant_id, baseline_cfg)
+    candidate = await evaluate(tenant_id, candidate_config)
+    style_results = score_style_regression(candidate_config.model_dump())
+    candidate["details"] = [*candidate["details"], *style_results]
 
     passed = (
         candidate["wrong"] <= baseline["wrong"]
         and candidate["correct"] >= baseline["correct"]
+        and all(case["passed"] for case in style_results)
     )
 
     run_id = await insert_and_return_id(

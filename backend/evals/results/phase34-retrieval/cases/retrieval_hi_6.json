@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_hi_6",
+  "language": "hi",
+  "question": "एक्सपोर्ट डाउनलोड लिंक कितने समय तक मान्य रहता है?",
+  "doc": "data_export_steps",
+  "required_chunk_text": [
+    "24 hours",
+    "download link"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.25151132805746446,
+    "top5": [
+      {
+        "chunk_id": "bde4cced-26f8-47c5-a0ca-ec3eb92a6c7d",
+        "distance": 0.25151132805746446,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "cffbac08-ca3f-4427-92e8-d85196cc2174",
+        "distance": 0.252982497215271,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.35932825086498976,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.3606775999069214,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.39238570837803743,
+        "document": "cancellation_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking how long export download links remain valid.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.24040755515188506,
+    "top5": [
+      {
+        "chunk_id": "bde4cced-26f8-47c5-a0ca-ec3eb92a6c7d",
+        "distance": 0.24040755515188506,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "cffbac08-ca3f-4427-92e8-d85196cc2174",
+        "distance": 0.24171105747553845,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.3656129458911983,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.36589864986832854,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.37175743243186754,
+        "document": "audit_logs"
+      }
+    ]
+  }
+}

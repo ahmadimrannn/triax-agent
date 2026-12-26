@@ -1,0 +1,536 @@
+{
+  "case_id": "phase34_en_2",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "usage",
+      "urgency": "low",
+      "summary": "The customer is asking what happens after an HTTP 429 API limit error.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "What happens after an HTTP 429 API limit error?",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "usage",
+      "urgency": "low",
+      "summary": "The customer is asking what happens after an HTTP 429 API limit error.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "What happens after an HTTP 429 API limit error?",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "b01442d1-2ee7-480d-a622-05cbc0b478a8",
+        "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+        "distance": 0.24352304676037617,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "4d092206-8ff7-4ffa-9d43-8b4aeb660d95",
+        "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+        "distance": 0.24352304676037617,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "56ac56db-8d1c-4285-9e2d-cd73d88173b1",
+        "chunk_text": "Section: # Usage Limits and Overage\n\nEach plan includes monthly API units. Extra units are billed as overage.\n| Plan | Overage price per 1,000 units |\n| --- | ---: |\n| Starter | $0.50 |\n| Growth | $0.30 |\n| Scale | $0.15 |\nUsage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.",
+        "distance": 0.3054428903626506,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "9dbe9eb4-57e2-4086-aee6-e62016a3563f",
+        "chunk_text": "Section: # Usage Limits and Overage\n\nEach plan includes monthly API units. Extra units are billed as overage.\n| Plan | Overage price per 1,000 units |\n| --- | ---: |\n| Starter | $0.50 |\n| Growth | $0.30 |\n| Scale | $0.15 |\nUsage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.",
+        "distance": 0.3054428903626506,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "49bff83b-c6b9-413f-a056-cdad6f10a023",
+        "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+        "distance": 0.35499453544616244,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "usage",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "grounded",
+      "draft_text": "When a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+      "citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "uncovered_aspects": [],
+      "reviewer_note": null
+    }
+  ],
+  "gate_decision": {
+    "route": "auto_send",
+    "reasons": [],
+    "ticket_score": 0.24352304676037617,
+    "threshold": 0.5,
+    "draft_hash": "0c4325a40e6b9dc5ae211fa41129f5ab44aca97fd7c35b07ac2317dc34bd7534"
+  },
+  "assembled_reply": "Hi there,\n\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "0c4325a40e6b9dc5ae211fa41129f5ab44aca97fd7c35b07ac2317dc34bd7534",
+  "captured_sends": [
+    {
+      "kind": "send_reply",
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "source": "webhook",
+      "external_id": "eval-phase34_en_2-eval-phase34_en_2-1798296409248715400",
+      "sender": "phase34_en_2@example.test",
+      "subject": "",
+      "text": "Hi there,\n\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.\n\nBest regards,\nSupport Team"
+    }
+  ],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2016,
+      "output_tokens": 168,
+      "total_tokens": 2184
+    },
+    "draft_agent": {
+      "calls": 1,
+      "input_tokens": 3137,
+      "output_tokens": 114,
+      "total_tokens": 3251
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 9633.392299991101,
+    "triage_agent": 6273.925400004373,
+    "retrieval_node": 1161.279599997215,
+    "draft_agent": 4824.861200002488,
+    "confidence_gate": 509.75759999710135,
+    "auto_send": 8528.827400004957
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "What happens after an HTTP 429 API limit error?",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "What happens after an HTTP 429 API limit error?",
+      "thread_id": "eval-phase34_en_2-1798296409248715400",
+      "source": "webhook",
+      "external_id": "eval-phase34_en_2-eval-phase34_en_2-1798296409248715400",
+      "thread_ref": null,
+      "sender": "phase34_en_2@example.test",
+      "subject": "",
+      "has_attachments": false,
+      "language": "en",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-phase34_en_2-1798296409248715400"
+      },
+      "conversation_delivery": true,
+      "message_body": "What happens after an HTTP 429 API limit error?",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-phase34_en_2-1798296409248715400",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "fef791d2-6d12-48ef-a047-48cba5c01a65",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "usage",
+          "urgency": "low",
+          "summary": "The customer is asking what happens after an HTTP 429 API limit error.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "What happens after an HTTP 429 API limit error?",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "b01442d1-2ee7-480d-a622-05cbc0b478a8",
+            "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+            "distance": 0.24352304676037617,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "4d092206-8ff7-4ffa-9d43-8b4aeb660d95",
+            "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+            "distance": 0.24352304676037617,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "56ac56db-8d1c-4285-9e2d-cd73d88173b1",
+            "chunk_text": "Section: # Usage Limits and Overage\n\nEach plan includes monthly API units. Extra units are billed as overage.\n| Plan | Overage price per 1,000 units |\n| --- | ---: |\n| Starter | $0.50 |\n| Growth | $0.30 |\n| Scale | $0.15 |\nUsage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.",
+            "distance": 0.3054428903626506,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "9dbe9eb4-57e2-4086-aee6-e62016a3563f",
+            "chunk_text": "Section: # Usage Limits and Overage\n\nEach plan includes monthly API units. Extra units are billed as overage.\n| Plan | Overage price per 1,000 units |\n| --- | ---: |\n| Starter | $0.50 |\n| Growth | $0.30 |\n| Scale | $0.15 |\nUsage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.",
+            "distance": 0.3054428903626506,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "49bff83b-c6b9-413f-a056-cdad6f10a023",
+            "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+            "distance": 0.35499453544616244,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "usage",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "grounded",
+          "draft_text": "When a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+          "citations": [
+            "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+          ],
+          "uncovered_aspects": [],
+          "reviewer_note": null
+        }
+      ],
+      "gate_decision": {
+        "route": "auto_send",
+        "reasons": [],
+        "ticket_score": 0.24352304676037617,
+        "threshold": 0.5,
+        "draft_hash": "0c4325a40e6b9dc5ae211fa41129f5ab44aca97fd7c35b07ac2317dc34bd7534"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "a6573ddf-e1b5-4823-afb3-ef1a059ebbae",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "final_reply_text": "Hi there,\n\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.\n\nBest regards,\nSupport Team",
+      "outbound_sent": true,
+      "auto_send_reason": "Reply sent."
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "What happens after an HTTP 429 API limit error?"
+  }
+}

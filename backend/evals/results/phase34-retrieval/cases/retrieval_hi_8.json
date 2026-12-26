@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_hi_8",
+  "language": "hi",
+  "question": "Growth के ऑडिट लॉग कितने समय रखे जाते हैं?",
+  "doc": "audit_logs",
+  "required_chunk_text": [
+    "90 days",
+    "Growth"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2740275210762759,
+    "top5": [
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.2740275210762759,
+        "document": "audit_logs"
+      },
+      {
+        "chunk_id": "933a1bc5-edf6-4657-812a-0920f369d3cb",
+        "distance": 0.27644137371901756,
+        "document": "audit_logs"
+      },
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.30674415589071435,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.3080233335494995,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.3817416245264297,
+        "document": "trial_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking about the retention period for Growth audit logs.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.2296298053529654,
+    "top5": [
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.2296298053529654,
+        "document": "audit_logs"
+      },
+      {
+        "chunk_id": "933a1bc5-edf6-4657-812a-0920f369d3cb",
+        "distance": 0.23106477353169808,
+        "document": "audit_logs"
+      },
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.24040161732449383,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.241241455078125,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.3607778954737748,
+        "document": "trial_policy"
+      }
+    ]
+  }
+}

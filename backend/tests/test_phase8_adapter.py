@@ -97,7 +97,7 @@ async def test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external
     try:
         from graph.schemas.schemas import DraftedAgentResolution, TicketIssue, TriageAgentSchema
 
-        triage_resp = TriageAgentSchema(
+        triage_resp = TriageAgentSchema(language="en", language_unsure=False,
             issues=[TicketIssue(category="usage", urgency="low", summary="Customer is seeing 429 rate limit errors.")]
         )
         chunk_id = str(uuid.uuid4())

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import random
 import re
 from functools import wraps
@@ -44,7 +45,8 @@ def _causes(err, limit=4):
 
 
 def is_transient(err):
-    if isinstance(err, ToolExecutionError):
+    from evals.eval_core.quota import QuotaExceededError
+    if isinstance(err, (ToolExecutionError, QuotaExceededError)):
         return False
     for e in _causes(err):
         if isinstance(e, (asyncio.TimeoutError, TimeoutError, ConnectionError)):
@@ -76,6 +78,12 @@ def with_resilience(max_retries=3, base_delay=1.0, backoff_base=2.0, max_delay=2
 
                     is_429 = any(_status_of(c) == 429 for c in _causes(e)) or "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e)
                     retry_delay = extract_retry_delay_seconds(e) if is_429 else None
+                    if os.getenv("EVAL_MODE") == "1" and is_429 and (
+                        (retry_delay is not None and retry_delay > 20.0)
+                        or "per day" in str(e).lower() or "daily" in str(e).lower()
+                    ):
+                        from evals.eval_core.quota import QuotaExceededError
+                        raise QuotaExceededError(f"Provider quota stop; retry delay {retry_delay!r} seconds: {e}") from e
                     if retry_delay is not None and retry_delay > 20.0:
                         logger.warning(
                             "%s hit 429 with retryDelay=%.1fs (>20s); stopping in-request retries.",
