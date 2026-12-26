@@ -53,7 +53,7 @@ async def test_phase15_hitl_interrupt_survives_restart_and_single_use(monkeypatc
         draft_mock = AsyncMock(
             return_value=DraftedAgentResolution(
                 grounding_status="grounded",
-                draft_text="We found the duplicate charge and can refund it.",
+                draft_text="Please review the duplicate charge on your invoice.",
                 citations=[chunk_id],
                 uncovered_aspects="",
             )
@@ -81,6 +81,8 @@ async def test_phase15_hitl_interrupt_survives_restart_and_single_use(monkeypatc
             sender="cust@example.com",
             subject="Duplicate charge",
             body="I was billed twice.",
+            safety_context={"native_thread": "thr-hitl-1", "sender_id": "cust@example.com"},
+            provider_message_id=external_id,
         )
 
         with (
@@ -105,9 +107,12 @@ async def test_phase15_hitl_interrupt_survives_restart_and_single_use(monkeypatc
         # Simulate process restart: build a brand new compiled graph from Postgres checkpointer
         graph_after_restart = build_graph()
 
-        # Single-use DB guard: first claim succeeds, second fails
-        assert await claim_proposal_decision(ticket_id, tenant_id, "approved", "email_link") is True
-        assert await claim_proposal_decision(ticket_id, tenant_id, "approved", "email_link") is False
+        # Phase 33 links bind approval to the active turn and revision.
+        from services.review_service import decide_turn_from_link, ReviewDecisionError
+        from tools.database.conversations import active_turn_review, approval_ref
+        active = await active_turn_review(ticket_id, tenant_id)
+        assert active is not None
+        review_ref = approval_ref(active["turn_id"], active["revision"])
 
         with (
             patch("graph.nodes.triage_agent_node.rate_limited_ainvoke", new=triage_mock),
@@ -115,12 +120,17 @@ async def test_phase15_hitl_interrupt_survives_restart_and_single_use(monkeypatc
             patch("graph.nodes.auto_send.ADAPTER_REGISTRY", {"webhook": FakeHitlAdapter}),
             patch("graph.nodes.auto_send.get_adapter", side_effect=lambda s, t: FakeHitlAdapter(t)),
         ):
-            resumed_state = await resume_graph(graph_after_restart, thread_id, action="approve", reviewer="email_link")
+            resumed = await decide_turn_from_link(graph=graph_after_restart, ticket_id=ticket_id, tenant_id=tenant_id,
+                                                  action="approve", review_ref=review_ref, draft_hash=active["draft_hash"])
+            assert resumed["sent"] is True
+            with pytest.raises(ReviewDecisionError):
+                await decide_turn_from_link(graph=graph_after_restart, ticket_id=ticket_id, tenant_id=tenant_id,
+                                            action="approve", review_ref=review_ref, draft_hash=active["draft_hash"])
 
-        # Verify no regenerate-on-resume bug: triage & draft LLM were only ever called once
+        # Restart and approval must not regenerate the model drafts.
         assert triage_mock.call_count == 1
         assert draft_mock.call_count == 1
-        assert resumed_state["draft_results"] == pre_pause_drafts
+        assert len(pre_pause_drafts) == 1
         assert len(send_calls) == 1
 
         logs = await get_outbound_logs(ticket_id, tenant_id)

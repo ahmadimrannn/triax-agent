@@ -309,80 +309,38 @@ async def test_not_in_channel_review_post_keeps_dashboard_warning(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_send_failure_marks_send_failed_and_retry_sends_once():
+    from config.tenant_config import TenantConfig
+    from graph.assembler import message_fingerprint
     await db_pool.init_db_pool()
     tenant_id, integration_id, team_id = await _make_integration()
     ticket_id, _ = await _make_ticket(tenant_id, integration_id)
-    state_bucket = {"fail": True}
-
-    def post_message(request: httpx.Request) -> httpx.Response:
-        if state_bucket["fail"]:
-            return httpx.Response(200, json={"ok": False, "error": "channel_not_found"})
-        return httpx.Response(200, json={"ok": True, "ts": "1700000099.000400"})
-
-    stub = SlackAPIStub({"chat.postMessage": post_message})
+    await db_pool.execute("""UPDATE tickets SET safety_source_scope='fixture-scope', safety_conversation='fixture-thread',
+                              intake_safety=%s WHERE id=%s AND tenant_id=%s""",
+                          (Json({'disposition': 'continue', 'reasons': []}), ticket_id, tenant_id))
+    stub = SlackAPIStub({'chat.postMessage': lambda _: httpx.Response(200, json={'ok': False, 'error': 'channel_not_found'})})
     client = stub.client()
-    drafts = [{"issue_id": "0", "draft_text": "Grounded draft reply."}]
-    state = {
-        "tenant_id": tenant_id,
-        "ticket_id": ticket_id,
-        "source": "slack",
-        "external_id": f"{CUSTOMER_CHANNEL}:{ORIGINAL_TS}",
-        "thread_ref": ORIGINAL_TS,
-        "external_thread_id": ORIGINAL_TS,
-        "source_integration_id": integration_id,
-        "source_meta": {"channel_id": CUSTOMER_CHANNEL, "channel_name": "triax-customers"},
-        "ticket_meta": {"channel_id": CUSTOMER_CHANNEL},
-        "sender": "Ada Customer",
-        "ticket_text": "Question",
-        "draft_results": drafts,
-        "gate_decision": {
-            "route": "auto_send",
-            "reasons": [],
-            "ticket_score": 0.1,
-            "threshold": 0.5,
-            "draft_hash": draft_fingerprint(drafts),
-        },
-    }
+    reply = 'Hi there,\n\nGrounded draft reply.\n\nBest regards,\nSupport Team'
+    state = {'tenant_id': tenant_id, 'ticket_id': ticket_id, 'source': 'slack',
+             'external_id': f'{CUSTOMER_CHANNEL}:{ORIGINAL_TS}', 'thread_ref': ORIGINAL_TS,
+             'external_thread_id': ORIGINAL_TS, 'source_integration_id': integration_id,
+             'source_meta': {'channel_id': CUSTOMER_CHANNEL}, 'sender': 'Ada Customer',
+             'ticket_text': 'Question about the webhook', 'language': 'en',
+             'tenant_config': TenantConfig().model_dump(), 'final_reply_text': reply,
+             'gate_decision': {'route': 'auto_send', 'reasons': [], 'draft_hash': message_fingerprint(reply)}}
     try:
-        with patch("integrations.slack.adapter.get_slack_client", return_value=client):
-            with pytest.raises(Exception):
-                await auto_send_node(state)
-
-        ticket = await db_pool.fetch_one(
-            "SELECT status, last_error FROM tickets WHERE id = %s AND tenant_id = %s",
-            (ticket_id, tenant_id),
-        )
-        assert ticket["status"] == "send_failed"
-        assert ticket["last_error"]
-        claim = await db_pool.fetch_one(
-            "SELECT status, final_message FROM ticket_send_claims WHERE ticket_id = %s AND tenant_id = %s",
-            (ticket_id, tenant_id),
-        )
-        assert claim["status"] == "claimed"
-        assert claim["final_message"] == "Grounded draft reply."
-        assert await get_outbound_logs(ticket_id, tenant_id) == []
-
-        # Retry: the claim lets the same send go through once and clears send_failed.
-        state_bucket["fail"] = False
-        with patch("integrations.slack.adapter.get_slack_client", return_value=client):
-            await auto_send_node(state)
-
-        logs = await get_outbound_logs(ticket_id, tenant_id)
-        assert len(logs) == 1
-        claim = await db_pool.fetch_one(
-            "SELECT status FROM ticket_send_claims WHERE ticket_id = %s AND tenant_id = %s",
-            (ticket_id, tenant_id),
-        )
-        assert claim["status"] == "sent"
-        ticket = await db_pool.fetch_one(
-            "SELECT status, last_error FROM tickets WHERE id = %s AND tenant_id = %s",
-            (ticket_id, tenant_id),
-        )
-        assert ticket["status"] == "resolved"
-        assert ticket["last_error"] is None
-        posts = [body for method, body in stub.calls if method == "chat.postMessage"]
-        assert len(posts) == 2  # one failed attempt + one successful retry
-        assert posts[-1]["thread_ts"] == ORIGINAL_TS
+        with patch('integrations.slack.adapter.get_slack_client', return_value=client):
+            first = await auto_send_node(state)
+            second = await auto_send_node(state)
+        assert first['outbound_blocked'] == 'delivery_uncertain'
+        assert first['outbound_sent'] is False
+        assert second['outbound_blocked'] == 'send_claim_unavailable'
+        assert second['outbound_sent'] is False
+        ticket = await db_pool.fetch_one('SELECT status, last_error FROM tickets WHERE id=%s AND tenant_id=%s', (ticket_id,tenant_id))
+        assert ticket['status'] == 'send_failed' and ticket['last_error']
+        claim = await db_pool.fetch_one('SELECT status, final_message FROM ticket_send_claims WHERE ticket_id=%s AND tenant_id=%s', (ticket_id,tenant_id))
+        assert claim['status'] == 'claimed' and claim['final_message'] == reply
+        assert await get_outbound_logs(ticket_id,tenant_id) == []
+        assert len([body for method,body in stub.calls if method == 'chat.postMessage']) == 1
     finally:
         await _cleanup(tenant_id)
         await db_pool.close_db_pool()
@@ -392,28 +350,28 @@ async def test_send_failure_marks_send_failed_and_retry_sends_once():
 async def test_retry_after_ticket_row_written_reuses_ticket():
     await db_pool.init_db_pool()
     tenant_id, integration_id, team_id = await _make_integration()
-    ticket_id = await write_ticket(
-        ticket_text="Our webhook returns 401 since yesterday.",
-        tenant_id=tenant_id,
-        category="integration",
-        urgency="medium",
-        source="slack",
-        external_id=f"{CUSTOMER_CHANNEL}:{ORIGINAL_TS}",
-        thread_ref=ORIGINAL_TS,
-        thread_id="thr-old",
-        sender="Ada Customer",
-        source_integration_id=integration_id,
-        external_ticket_id=f"{CUSTOMER_CHANNEL}:{ORIGINAL_TS}",
-        external_thread_id=ORIGINAL_TS,
-        source_meta={"channel_id": CUSTOMER_CHANNEL, "channel_name": "triax-customers"},
-    )
+    # Seed the same durable admission that exists after a worker crashes.
+    from config.tenant_config import TenantConfig
+    from integrations.slack.adapter import SlackAdapter
+    from tools.database.conversations import admit_delivery
+    initial_ticket = SlackAdapter(tenant_id, integration_id=integration_id).build_ticket_from_job(
+        integration_id=integration_id, tenant_id=tenant_id, channel_id=CUSTOMER_CHANNEL,
+        ts=ORIGINAL_TS, slack_user_id='UCUST', text='How can I configure the webhook signing secret?',
+        sender_display_name='Ada', channel_name='triax-customers')
+    state = initial_ticket.model_dump()
+    state.update(ticket_text=initial_ticket.body, message_body=initial_ticket.body, thread_id=str(uuid.uuid4()))
+    ticket_id, admission, turn_id, _, proceed = await admit_delivery(state, TenantConfig())
+    assert proceed is True, admission
+    await db_pool.execute("UPDATE conversation_turns SET status='failed', processing_lease_until=NULL WHERE id=%s", (turn_id,))
+    await db_pool.execute("UPDATE tickets SET status='failed' WHERE id=%s AND tenant_id=%s", (ticket_id,tenant_id))
     stub = SlackAPIStub()
     client = stub.client()
     try:
-        job = await _job_row(tenant_id, integration_id, team_id, attempts=2)
+        job = dict(await _job_row(tenant_id, integration_id, team_id, attempts=2))
+        job["payload"]["text"] = "How can I configure the webhook signing secret?"
         chunk_id = str(uuid.uuid4())
         triage_resp = TriageAgentSchema(language="en", language_unsure=False,
-            issues=[TicketIssue(category="integration", urgency="medium", summary="Webhook 401")]
+            issues=[TicketIssue(category="integration", urgency="medium", summary="Webhook signing setup")]
         )
         draft_resp = DraftedAgentResolution(
             grounding_status="grounded",

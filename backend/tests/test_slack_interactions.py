@@ -126,6 +126,16 @@ async def _setup(
         external_thread_id=ORIGINAL_TS,
         source_meta={"channel_id": CUSTOMER_CHANNEL, "channel_name": "triax-customers", "slack_user_id": "UCUST"},
     )
+    # Legacy review rows still require a confidently detected trigger language.
+    await db_pool.execute("INSERT INTO conversation_turns (id, ticket_id) VALUES (%s, %s)", (ticket_id, ticket_id))
+    message_id = await db_pool.insert_and_return_id(
+        """INSERT INTO conversation_messages (ticket_id, turn_id, tenant_id, direction, sender_role, body,
+                                                detected_language, language_confident)
+           VALUES (%s, %s, %s, 'inbound', 'customer', 'Webhook issue', 'en', true) RETURNING id""",
+        (ticket_id, ticket_id, tenant_id),
+    )
+    await db_pool.execute("UPDATE conversation_turns SET trigger_message_id=%s WHERE id=%s", (message_id, ticket_id))
+    await db_pool.execute("UPDATE tickets SET active_turn_id=%s WHERE id=%s AND tenant_id=%s", (ticket_id, ticket_id, tenant_id))
     issues = [
         {"category": "integration", "urgency": "medium", "summary": f"Issue {i}"} for i in range(num_issues)
     ]
@@ -481,7 +491,7 @@ async def test_all_decided_sends_one_reply_in_original_thread(monkeypatch):
         )
         draft_resp = DraftedAgentResolution(
             grounding_status="grounded",
-            draft_text="We refunded the duplicate charge on your November invoice.",
+            draft_text="Please review your November invoice in the billing dashboard.",
             citations=[chunk_id],
             uncovered_aspects="",
         )
@@ -495,10 +505,12 @@ async def test_all_decided_sends_one_reply_in_original_thread(monkeypatch):
             thread_ref=ORIGINAL_TS,
             sender="Ada Customer",
             subject="",
-            body="Our webhook endpoint returns 401 since yesterday, and we were also charged twice for November.",
+            body="How do I review my November invoice?",
             metadata={"channel_id": CUSTOMER_CHANNEL, "thread_ts": ORIGINAL_TS, "slack_user_id": "UCUST"},
             source_integration_id=integration_id,
             source_meta={"channel_id": CUSTOMER_CHANNEL, "channel_name": "triax-customers"},
+            safety_context={"native_thread": f"{CUSTOMER_CHANNEL}:{ORIGINAL_TS}", "sender_id": "UCUST"},
+            provider_message_id=ORIGINAL_TS,
         )
 
         graph = build_graph()
@@ -518,7 +530,7 @@ async def test_all_decided_sends_one_reply_in_original_thread(monkeypatch):
             paused = await execute_normalized_ticket(graph, ticket, thread_id=thread_id)
 
         ticket_id = paused["ticket_id"]
-        assert len(fake.review_posts) == 1
+        assert len(fake.review_posts) == 1, {"intake": paused.get("intake_safety"), "gate": paused.get("gate_decision"), "language": paused.get("language")}
         assert fake.review_posts[0]["channel"] == REVIEW_CHANNEL
         assert fake.customer_posts == []
         review_row = await get_slack_review_message(ticket_id, tenant_id)
@@ -527,9 +539,12 @@ async def test_all_decided_sends_one_reply_in_original_thread(monkeypatch):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             with patch("services.slack_handlers.get_slack_client", return_value=fake_client):
-                resp = await _post_interaction(
-                    client, _click_payload(team_id, ticket_id, action_id="triax_approve")
-                )
+                from tools.database.conversations import approval_ref
+                payload = _click_payload(team_id, ticket_id, action_id="triax_approve")
+                value = json.loads(payload["actions"][0]["value"])
+                value["review_ref"] = approval_ref(paused["turn_id"], paused["turn_revision"])
+                payload["actions"][0]["value"] = json.dumps(value)
+                resp = await _post_interaction(client, payload)
                 assert resp.status_code == 200
                 assert resp.json() == {"ok": True}
 
@@ -545,12 +560,12 @@ async def test_all_decided_sends_one_reply_in_original_thread(monkeypatch):
         reply = fake.customer_posts[0]
         assert reply["channel"] == CUSTOMER_CHANNEL
         assert reply["thread_ts"] == ORIGINAL_TS
-        assert "refunded the duplicate charge" in reply["text"]
+        assert "review your November invoice" in reply["text"]
 
         logs = await get_outbound_logs(ticket_id, tenant_id)
         assert len(logs) == 1
         claim = await db_pool.fetch_one(
-            "SELECT status FROM ticket_send_claims WHERE tenant_id = %s AND ticket_id = %s",
+            "SELECT c.status FROM conversation_turn_claims c JOIN conversation_turns v ON v.id=c.turn_id JOIN tickets t ON t.id=v.ticket_id WHERE t.tenant_id=%s AND t.id=%s",
             (tenant_id, ticket_id),
         )
         assert claim["status"] == "sent"
@@ -635,7 +650,7 @@ async def test_double_click_sends_once(monkeypatch):
                 text=kwargs.get("final_message") or "",
                 thread_ts=ORIGINAL_TS,
             )
-            return {"ok": True}
+            return {"ok": True, "outbound_sent": True}
 
         with (
             patch("services.review_service.resume_graph", side_effect=fake_resume),
@@ -724,7 +739,7 @@ async def test_dashboard_decision_refreshes_slack_message(monkeypatch):
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             with patch(
                 "services.review_service.resume_graph",
-                new=AsyncMock(return_value={"ok": True}),
+                new=AsyncMock(return_value={"ok": True, "outbound_sent": True}),
             ) as resume_mock:
                 resp = await client.post(
                     f"/dashboard/review-queue/{ticket_id}/decide",

@@ -1,4 +1,7 @@
 from pathlib import Path
+from uuid import uuid4
+
+from psycopg import sql
 
 import pytest
 
@@ -14,7 +17,7 @@ DOWN_PATH = Path(__file__).resolve().parents[1] / "migrations" / "down" / "019_p
 async def _column_names(conn, table):
     # Query column names.
     cur = await conn.execute(
-        "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s",
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = %s",
         (table,),
     )
     # Return a plain set.
@@ -43,6 +46,13 @@ async def test_migration_up_and_down():
             # Force rollback at the end.
             try:
                 async with conn.transaction():
+                    # Use a transaction-local isolated pre-Phase-30 schema, not the later public views.
+                    schema = sql.Identifier(f"phase30_test_{uuid4().hex}")
+                    await conn.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+                    await conn.execute(sql.SQL("SET LOCAL search_path TO {}").format(schema))
+                    await conn.execute("CREATE TABLE tenants (id UUID PRIMARY KEY, config JSONB NOT NULL DEFAULT '{}'::jsonb)")
+                    await conn.execute("CREATE TABLE ticket_issues (id UUID PRIMARY KEY)")
+                    await conn.execute("CREATE TABLE proposals (id UUID PRIMARY KEY)")
                     # Apply up migration with simple query mode for multiple statements.
                     await conn.execute(up_sql, prepare=False)
                     # Check new issue columns.
@@ -68,7 +78,7 @@ async def test_migration_up_and_down():
                     # Verify removal.
                     assert "reviewer_note" not in proposal_cols_down
                     # Template table is gone.
-                    cur = await conn.execute("SELECT to_regclass('public.tenant_templates') AS name")
+                    cur = await conn.execute("SELECT to_regclass('tenant_templates') AS name")
                     # Read the row.
                     row = await cur.fetchone()
                     # Table must not exist.

@@ -239,13 +239,13 @@ async def test_two_issues_approve_one_reject_one_final_reply(monkeypatch):
         chunk_id = str(uuid.uuid4())
         triage_resp = TriageAgentSchema(language="en", language_unsure=False,
             issues=[
-                TicketIssue(category="integration", urgency="medium", summary="Webhook returns 401"),
+                TicketIssue(category="integration", urgency="medium", summary="Webhook signing setup"),
                 TicketIssue(category="billing", urgency="high", summary="Charged twice for November"),
             ]
         )
 
         async def fake_draft(runnable, prompt, **kwargs):
-            if "Webhook returns 401" in prompt:
+            if "Webhook signing setup" in prompt:
                 return DraftedAgentResolution(
                     grounding_status="grounded",
                     draft_text="Verify your webhook signing secret in the dashboard.",
@@ -269,10 +269,12 @@ async def test_two_issues_approve_one_reject_one_final_reply(monkeypatch):
             thread_ref=ORIGINAL_TS,
             sender="Ada Customer",
             subject="",
-            body="Our webhook endpoint returns 401 since yesterday, and we were also charged twice for November.",
+            body="How do I configure webhook signing and review my November invoice?",
             metadata={"channel_id": CUSTOMER_CHANNEL, "thread_ts": ORIGINAL_TS, "slack_user_id": "UCUST"},
             source_integration_id=integration_id,
             source_meta={"channel_id": CUSTOMER_CHANNEL, "channel_name": "triax-customers"},
+            safety_context={"native_thread": f"{CUSTOMER_CHANNEL}:{ORIGINAL_TS}", "sender_id": "UCUST"},
+            provider_message_id=ORIGINAL_TS,
         )
 
         graph = build_graph()
@@ -290,7 +292,7 @@ async def test_two_issues_approve_one_reject_one_final_reply(monkeypatch):
             paused = await execute_normalized_ticket(graph, ticket, thread_id=thread_id)
 
         ticket_id = paused["ticket_id"]
-        assert len(fake.review_posts) == 1
+        assert len(fake.review_posts) == 1, {"intake": paused.get("intake_safety"), "gate": paused.get("gate_decision"), "language": paused.get("language")}
         assert fake.customer_posts == []
         initial_clicks = [
             el.get("action_id")
@@ -303,7 +305,13 @@ async def test_two_issues_approve_one_reject_one_final_reply(monkeypatch):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             with patch("api.slack_routes.get_slack_client", return_value=fake_client):
-                r1 = await _post(client, _click_payload(team_id, ticket_id, issue_id="0", action_id="triax_approve"))
+                from tools.database.conversations import approval_ref
+                review_ref = approval_ref(paused["turn_id"], paused["turn_revision"])
+                payload = _click_payload(team_id, ticket_id, issue_id="0", action_id="triax_approve")
+                value = json.loads(payload["actions"][0]["value"])
+                value["review_ref"] = review_ref
+                payload["actions"][0]["value"] = json.dumps(value)
+                r1 = await _post(client, payload)
                 assert r1.status_code == 200 and r1.json() == {"ok": True}
 
         job1 = await _pending_refresh_job(tenant_id)
@@ -325,10 +333,11 @@ async def test_two_issues_approve_one_reject_one_final_reply(monkeypatch):
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             with patch("api.slack_routes.get_slack_client", return_value=fake_client):
-                r2 = await _post(
-                    client,
-                    _view_payload(team_id, ticket_id, issue_id="1", reason="Billing team will follow up"),
-                )
+                payload = _view_payload(team_id, ticket_id, issue_id="1", reason="Billing team will follow up")
+                metadata = json.loads(payload["view"]["private_metadata"])
+                metadata["review_ref"] = review_ref
+                payload["view"]["private_metadata"] = json.dumps(metadata)
+                r2 = await _post(client, payload)
                 assert r2.status_code == 200 and r2.text == ""
 
         job2 = await _pending_refresh_job(tenant_id)
@@ -357,7 +366,7 @@ async def test_two_issues_approve_one_reject_one_final_reply(monkeypatch):
         logs = await get_outbound_logs(ticket_id, tenant_id)
         assert len(logs) == 1
         claim = await db_pool.fetch_one(
-            "SELECT status, final_message, final_hash FROM ticket_send_claims WHERE tenant_id = %s AND ticket_id = %s",
+            "SELECT c.status, c.final_message, c.final_hash FROM conversation_turn_claims c JOIN conversation_turns v ON v.id=c.turn_id JOIN tickets t ON t.id=v.ticket_id WHERE t.tenant_id=%s AND t.id=%s",
             (tenant_id, ticket_id),
         )
         assert claim["status"] == "sent"

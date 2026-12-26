@@ -108,7 +108,7 @@ async def test_worker_job_produces_ticket_with_slack_source_fields():
             channel_id="C12345",
             ts=TS,
             user_id="UCUST",
-            text="Our webhook calls have been failing with a 401 since yesterday.",
+            text="How can I configure the webhook signing secret?",
         )
         assert inserted is True
         job_row = await db_pool.fetch_one(
@@ -118,7 +118,8 @@ async def test_worker_job_produces_ticket_with_slack_source_fields():
 
         chunk_id = str(uuid.uuid4())
         triage_resp = TriageAgentSchema(
-            issues=[TicketIssue(category="integration", urgency="medium", summary="Webhook 401 failures")]
+            language="en", language_unsure=False,
+            issues=[TicketIssue(category="integration", urgency="medium", summary="Webhook signing secret setup")]
         )
         draft_resp = DraftedAgentResolution(
             grounding_status="grounded",
@@ -152,7 +153,8 @@ async def test_worker_job_produces_ticket_with_slack_source_fields():
         assert ticket is not None
         assert ticket["tenant_id"] == tenant_id
         assert ticket["source"] == "slack"
-        assert ticket["external_id"] == f"C12345:{TS}"
+        from tools.database.inbound_safety import _key
+        assert ticket["external_id"] == _key(_key("slack", str(integration_id)), f"C12345:{TS}")
         assert ticket["external_ticket_id"] == f"C12345:{TS}"
         assert ticket["external_thread_id"] == TS
         assert ticket["thread_ref"] == TS
@@ -171,7 +173,7 @@ async def test_worker_job_produces_ticket_with_slack_source_fields():
         assert resource["name"] == "triax-customers"
         assert resource["resource_type"] == "slack_channel"
 
-        assert len(fake.posted) == 1
+        assert len(fake.posted) == 1, await db_pool.fetch_one("SELECT status, intake_safety, last_error FROM tickets WHERE id=%s", (ticket["id"],))
         posted = fake.posted[0]
         assert posted["channel"] == "C12345"
         assert posted["thread_ts"] == TS
@@ -183,7 +185,7 @@ async def test_worker_job_produces_ticket_with_slack_source_fields():
         assert logs[0]["message_id"] == "1700000001.000200"
 
         claim = await db_pool.fetch_one(
-            "SELECT status FROM ticket_send_claims WHERE ticket_id = %s AND tenant_id = %s",
+            "SELECT c.status FROM conversation_turn_claims c JOIN conversation_turns v ON v.id=c.turn_id JOIN tickets t ON t.id=v.ticket_id WHERE t.id=%s AND t.tenant_id=%s",
             (ticket["id"], tenant_id),
         )
         assert claim["status"] == "sent"
