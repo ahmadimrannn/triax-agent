@@ -1,6 +1,6 @@
 import logging
 
-from graph.assembler import message_fingerprint
+from graph.assembler import assemble_ticket_reply
 from graph.gate import verify_approval
 from graph.inbound_safety import unsafe_reply_reasons
 from graph.state.state import AgentState
@@ -32,16 +32,23 @@ async def auto_send_node(state: AgentState):
     source = state.get("source")
     tenant_id = state.get("tenant_id")
     ticket_id = state.get("ticket_id")
-    draft_results = state.get("draft_results") or []
-
     if state.get("final_reply_text") is not None:
-        reply_text = str(state["final_reply_text"]).strip()
+        reply_text = str(state["final_reply_text"])
     else:
-        reply_text = "\n\n".join(
-            (d.get("draft_text") or "").strip()
-            for d in draft_results
-            if (d.get("draft_text") or "").strip()
-        )
+        return {"outbound_blocked": "unassembled_reply", "outbound_sent": False}
+
+    style_reasons = []
+    fingerprints = []
+    reply_text, _ = assemble_ticket_reply([], {}, {}, state.get("tenant_config"), language=state.get("language"),
+                                           violations=style_reasons, preassembled_reply=reply_text,
+                                           fingerprints=fingerprints)
+    if style_reasons:
+        if ticket_id and tenant_id:
+            if state.get("turn_id"):
+                await record_turn_hold(state, style_reasons, manual=True)
+            else:
+                await record_safety_hold(ticket_id, tenant_id, style_reasons, manual=True)
+        return {"outbound_blocked": style_reasons[0], "outbound_sent": False}
 
     if source and source in ADAPTER_REGISTRY and reply_text and state.get("external_id"):
         ticket_meta = dict(state.get("ticket_meta") or {})
@@ -81,7 +88,7 @@ async def auto_send_node(state: AgentState):
 
         if turn_id:
             blocked = await reserve_turn_send(
-                ticket_id, tenant_id, turn_id, state["turn_revision"], reply_text, message_fingerprint(reply_text),
+                ticket_id, tenant_id, turn_id, state["turn_revision"], reply_text, fingerprints[0],
                 route={
                     "source": source,
                     "source_integration_id": str(source_integration_id) if source_integration_id else None,
@@ -97,10 +104,11 @@ async def auto_send_node(state: AgentState):
                     "clarification_field": state.get("clarification_field"),
                     "human_review_reason": state.get("human_review_reason"),
                     "final_ticket_status": state.get("final_ticket_status"),
+                    "language": state.get("language"),
                 },
             )
         else:
-            blocked = await reserve_outbound(ticket_id, tenant_id, reply_text, message_fingerprint(reply_text))
+            blocked = await reserve_outbound(ticket_id, tenant_id, reply_text, fingerprints[0])
         if blocked:
             if blocked not in {"send_claim_unavailable", "stale_turn"}:
                 if turn_id:

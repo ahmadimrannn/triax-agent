@@ -18,6 +18,8 @@ async def test_review_endpoint_rejects_edit_with_banned_word(monkeypatch):
         "issue_id": "0", "draft_text": "Existing draft", "turn_id": None, "turn_revision": None,
     }]))
     monkeypatch.setattr(review_service, "get_tenant_config", AsyncMock(return_value=TenantConfig(banned_words=["guaranteed refund"])))
+    monkeypatch.setattr(review_service, "_review_language", AsyncMock(return_value="en"))
+    monkeypatch.setattr(review_service, "get_issue_decisions", AsyncMock(return_value={}))
     save = AsyncMock()
     monkeypatch.setattr(review_service, "upsert_issue_decision", save)
     body = DashboardDecisionRequest(issue_id="0", action="approve", edited_text="A GUARANTEED---refund is coming.")

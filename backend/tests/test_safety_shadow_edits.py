@@ -129,6 +129,7 @@ async def test_shadow_and_assist_modes():
         "issues": issues,
         "retrieved_results": chunks,
         "draft_results": drafts,
+        "language": "en",
         "tenant_config": {"mode": "assist"},
     }
     with patch("graph.nodes.confidence_gate_node.mark_proposals_would_auto_send", new=AsyncMock()):
@@ -147,6 +148,8 @@ async def test_reviewer_edit_recomputes_hash_and_auto_sends_edited_text():
         "source": "webhook",
         "external_id": "ext-edit-1",
         "ticket_text": "What is my rate limit?",
+        "language": "en",
+        "issues": issues,
         "draft_results": drafts,
         "gate_decision": held,
         "tenant_config": {"mode": "auto"},
@@ -158,7 +161,8 @@ async def test_reviewer_edit_recomputes_hash_and_auto_sends_edited_text():
     assert cmd.goto == "auto_send"
     new_state = {**state, **cmd.update}
     assert new_state["draft_results"][0]["draft_text"] == "Edited human reply."
-    assert new_state["gate_decision"]["draft_hash"] == draft_fingerprint(new_state["draft_results"])
+    from graph.assembler import message_fingerprint
+    assert new_state["gate_decision"]["draft_hash"] == message_fingerprint(new_state["final_reply_text"])
 
     sent_texts = []
 
@@ -178,4 +182,4 @@ async def test_reviewer_edit_recomputes_hash_and_auto_sends_edited_text():
     ):
         await auto_send_node(new_state)
 
-    assert sent_texts == ["Edited human reply."]
+    assert sent_texts == ["Hi there,\n\nEdited human reply.\n\nBest regards,\nSupport Team"]

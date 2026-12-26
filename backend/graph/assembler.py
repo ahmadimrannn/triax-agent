@@ -59,6 +59,7 @@ def assemble_ticket_reply(
     language: str | None = None,
     violations: list[str] | None = None,
     preassembled_reply: str | None = None,
+    fingerprints: list[str] | None = None,
 ) -> tuple[str | None, str]:
     """
     Assemble one customer reply from per-issue decisions without any LLM call.
@@ -72,6 +73,8 @@ def assemble_ticket_reply(
         problems = validate_assembled_reply(preassembled_reply, language, cfg)
         if violations is not None:
             violations.extend(problems)
+        if not problems and fingerprints is not None:
+            fingerprints.append(message_fingerprint(preassembled_reply))
         return preassembled_reply, "resolved"
     greeting = (cfg.get("greeting") or "Hi there,").strip()
     sign_off = (cfg.get("sign_off") or "Best regards,\nSupport Team").strip()
@@ -174,6 +177,13 @@ def assemble_ticket_reply(
                                     body="\n\n".join(sections))
         if violations is not None:
             violations.extend(problems)
+    elif violations is not None:
+        problems = ["language_unsure"]
+        violations.extend(problems)
+    else:
+        problems = []
+    if not problems and fingerprints is not None:
+        fingerprints.append(message_fingerprint(final_message))
     # Holding replies stay in needs_human_reply.
     if has_holding_reply:
         # Keep the ticket in the human reply status.

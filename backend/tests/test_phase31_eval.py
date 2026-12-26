@@ -304,7 +304,7 @@ def test_eval_mode_capture_reaches_both_send_paths(monkeypatch):
     import graph.nodes.auto_send as auto_send_mod
     import graph.nodes.human_review as human_review_mod
     import integrations.slack.adapter as slack_adapter_mod
-    from graph.gate import draft_fingerprint
+    from graph.assembler import message_fingerprint
     # Save originals.
     original_registry = dict(registry.ADAPTER_REGISTRY)
     original_get_adapter = registry.get_adapter
@@ -334,6 +334,7 @@ def test_eval_mode_capture_reaches_both_send_paths(monkeypatch):
         monkeypatch.setattr(auto_send_mod, "mark_ticket_send_recovered", AsyncMock())
         # Build draft results.
         drafts = [{"issue_id": "0", "draft_text": "Hello customer."}]
+        final_reply = "Hi there,\n\nHello customer.\n\nBest regards,\nSupport Team"
         # Build auto send state.
         import uuid
         # Tenant id for normalized ticket.
@@ -348,15 +349,17 @@ def test_eval_mode_capture_reaches_both_send_paths(monkeypatch):
             "subject": "Test",
             "ticket_text": "Hi",
             "draft_results": drafts,
+            "language": "en",
+            "final_reply_text": final_reply,
             "tenant_config": {"mode": "auto"},
-            "gate_decision": {"route": "auto_send", "reasons": [], "draft_hash": draft_fingerprint(drafts)},
+            "gate_decision": {"route": "auto_send", "reasons": [], "draft_hash": message_fingerprint(final_reply)},
         }
         # Run auto send.
         import asyncio
         # Execute.
         asyncio.run(auto_send_mod.auto_send_node(state))
         # Captured send exists.
-        assert len(CAPTURED_SENDS) == 1 and CAPTURED_SENDS[0]["text"] == "Hello customer."
+        assert len(CAPTURED_SENDS) == 1 and CAPTURED_SENDS[0]["text"] == final_reply
         # Reset records for human review.
         reset_capture()
         # Build human review state.

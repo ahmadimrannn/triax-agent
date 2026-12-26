@@ -187,9 +187,9 @@ def test_auto_send_node_refuses_when_drafts_changed_after_the_gate():
     issues = asyncio.run(triage({}))["issues"]
     chunks = asyncio.run(retrieval({}))["retrieved_results"]
     drafts = asyncio.run(draft({}))["draft_results"]
-    state = {"issues": issues, "retrieved_results": chunks, "draft_results": drafts}
+    state = {"issues": issues, "retrieved_results": chunks, "draft_results": drafts, "language": "en"}
     state["gate_decision"] = run_gate(issues, chunks, drafts)
-    assert asyncio.run(auto_send_node(state))["auto_send_reason"]
+    assert asyncio.run(auto_send_node(state))["outbound_blocked"] == "unassembled_reply"
     drafts[0]["draft_text"] = "edited after approval"
     try:
         asyncio.run(auto_send_node(state))

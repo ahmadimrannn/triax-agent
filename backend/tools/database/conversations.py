@@ -598,7 +598,7 @@ async def finish_turn_send(state, reply_text, provider_message_id, *, confirmed_
 
 async def find_unconfirmed_delivery(ticket_id, tenant_id, turn_id):
     return await db_pool.fetch_one(
-        """SELECT c.turn_id, c.revision, c.final_message, c.provider_message_id, c.claimed_at, c.attempt_no,
+        """SELECT c.turn_id, c.revision, c.final_message, c.final_hash, c.provider_message_id, c.claimed_at, c.attempt_no,
                   c.delivery_route, c.reconciliation, t.safety_source_scope
            FROM tickets t JOIN conversation_turns v ON v.ticket_id = t.id
            JOIN conversation_turn_claims c ON c.turn_id = v.id
@@ -620,7 +620,7 @@ async def save_delivery_reconciliation(ticket_id, tenant_id, turn_id, attempt_no
     )
 
 
-async def reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
+async def reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, reviewer, expected_text, expected_hash):
     async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
         await cur.execute(
             """SELECT t.safety_source_scope, t.safety_conversation, c.final_message, c.revision, c.delivery_route
@@ -629,9 +629,10 @@ async def reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, revie
                WHERE t.id = %s AND t.tenant_id = %s AND v.id = %s AND c.attempt_no = 1
                  AND c.status = 'uncertain' AND c.reconciliation->>'status' = 'no_match'
                  AND c.reconciliation->>'lookup_id' = %s
+                 AND c.final_message = %s AND c.final_hash = %s
                  AND (c.reconciliation->>'observed_at')::timestamptz > now() - interval '5 minutes'
                FOR UPDATE OF t, c""",
-            (ticket_id, tenant_id, turn_id, lookup_id),
+            (ticket_id, tenant_id, turn_id, lookup_id, expected_text, expected_hash),
         )
         row = await cur.fetchone()
         if not row:

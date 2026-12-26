@@ -120,6 +120,7 @@ async def confirm_delivery(ticket_id, tenant_id, turn_id, provider_message_id, r
 
 
 async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
+    from graph.assembler import assemble_ticket_reply
     claim = await find_unconfirmed_delivery(ticket_id, tenant_id, turn_id)
     route = claim["delivery_route"] if claim else {}
     source = route.get("source")
@@ -128,6 +129,14 @@ async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
     cfg = await get_tenant_config(tenant_id)
     if cfg.mode == "shadow":
         return {"sent": False, "reason": "shadow_mode"}
+    style_reasons = []
+    fingerprints = []
+    assemble_ticket_reply([], {}, {}, cfg.model_dump(), language=route.get("language"),
+                          violations=style_reasons, preassembled_reply=claim["final_message"], fingerprints=fingerprints)
+    if style_reasons:
+        return {"sent": False, "reason": style_reasons[0]}
+    if claim.get("final_hash") != fingerprints[0]:
+        return {"sent": False, "reason": "draft_hash_mismatch"}
     if unsafe_reply_reasons(claim["final_message"], route["sender"]):
         return {"sent": False, "reason": "reply_failed_safety"}
     ticket = NormalizedTicket(
@@ -137,7 +146,8 @@ async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
         source_integration_id=route.get("source_integration_id"), source_meta=route.get("source_meta") or {},
         safety_context={"account": route.get("mailbox_account")},
     )
-    reservation, blocked = await reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, reviewer)
+    reservation, blocked = await reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, reviewer,
+                                                         claim["final_message"], fingerprints[0])
     if not reservation:
         return {"sent": False, "reason": blocked}
     provider_id = None

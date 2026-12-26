@@ -49,6 +49,7 @@ async def local_conversation_db(monkeypatch):
             admin.execute(sql.SQL("SET search_path TO {}").format(schema))
             make_phase32_schema(admin)
             admin.execute((MIGRATIONS / "021_phase33_conversations.sql").read_text(encoding="utf8"), prepare=False)
+            admin.execute((MIGRATIONS / "022_phase34_message_language.sql").read_text(encoding="utf8"), prepare=False)
             tenant = admin.execute("INSERT INTO tenants DEFAULT VALUES RETURNING id").fetchone()["id"]
 
             @asynccontextmanager
@@ -75,7 +76,7 @@ def state_from(ticket):
     state = ticket.model_dump()
     state.update(
         ticket_text=ticket.body, message_body=ticket.body, thread_id=str(uuid4()),
-        ticket_meta=ticket.metadata,
+        ticket_meta=ticket.metadata, language="en", language_unsure=False,
     )
     return state
 
@@ -114,7 +115,7 @@ async def test_concurrent_and_sequential_duplicate_delivery(conversation_db, mon
     send_double = AsyncMock()
     send_double.send_reply.return_value = "outbound-message"
     monkeypatch.setattr(auto_send, "get_adapter", lambda *_: send_double)
-    reply = "Open the account page and choose Settings."
+    reply = "Hi there,\n\nOpen the account page and choose Settings.\n\nBest regards,\nSupport Team"
     send_state = {
         **states[0], "ticket_id": admitted[0], "turn_id": admitted[2], "turn_revision": admitted[3],
         "final_reply_text": reply, "gate_decision": {"route": "auto_send", "draft_hash": message_fingerprint(reply)},
@@ -251,6 +252,7 @@ async def test_clarification_then_fresh_grounded_answer_after_graph_restart(conv
         if continuing:
             assert "order_reference" in prompt and "The order reference is ABC123" in prompt
         return TriageAgentSchema(
+            language="en", language_unsure=False,
             issues=[TicketIssue(
                 category="other", urgency="low",
                 summary="Install the integration" if continuing else "An unclear request",
@@ -305,7 +307,7 @@ async def test_clarification_then_fresh_grounded_answer_after_graph_restart(conv
     assert final["draft_results"][0]["citations"] == ["install"]
     question_text, answer_text = [call.args[1] for call in sender.send_reply.await_args_list]
     assert "What is your order reference?" in question_text
-    assert answer_text == "Open Integrations and select Install."
+    assert answer_text == "Hi there,\n\nOpen Integrations and select Install.\n\nBest regards,\nSupport Team"
 
 
 @pytest.mark.asyncio
@@ -352,7 +354,7 @@ async def test_uncertain_send_requires_operator_confirmation(conversation_db, mo
     conn, tenant = conversation_db
     initial = state_from(gmail(tenant, "message"))
     ticket_id, _, turn_id, revision, _ = await admit_delivery(initial, TenantConfig())
-    reply = "Open the Settings page."
+    reply = "Hi there,\n\nOpen the Settings page.\n\nBest regards,\nSupport Team"
     send_double = AsyncMock()
     send_double.send_reply.side_effect = TimeoutError()
     monkeypatch.setattr(auto_send, "get_adapter", lambda *_: send_double)
@@ -403,7 +405,7 @@ async def test_only_one_operator_retry_reserves_daily_capacity(conversation_db, 
     conn, tenant = conversation_db
     initial = state_from(gmail(tenant, "message"))
     ticket_id, _, turn_id, revision, _ = await admit_delivery(initial, TenantConfig())
-    reply = "Open the Settings page."
+    reply = "Hi there,\n\nOpen the Settings page.\n\nBest regards,\nSupport Team"
     send_double = AsyncMock()
     send_double.send_reply.side_effect = [TimeoutError(), TimeoutError()]
     monkeypatch.setattr(auto_send, "get_adapter", lambda *_: send_double)
@@ -462,6 +464,7 @@ async def test_unrelated_answer_forces_review_even_when_normal_gate_would_send(m
     })
     monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
     result = await confidence_gate_node.confidence_gate_node({
+        "language": "en",
         "pending_question": "What is your order reference?",
         "required_field": "order_reference",
         "ticket_text": "Where can I see invoices?",

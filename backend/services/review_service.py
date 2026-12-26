@@ -3,10 +3,9 @@ import uuid
 from typing import Any
 from uuid import UUID
 
-from graph.assembler import assemble_ticket_reply, message_fingerprint
+from graph.assembler import assemble_ticket_reply
 from graph.graph_executor import resume_graph
 from graph.inbound_safety import unsafe_reply_reasons
-from graph.style_checks import style_violations
 from tools.db_pool import fetch_all, fetch_one
 from tools.database.inbound_safety import record_safety_hold
 from tools.database.conversations import (
@@ -58,6 +57,20 @@ async def _pending_proposals(ticket_id: UUID, tenant_id: UUID) -> list[dict[str,
         """,
         (tenant_id, ticket_id, tenant_id),
     )
+
+
+async def _review_language(ticket_id: UUID, tenant_id: UUID) -> str:
+    row = await fetch_one(
+        """SELECT m.detected_language, m.language_confident FROM tickets t
+           JOIN conversation_turns v ON v.id = t.active_turn_id AND v.ticket_id = t.id
+           JOIN conversation_messages m ON m.id = v.trigger_message_id
+                AND m.ticket_id = t.id AND m.tenant_id = t.tenant_id
+           WHERE t.id = %s AND t.tenant_id = %s""", (ticket_id, tenant_id),
+    )
+    language = (row or {}).get("detected_language")
+    if not row or not row.get("language_confident") or language not in {"en", "es", "hi", "ur", "roman_ur"}:
+        raise ReviewDecisionError(422, "language_unsure")
+    return language
 
 
 async def get_ticket_review_context(ticket_id: UUID, tenant_id: UUID) -> dict[str, Any] | None:
@@ -152,9 +165,18 @@ async def submit_issue_decision(
             )
         if edited_text is not None:
             cfg = await get_tenant_config(tenant_id)
-            violations = style_violations(edited_text, "en", cfg.model_dump(), greeting="", sign_off="")
-            if "banned_word" in violations:
-                raise ReviewDecisionError(422, "banned_word")
+            language = await _review_language(ticket_id, tenant_id)
+            existing = await get_issue_decisions(ticket_id, tenant_id)
+            preview_decisions = {
+                str(p["issue_id"]): existing.get(str(p["issue_id"])) or {"decision": "approved"}
+                for p in proposals
+            }
+            preview_decisions[str(issue_id)] = {"decision": "approved", "edited_text": edited_text}
+            violations = []
+            assembled, _ = assemble_ticket_reply(proposals, proposals_by_issue, preview_decisions,
+                                                  cfg.model_dump(), language=language, violations=violations)
+            if violations:
+                raise ReviewDecisionError(422, "; ".join(dict.fromkeys(violations)))
 
     decision_str = "approved" if action == "approve" else "rejected"
     if expected_ref:
@@ -239,6 +261,8 @@ async def finalize_if_all_decided(
         }
 
     turn = proposals[0]
+    language = (await _review_language(ticket_id, tenant_id)
+                if any(d.get("decision") == "approved" for d in decisions.values()) else None)
     if turn.get("turn_revision") is not None:
         turn_id, revision = turn["turn_id"], turn["turn_revision"]
         checkpoint = await begin_turn_review(ticket_id, tenant_id, turn_id, revision)
@@ -250,12 +274,17 @@ async def finalize_if_all_decided(
             if len(decisions) < len(proposals):
                 return {"all_decided": False, "sent": False}
             cfg = await get_tenant_config(tenant_id)
+            violations = []
+            fingerprints = []
             final_message, target = assemble_ticket_reply(
                 proposals, {str(p["issue_id"]): p for p in proposals}, decisions, cfg.model_dump(),
+                language=language, violations=violations, fingerprints=fingerprints,
             )
+            if violations:
+                raise ReviewDecisionError(422, "; ".join(dict.fromkeys(violations)))
             result = await resume_graph(
                 graph, checkpoint, "approve" if final_message else "reject", decided_by,
-                final_message=final_message, final_hash=message_fingerprint(final_message),
+                final_message=final_message, final_hash=fingerprints[0] if fingerprints else "",
                 use_final_message=True, ticket_status=target,
             )
             return {
@@ -270,13 +299,18 @@ async def finalize_if_all_decided(
 
     cfg = await get_tenant_config(tenant_id)
     proposals_by_issue = {str(p["issue_id"]): p for p in proposals}
+    violations = []
+    fingerprints = []
     final_message, target_status = assemble_ticket_reply(
         issues=proposals,
         proposals_by_issue=proposals_by_issue,
         decisions_by_issue=decisions,
         tenant_config=cfg.model_dump(),
+        language=language, violations=violations, fingerprints=fingerprints,
     )
-    final_hash = message_fingerprint(final_message) if final_message else ""
+    if violations:
+        raise ReviewDecisionError(422, "; ".join(dict.fromkeys(violations)))
+    final_hash = fingerprints[0] if fingerprints else ""
     if final_message:
         ticket = await fetch_one(
             "SELECT sender FROM tickets WHERE id = %s AND tenant_id = %s", (ticket_id, tenant_id)

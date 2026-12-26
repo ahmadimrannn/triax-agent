@@ -1,0 +1,33 @@
+from unittest.mock import Mock
+
+import pytest
+
+from config.tenant_config import TenantConfig
+from graph.nodes import confidence_gate_node
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("body", "language", "changes", "reason"), [
+    ("A guaranteed refund is coming.", "en", {"banned_words": ["guaranteed refund"]}, "banned_word"),
+    ("This response has too many words.", "en", {"max_reply_words": 2}, "over_length"),
+    ("Your response is written in Latin letters.", "ur", {}, "reply_language_mismatch"),
+])
+async def test_confidence_gate_holds_assembled_reply(monkeypatch, body, language, changes, reason):
+    cfg = TenantConfig().model_dump()
+    if changes.get("required"):
+        cfg["language_styles"]["en"]["required_lines"] = [changes["required"]]
+    cfg.update({k: v for k, v in changes.items() if k != "required"})
+    if language == "ur":
+        cfg["enabled_languages"].append("ur")
+        cfg["language_styles"]["ur"] = {"greeting_no_name": "سلام", "sign_off_no_name": "شکریہ", "required_lines": []}
+    monkeypatch.setattr(confidence_gate_node, "gate_node", lambda _: {
+        "gate_decision": {"route": "auto_send", "reasons": [], "draft_hash": "old"}
+    })
+    monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
+    result = await confidence_gate_node.confidence_gate_node({
+        "language": language, "language_unsure": False, "tenant_config": cfg,
+        "issues": [{"intent": "real_issue"}],
+        "draft_results": [{"issue_id": "0", "draft_text": body}],
+    })
+    assert result["gate_decision"]["route"] == "human_review"
+    assert reason in result["gate_decision"]["reasons"]
