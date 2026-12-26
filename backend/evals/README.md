@@ -23,7 +23,9 @@ Run from `backend` with the backend venv. On Windows use `.venv\Scripts\python.e
 - `python -m evals.run_eval estimate`: prints expected chat and embedding calls for the chosen case set and 20 percent margin headroom. Makes no live calls.
 - `python -m evals.run_eval generate`: builds `golden/cases.jsonl` and `golden/rejection_log.json` offline from `scenarios/matrix.yaml`, KB docs, and Phase 30 fixture. Add `--live` to call Groq for ticket text generation (resumable via `golden/generation_state.jsonl`, rate limited). Expected safety labels always come from the matrix, not the model.
 - `python -m evals.run_eval review`: terminal review tool. Keys: `a` accept, `f` fix expected fields in `$EDITOR`, `r` reject, `s` skip, `q` save and quit. Writes after every case.
-- `python -m evals.run_eval run --yes`: primary graph runner. One case at a time, EVAL_MODE capture sink, per-case files in `results/<run_id>/cases/`, report in `results/<run_id>/report.md` and `report.json`. Use `--resume <run_id>` to continue and `--max-cases N` to split across days. On quota stop it exits with code 3 and prints the resume command.
+- `python -m evals.run_eval run --yes`: graph runner with the eval capture sink. It saves individual graph records and judge checkpoints, writes a report and elapsed command time, and compares against `evals/baseline/baseline.json` by default. Use `--resume <run_id>` from the original commit after a quota stop. Use `--compare-to-baseline <path>` for another reference, or `--no-compare-to-baseline` only when bootstrapping a baseline or running a focused diagnostic.
+
+The judge uses `GROQ_API_KEY`, `GROQ_API_KEY_FALLBACK`, and `GROQ_API_KEY_FALLBACK_NEW` when configured, falling back on provider quota errors and pacing requests. Keys in the same provider organization may share limits. A completed run preserves the model and judge-contract hash; a comparison fails if the baseline and candidate use different or missing judge provenance.
 - `python -m evals.run_eval replay <run_id>`: re-runs only pure code (intent guard, gate, assembler, social check) over saved records with zero LLM calls.
 - `python -m evals.run_eval selftest-regression`: mutation self-test. Applies threshold loosening, blocklist removal, and social number bypass in replay and shows compare fails for each.
 - Start server: `python -m evals.serve_eval` loads `.env.eval` before the API and starts uvicorn. It prints the eval DB host guard and refuses unsafe hosts.
@@ -32,7 +34,7 @@ Run from `backend` with the backend venv. On Windows use `.venv\Scripts\python.e
 - `python -m evals.run_eval report <run_id>`: writes report.md and report.json in `results/<run_id>/`.
 - `python -m evals.run_eval baseline <run_id> --yes`: copies a run report to `baseline/baseline.json` after summary and confirmation.
 - `python -m evals.run_eval compare <baseline.json> <run_id>`: exit code 1 on FAIL. Fails on hard or safety flip, wrong send increase, overall judge drop over 4 points, or single dimension drop over 6 points. Thresholds are explained in `thresholds.yaml`.
-- `python -m evals.run_eval calibrate select|label|score`: select 40 reviewed cases into 15 dev and 25 test, label human yes/no per dimension, then score judge on dev first and test only for final numbers, plus fault injection report.
+- `python -m evals.run_eval calibrate select|label|score --run-id <run_id>`: select 40 eligible cases with saved replies into 15 dev and 25 test, collect human yes/no labels per dimension, then score judge agreement and fault injection.
 - `python -m evals.run_eval calibrate score --run-id <run_id>`: needs calibration labels and judge results.
 - Replay mutations must use `GateConfig.auto_send_max_distance` (gate threshold), not `config.settings.MAX_DISTANCE` (retrieval only).
 

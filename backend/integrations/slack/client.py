@@ -114,6 +114,7 @@ class SlackClient:
         tenant_id: UUID | None = None,
         json_body: dict[str, Any] | None = None,
         form_data: dict[str, Any] | None = None,
+        query_params: dict[str, Any] | None = None,
         timeout: float = DEFAULT_TIMEOUT,
     ) -> dict[str, Any]:
         headers: dict[str, str] = {}
@@ -122,7 +123,9 @@ class SlackClient:
         url = f"{self._base_url}/{api_method}"
 
         async with self._http(timeout) as client:
-            if form_data is not None:
+            if query_params is not None:
+                resp = await client.get(url, headers=headers, params=query_params)
+            elif form_data is not None:
                 resp = await client.post(url, headers=headers, data=form_data)
             else:
                 resp = await client.post(url, headers=headers, json=json_body or {})
@@ -242,6 +245,16 @@ class SlackClient:
             payload["thread_ts"] = thread_ts
         data = await self._token_call("chat.postMessage", integration_id, json_body=payload)
         return str(data.get("ts") or "")
+
+    async def thread_replies(self, integration_id: UUID, channel: str, thread_ts: str, oldest: str, latest=None):
+        token, tenant_id = await self._load_token(integration_id)
+        params = {"channel": channel, "ts": thread_ts, "oldest": oldest, "limit": 15, "inclusive": "true"}
+        if latest:
+            params["latest"] = latest
+        return await self._request(
+            "conversations.replies", token=token, integration_id=integration_id,
+            tenant_id=tenant_id, query_params=params,
+        )
 
     async def update_message(
         self,

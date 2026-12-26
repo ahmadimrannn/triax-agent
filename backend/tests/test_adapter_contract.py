@@ -152,20 +152,28 @@ async def test_contract_duplicate_external_id_rejected(source):
         await db_pool.close_db_pool()
 
 
-def test_contract_send_reply_only_called_from_auto_send_gate():
-    """Static guard: fail if any non-test, non-adapter module calls send_reply outside auto_send.py."""
+def test_contract_send_reply_only_called_from_guarded_paths():
+    """Allow ordinary gate-approved sends and the one operator-confirmed recovery path."""
+    allowed = {
+        ("graph/nodes/auto_send.py", "auto_send_node"),
+        ("services/delivery_reconciliation.py", "retry_delivery"),
+    }
     offenders: list[str] = []
     for py_file in BACKEND_DIR.rglob("*.py"):
         rel = py_file.relative_to(BACKEND_DIR)
         if ".venv" in rel.parts or "tests" in rel.parts or "integrations" in rel.parts:
             continue
-        if rel.as_posix() == "graph/nodes/auto_send.py":
-            continue
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        guarded_ranges = [
+            (node.lineno, node.end_lineno) for node in tree.body
+            if isinstance(node, ast.AsyncFunctionDef) and (rel.as_posix(), node.name) in allowed
+        ]
         for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute) and node.attr == "send_reply":
+            if isinstance(node, ast.Attribute) and node.attr == "send_reply" and not any(
+                start <= node.lineno <= end for start, end in guarded_ranges
+            ):
                 offenders.append(rel.as_posix())
-    assert offenders == [], f"send_reply referenced outside auto_send.py: {offenders}"
+    assert offenders == [], f"send_reply referenced outside guarded send paths: {offenders}"
 
 
 @pytest.mark.asyncio

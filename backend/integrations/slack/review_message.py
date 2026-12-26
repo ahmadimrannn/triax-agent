@@ -153,7 +153,10 @@ def build_review_message_blocks(state: dict[str, Any]) -> tuple[list[dict[str, A
         )
 
         if not finalized:
-            button_value = json.dumps({"ticket_id": ticket_id, "issue_id": issue_id})
+            button = {"ticket_id": ticket_id, "issue_id": issue_id}
+            if state.get("turn_id") and state.get("turn_revision") is not None:
+                button["review_ref"] = f"{state['turn_id']}:{state['turn_revision']}"
+            button_value = json.dumps(button)
             blocks.append(
                 {
                     "type": "actions",

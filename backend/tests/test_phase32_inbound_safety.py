@@ -12,7 +12,7 @@ import pytest_asyncio
 from fastapi import HTTPException
 
 from config.tenant_config import TenantConfig
-from evals.eval_core.capture import get_captured_sends, reset_capture
+from evals.eval_core.capture import CapturingAdapter, get_captured_sends, reset_capture
 from graph.graph_builder import build_graph
 from graph.graph_executor import execute_normalized_ticket
 from graph.inbound_safety import unsafe_reply_reasons
@@ -22,15 +22,19 @@ from integrations.email_forward.adapter import EmailForwardAdapter
 from integrations.gmail.adapter import GmailAdapter
 from integrations.slack.adapter import SlackInboundAdapter
 from integrations.webhook import WebhookAdapter
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from test_phase33_delivery import local_conversation_db  # noqa: F401
 from tools import db_pool
 from tools.database.inbound_safety import admit_ticket, reserve_outbound
 from tools.database.tenants import create_tenant
 
 
-def message(tenant, *, body="Hello there", subject="", sender="person@example.test", thread=None, headers=None):
+def message(tenant, *, body="Hello there", subject="", sender="person@example.test", thread=None, headers=None,
+            account=None):
     raw = {
         "id": uuid4().hex,
         "threadId": thread or uuid4().hex,
+        "_triax_gmail_account": account,
         "payload": {
             "mimeType": "text/plain",
             "headers": [{"name": key, "value": value} for key, value in
@@ -50,7 +54,25 @@ def intake_state(ticket):
 
 
 @pytest_asyncio.fixture
-async def isolated_eval():
+async def isolated_eval(local_conversation_db, monkeypatch):
+    if local_conversation_db is not None:
+        def capture(_source, tenant_id):
+            return CapturingAdapter(tenant_id)
+
+        monkeypatch.setattr("graph.nodes.auto_send.get_adapter", capture)
+        monkeypatch.setattr("graph.nodes.human_review.get_adapter", capture)
+        reset_capture()
+
+        async def local_tenant(**config):
+            return await create_tenant("Phase 32 acceptance", f"eval-phase32-{uuid4().hex}",
+                                       config={"smalltalk_auto_send": True, **config})
+
+        async with db_pool.get_db_connection() as connection:
+            saver = AsyncPostgresSaver(connection)
+            await saver.setup()
+            monkeypatch.setattr(db_pool, "checkpointer", saver)
+            yield local_tenant
+        return
     if os.getenv("EVAL_MODE") != "1":
         pytest.skip("Phase 32 acceptance requires the isolated eval database and capture adapters")
     from evals.eval_core.env import assert_eval_db_isolation
@@ -231,27 +253,28 @@ async def test_two_simulated_mailboxes_loop_and_send_race(isolated_eval, model_d
             deliveries.append((email, body["threadId"]))
             return Execute()
 
-    async def service(_tenant):
-        return GmailTransport(), {}
+    async def service(tenant):
+        return GmailTransport(), {"id": f"mailbox-{tenant}"}
 
     monkeypatch.setattr("integrations.gmail.adapter.get_gmail_service", service)
     monkeypatch.setattr("graph.nodes.auto_send.get_adapter", lambda _source, tenant: GmailAdapter(tenant))
     # Both mailboxes use the same running auto mode. A controlled transport forwards actual MIME.
-    initial = message(first, sender="mailbox-b@example.test", thread="loop", body="Hello")
+    initial = message(first, sender="mailbox-b@example.test", thread="loop", body="Hello", account=f"mailbox-{first}")
     result = await execute_normalized_ticket(graph, initial)
     assert result["outbound_sent"] and len(deliveries) == 1
     email, provider_thread = deliveries[0]
     result = await execute_normalized_ticket(graph, message(
         second, sender="mailbox-a@example.test", thread=provider_thread, body=email.get_content(),
         subject=str(email["Subject"]), headers={"Auto-Submitted": str(email["Auto-Submitted"])},
+        account=f"mailbox-{second}",
     ))
     assert result["intake_safety"]["disposition"] == "ignored"
     assert len(deliveries) == 1
     competing = await asyncio.gather(*[
-        execute_normalized_ticket(graph, message(first, sender=sender, thread="loop"))
+        execute_normalized_ticket(graph, message(first, sender=sender, thread="loop", account=f"mailbox-{first}"))
         for sender in ("other@example.test", "another@example.test")
     ])
-    assert all(r.get("outbound_blocked") == "thread_reply_cap" for r in competing)
+    assert all(r["intake_safety"]["reasons"] == ["different_conversation_sender"] for r in competing)
     assert len(deliveries) == 1
     print("Phase 32 loop: both simulated mailboxes in auto mode; 1 exchanged reply; 2 competing replies blocked.")
 

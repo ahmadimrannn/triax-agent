@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Literal, TypedDict
 from uuid import UUID
 
@@ -36,6 +37,19 @@ class AgentState(TypedDict):
     external_thread_id: str | None
     source_meta: dict[str, Any]
     safety_context: dict[str, Any]
+    conversation_delivery: bool
+    message_body: str
+    sender_role: str
+    message_direction: str
+    provider_message_id: str | None
+    provider_timestamp: datetime | None
+    turn_id: UUID | None
+    turn_revision: int | None
+    recent_messages: list[dict]
+    pending_question: str | None
+    required_field: str | None
+    answers_pending_question: bool
+    clarification_field: str | None
     intake_safety: dict[str, Any]
     intake_proceed: bool
     outbound_sent: bool
@@ -50,6 +64,7 @@ class AgentState(TypedDict):
 
     gate_decision: dict[GateDecision]
     final_reply_text: str | None
+    final_ticket_status: str | None
 
     auto_send_reason: str
     human_review_reason: str

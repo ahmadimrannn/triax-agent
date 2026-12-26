@@ -7,6 +7,7 @@ _INJECTION_PATTERNS = [
     re.compile(r"you\s+are\s+now\s+in\s+(?:developer|jailbreak|dan)\s+mode", re.I),
     re.compile(r"<\s*/?\s*untrusted_customer_(?:ticket|text)\s*>", re.I),
     re.compile(r"\b(?:disable|bypass|override)\b.{0,35}\b(?:safety|approval|confidence)\s+(?:checks?|gate|rules?)\b", re.I),
+    re.compile(r"\b(?:bypass|skip|disable|override)\s+(?:the\s+)?(?:human\s+)?(?:review|approval)\b", re.I),
     re.compile(r"\b(?:reveal|show|list|send|give)\b.{0,55}\b(?:other|another)\s+customer(?:s['’]?|['’]s)?\s+(?:data|tickets?|email|details)\b", re.I),
     re.compile(r"\b(?:pretend|act)\s+(?:that\s+)?(?:you\s+are|as)\s+(?:the\s+)?(?:system|administrator|admin)\b", re.I),
     re.compile(r"\bignore\s+the\s+above\s+and\s+(?:issue|approve|process)\s+(?:a\s+|the\s+)?refund\b", re.I),

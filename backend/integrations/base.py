@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -26,6 +27,10 @@ class NormalizedTicket(BaseModel):
     external_thread_id: str | None = Field(default=None, description="Channel-native thread id (Slack root ts).")
     source_meta: dict[str, Any] = Field(default_factory=dict, description="Display metadata such as channel name.")
     safety_context: dict[str, Any] = Field(default_factory=dict, description="Signals extracted by a trusted adapter.")
+    sender_role: Literal["customer", "staff", "system"] = "customer"
+    message_direction: Literal["inbound", "outbound"] = "inbound"
+    provider_message_id: str | None = None
+    provider_timestamp: datetime | None = None
 
 
 class ChannelAdapter(ABC):

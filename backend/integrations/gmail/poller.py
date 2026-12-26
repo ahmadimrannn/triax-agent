@@ -48,8 +48,7 @@ async def poll_once(
     unread_only: bool = True,
 ) -> dict[str, int]:
     """
-    Poll Gmail messages from the configured label, filter out self/auto-mail,
-    deduplicate by (tenant_id, 'gmail', external_id) in Postgres, and run the pipeline.
+    Poll the support label and record delivery dispositions through conversation intake.
     """
     try:
         service, integration = await get_gmail_service(tenant_id)
@@ -79,26 +78,23 @@ async def poll_once(
 
     for raw in messages:
         external_id = raw["id"]
-
-        skip, reason = adapter.should_skip_message(raw, own_email=own_email)
-        if skip and reason in {"sent_label", "own_email"}:
-            logger.info("Skipping Gmail message %s (%s)", external_id, reason)
-            stats["skipped_filtered"] += 1
-            continue
-
-        if await ticket_exists(tenant_id, "gmail", external_id):
+        account = str(integration.get("id") or own_email or "")
+        if not account and await ticket_exists(tenant_id, "gmail", external_id):
             from tools.database.inbound_safety import needs_intake_recovery
             if not await needs_intake_recovery(tenant_id, "gmail", external_id):
                 logger.info("Skipping already-processed Gmail message %s", external_id)
                 stats["skipped_duplicate"] += 1
                 continue
 
-        raw = {**raw, "_triax_gmail_account": str(integration.get("id") or own_email or "")}
+        raw = {**raw, "_triax_gmail_account": account, "_triax_gmail_own_email": own_email}
         ticket = adapter.parse_inbound(raw)
         try:
             result = await execute_normalized_ticket(graph, ticket)
-            if isinstance(result, dict) and (result.get("intake_safety") or {}).get("disposition") in {"ignored", "ignored_spam"}:
+            disposition = (result.get("intake_safety") or {}).get("disposition") if isinstance(result, dict) else None
+            if disposition in {"ignored", "ignored_spam"}:
                 stats["skipped_filtered"] += 1
+            elif disposition == "duplicate":
+                stats["skipped_duplicate"] += 1
             else:
                 stats["ingested"] += 1
         except RuntimeError as exc:
@@ -109,7 +105,7 @@ async def poll_once(
                 await enqueue_job(
                     tenant_id=tenant_id,
                     job_type="inbound_ticket",
-                    idempotency_key=f"gmail:{external_id}",
+                    idempotency_key=f"gmail:{account}:{external_id}",
                     payload={"source": "gmail", "raw": raw},
                 )
                 raise
@@ -117,7 +113,7 @@ async def poll_once(
             await enqueue_job(
                 tenant_id=tenant_id,
                 job_type="inbound_ticket",
-                idempotency_key=f"gmail:{external_id}",
+                idempotency_key=f"gmail:{account}:{external_id}",
                 payload={"source": "gmail", "raw": raw},
             )
             raise

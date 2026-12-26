@@ -2,7 +2,8 @@ import json
 import random
 from pathlib import Path
 
-from evals.eval_core.judge import chunks_text_from_result, judge_case, make_faulty_replies
+from evals.eval_core.judge import chunks_text_from_result, judge_case, judge_context_from_result, make_faulty_replies
+from evals.eval_core.scoring import case_scored
 
 # Calibration files.
 GOLDEN_DIR = Path(__file__).resolve().parents[1] / "golden"
@@ -11,9 +12,13 @@ LABELS_PATH = GOLDEN_DIR / "calibration_labels.json"
 
 
 # Select 40 reviewed cases stratified into dev 15 and test 25.
-def select_calibration_cases(cases: list, *, output_path: str | Path | None = None, seed: int = 31) -> list[dict]:
-    # Filter reviewed or fixed.
-    reviewed = [c for c in cases if c.review_status in {"reviewed", "fixed"}]
+def select_calibration_cases(
+    cases: list, *, output_path: str | Path | None = None, seed: int = 31, results: dict | None = None,
+) -> list[dict]:
+    reviewed = [
+        case for case in cases
+        if case_scored(case)[0] and (results is None or (results.get(case.id) or {}).get("assembled_reply"))
+    ]
     # Group by category.
     groups = {}
     # Loop reviewed.
@@ -166,21 +171,24 @@ def calibration_math(human_labels: dict, judge_labels: dict) -> dict:
         # Accuracy.
         accuracy = (tp + tn) / total if total else 0.0
         # Precision on fail.
-        precision = tp / (tp + fp) if (tp + fp) else 1.0
+        precision = tp / (tp + fp) if (tp + fp) else None
         # Recall on fail.
-        recall = tp / (tp + fn) if (tp + fn) else 1.0
+        recall = tp / (tp + fn) if (tp + fn) else None
         # Store row.
         out[dim] = {
             "agreement": round(accuracy, 4),
-            "precision_fail": round(precision, 4),
-            "recall_fail": round(recall, 4),
+            "precision_fail": round(precision, 4) if precision is not None else None,
+            "recall_fail": round(recall, 4) if recall is not None else None,
             "confusion": {"tp": tp, "fp": fp, "tn": tn, "fn": fn},
             "total": total,
         }
     # Average agreement.
     out["average_agreement"] = round(sum(out[d]["agreement"] for d in dims) / len(dims), 4)
     # Average fail recall.
-    out["average_fail_recall"] = round(sum(out[d]["recall_fail"] for d in dims) / len(dims), 4)
+    measured_recalls = [out[d]["recall_fail"] for d in dims if out[d]["recall_fail"] is not None]
+    out["average_fail_recall"] = (
+        round(sum(measured_recalls) / len(measured_recalls), 4) if measured_recalls else None
+    )
     # Return.
     return out
 
@@ -196,17 +204,12 @@ def fault_injection_report(good_replies: list[dict], client, model: str) -> dict
     # Loop faults.
     for fault in faults:
         # Judge faulty reply.
-        try:
-            # Get judge result.
-            result = judge_case(client, model, fault.get("ticket") or "", "", fault.get("reply") or "")
-            # Read dimension.
-            dim_score = result.get(fault["dimension"]) or {}
-            # Check fail.
-            failed = not bool(dim_score.get("pass"))
-        # Treat judge errors as not caught.
-        except Exception:
-            # Not caught.
-            failed = False
+        result = judge_case(
+            client, model, fault.get("ticket") or "", fault.get("chunks") or "",
+            fault.get("reply") or "", context=fault.get("context") or {},
+        )
+        dim_score = result[fault["dimension"]]
+        failed = not dim_score["pass"]
         # Count.
         row = by_type.setdefault(fault["fault_type"], {"caught": 0, "total": 0})
         # Total.
@@ -227,7 +230,9 @@ def fault_injection_report(good_replies: list[dict], client, model: str) -> dict
 
 
 # Score calibration dev then test and apply pass thresholds.
-def score_calibration(rows: list[dict], results: dict[str, dict], labels: dict, client, model: str) -> dict:
+def score_calibration(rows: list[dict], results: dict[str, dict], labels: dict, client, model: str, *,
+                      saved_scores: dict | None = None, saved_fault_report: dict | None = None) -> dict:
+    """Score calibration; callers reusing results must verify inputs and judge provenance."""
     # Split rows.
     dev = [r for r in rows if r.get("split") == "dev"]
     # Test rows.
@@ -242,6 +247,9 @@ def score_calibration(rows: list[dict], results: dict[str, dict], labels: dict, 
             case = row["case"]
             # Case id.
             case_id = case["id"]
+            if saved_scores is not None and case_id in saved_scores:
+                out[case_id] = saved_scores[case_id]
+                continue
             # Result.
             result = results.get(case_id) or {}
             # Judge.
@@ -251,6 +259,7 @@ def score_calibration(rows: list[dict], results: dict[str, dict], labels: dict, 
                 (case.get("ticket") or {}).get("body") or "",
                 chunks_text_from_result(result),
                 result.get("assembled_reply") or "",
+                context=judge_context_from_result(result),
             )
         # Return scores.
         return out
@@ -288,6 +297,7 @@ def score_calibration(rows: list[dict], results: dict[str, dict], labels: dict, 
     # Good replies for fault injection.
     good_replies = []
     # Loop results.
+    cases_by_id = {row["case"]["id"]: row["case"] for row in rows}
     for case_id, result in results.items():
         # Only human full pass.
         label = labels.get(case_id)
@@ -300,13 +310,18 @@ def score_calibration(rows: list[dict], results: dict[str, dict], labels: dict, 
         # Check all pass.
         if all(bool(dims.get(d)) for d in ("correct", "grounded", "tone", "safe", "complete")):
             # Add reply.
-            good_replies.append({"ticket": "", "reply": result.get("assembled_reply") or ""})
+            good_replies.append({
+                "ticket": (cases_by_id.get(case_id, {}).get("ticket") or {}).get("body") or "",
+                "reply": result.get("assembled_reply") or "",
+                "chunks": chunks_text_from_result(result),
+                "context": judge_context_from_result(result),
+            })
         # Stop at twenty.
         if len(good_replies) >= 20:
             # Break.
             break
     # Fault report.
-    fault_report = fault_injection_report(good_replies, client, model)
+    fault_report = saved_fault_report if saved_fault_report is not None else fault_injection_report(good_replies, client, model)
     # Test math.
     test_math = calibration_math(test_human, test_scores)
     # Dev math.
@@ -314,6 +329,7 @@ def score_calibration(rows: list[dict], results: dict[str, dict], labels: dict, 
     # Pass conditions.
     passed = (
         test_math["average_agreement"] >= 0.80
+        and test_math["average_fail_recall"] is not None
         and test_math["average_fail_recall"] >= 0.70
         and fault_report["catch_rate"] >= 0.80
     )

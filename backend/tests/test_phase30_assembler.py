@@ -135,6 +135,8 @@ async def test_finalize_hash_is_over_final_assembled_text(monkeypatch):
     monkeypatch.setattr(review_service, "get_issue_decisions", AsyncMock(return_value=decisions))
     # Patch tenant config.
     monkeypatch.setattr(review_service, "get_tenant_config", AsyncMock(return_value=TenantConfig()))
+    monkeypatch.setattr(review_service, "fetch_one", AsyncMock(return_value={"sender": "customer@example.test"}))
+    monkeypatch.setattr(review_service, "record_safety_hold", AsyncMock())
     # Capture the claim call.
     claim_mock = AsyncMock(return_value=True)
     # Patch claim.

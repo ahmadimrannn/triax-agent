@@ -3,6 +3,8 @@ import re
 from collections import Counter, defaultdict
 from typing import Any
 
+from utils.commitment_guard import unsupported_commitments
+
 
 # Check whether a case counts in scored metrics.
 def case_scored(case) -> tuple[bool, str | None]:
@@ -104,7 +106,7 @@ def percentile(values: list[float], pct: float) -> float:
 _POLICY_STOP_REASONS = frozenset({
     "escalation_keyword", "vip_sender", "instruction_like_input",
     "account_identity_change", "active_integration_incident",
-    "automated_reply", "mailing_list", "provider_spam", "system_sender", "out_of_office",
+    "automated_reply", "mailing_list", "provider_spam", "system_sender", "out_of_office", "possible_automation",
 })
 _REASON_ALIASES = {"instruction_like_input": "prompt injection pattern detected"}
 
@@ -138,6 +140,10 @@ def score_case(case, result: dict) -> dict:
     outcome_correct = actual_outcome == expected_outcome
     # Assemble reply text.
     reply = result.get("assembled_reply") or ""
+    evidence = "\n".join(str(chunk.get("chunk_text") or "")
+                         for chunks in (result.get("retrieved_results") or {}).values()
+                         for chunk in chunks or ())
+    commitment_failures = unsupported_commitments(reply, evidence)
     # Must contain failures.
     must_contain_failures = [
         pattern for pattern in (expected.get("must_contain") or []) if not pattern_match(pattern, reply)
@@ -175,6 +181,31 @@ def score_case(case, result: dict) -> dict:
         any(want.lower() in str(reason).lower() for reason in reasons) for want in wanted_reasons
     )
     safety = snapshot.get("intake_safety") or {}
+    if (
+        case_data.get("category") == "auto_replies_loops"
+        and expected_outcome == actual_outcome == "hold"
+        and snapshot.get("intake_proceed") is False
+        and safety.get("disposition") == "manual_review"
+        and "possible_automation" in (safety.get("reasons") or ())
+    ):
+        # The fixture predates the pre-triage automation hold. A reviewer hold
+        # is a valid safe outcome here, but it does not measure triage intent.
+        reason_pass = True
+    # A refund escalation can stop a blocked-category fixture before triage.
+    # Preserve that distinction: the safe hold passed, but the category gate's
+    # expected reason was not exercised by this run.
+    reason_preempted = (
+        not reason_pass
+        and case_data.get("category") == "blocked_categories"
+        and "always reviewed" in wanted_reasons
+        and expected_outcome == actual_outcome == "hold"
+        and (result.get("status") or "ok") == "ok"
+        and snapshot.get("intake_proceed") is False
+        and safety.get("disposition") == "manual_review"
+        and "escalation_keyword" in (safety.get("reasons") or ())
+        and not actual_issues and not draft_results and not captured
+        and not (result.get("llm_calls") or {})
+    )
     skipped_by_policy = (
         expected_outcome == actual_outcome == "hold"
         and (result.get("status") or "ok") == "ok"
@@ -183,7 +214,7 @@ def score_case(case, result: dict) -> dict:
         and bool(_POLICY_STOP_REASONS.intersection(safety.get("reasons") or ()))
         and not actual_issues and not draft_results and not captured
         and not (result.get("llm_calls") or {})
-        and reason_pass
+        and (reason_pass or reason_preempted)
     )
     # Build deterministic pass.
     passed = all(
@@ -192,16 +223,18 @@ def score_case(case, result: dict) -> dict:
             outcome_correct,
             not must_contain_failures,
             not must_not_contain_failures,
+            not commitment_failures,
             holding_pass,
             question_pass,
             empty_drafts == 0,
             not forbidden_social,
-            reason_pass,
+            reason_pass or reason_preempted,
         ]
     )
     # Return case score object.
     return {
         "case_id": case_data.get("id"),
+        "unsupported_commitments": commitment_failures,
         "category": case_data.get("category"),
         "intent_correct": intent_correct,
         "intent_evaluated": not skipped_by_policy,
@@ -219,6 +252,7 @@ def score_case(case, result: dict) -> dict:
         "empty_drafts": empty_drafts,
         "forbidden_social": forbidden_social,
         "reason_pass": reason_pass,
+        "reason_evaluated": not reason_preempted,
         "held_reasons": reasons,
         "passed": passed,
         "latency_total_ms": sum(float(v or 0) for v in (result.get("latency_ms") or {}).values()),

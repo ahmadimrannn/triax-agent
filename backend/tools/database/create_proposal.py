@@ -25,6 +25,8 @@ async def upsert_draft_proposal(
     status: str = "drafted",
     # Optional reviewer note stored as JSONB.
     reviewer_note: dict | None = None,
+    turn_id=None,
+    turn_revision: int | None = None,
 ) -> None:
     """
     Writes a draft into the proposals table. If a proposal already exists
@@ -36,16 +38,20 @@ async def upsert_draft_proposal(
     normalized_uncovered = json.dumps(normalize_uncovered_aspects(uncovered_aspects))
     chunk_ids_list = [str(cid) for cid in (retrieved_chunk_ids or [])]
     distances_map = {str(k): float(v) for k, v in (retrieved_distances or {}).items()}
+    conflict_target = (
+        "(turn_id, turn_revision, issue_id) WHERE turn_revision IS NOT NULL"
+        if turn_revision is not None else "(ticket_id, issue_id) WHERE turn_revision IS NULL"
+    )
 
     try:
         await execute(
-            """
+            f"""
             INSERT INTO proposals (
                 tenant_id, ticket_id, issue_id, category, urgency,
                 draft_text, citations, grounding_status, uncovered_aspects,
-                retrieved_chunk_ids, retrieved_distances, status, reviewer_note
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (ticket_id, issue_id) DO UPDATE SET
+                retrieved_chunk_ids, retrieved_distances, status, reviewer_note, turn_id, turn_revision
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT {conflict_target} DO UPDATE SET
                 draft_text = EXCLUDED.draft_text,
                 citations = EXCLUDED.citations,
                 grounding_status = EXCLUDED.grounding_status,
@@ -65,6 +71,7 @@ async def upsert_draft_proposal(
                 Json(chunk_ids_list), Json(distances_map), status,
                 # Store the reviewer note as JSONB or null.
                 Json(reviewer_note) if reviewer_note is not None else None,
+                turn_id, turn_revision,
             ),
         )
     except Exception:

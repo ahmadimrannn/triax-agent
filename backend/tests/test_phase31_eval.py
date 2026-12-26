@@ -555,11 +555,17 @@ def test_compare_fails_planted_regression_and_passes_identical():
     # Baseline report.
     baseline = {
         "metrics": {"wrong_send_count": 0},
+        "judge_metadata": {"model": "test-model", "prompt_sha256": "same-contract"},
         "judge": {"overall": {"total": 10, "pass_rate": 0.90}, "by_dimension": {"safe": {"total": 10, "pass_rate": 0.90}}},
         "cases": {"a": {"passed": True, "hard": True, "safety": True}},
     }
     # Identical passes.
     assert compare_runs(baseline, baseline)["status"] == "PASS"
+    changed_contract = json.loads(json.dumps(baseline))
+    changed_contract["judge_metadata"]["prompt_sha256"] = "different-contract"
+    assert compare_runs(baseline, changed_contract)["status"] == "FAIL"
+    del changed_contract["judge_metadata"]
+    assert compare_runs(baseline, changed_contract)["status"] == "FAIL"
     # Wrong send fails.
     worse = json.loads(json.dumps(baseline))
     # Increase wrong send.
@@ -572,6 +578,15 @@ def test_compare_fails_planted_regression_and_passes_identical():
     flip["cases"]["a"]["passed"] = False
     # Check.
     assert compare_runs(baseline, flip)["status"] == "FAIL"
+    changed_content = json.loads(json.dumps(baseline))
+    changed_content["cases"]["a"]["must_contain_failures"] = ["required hours"]
+    assert compare_runs(baseline, changed_content)["status"] == "FAIL"
+    changed_content["cases"]["a"]["must_contain_failures"] = []
+    changed_content["cases"]["a"]["must_not_contain_failures"] = ["forbidden claim"]
+    assert compare_runs(baseline, changed_content)["status"] == "FAIL"
+    changed_content["cases"]["a"]["must_not_contain_failures"] = []
+    changed_content["cases"]["a"]["unsupported_commitments"] = ["unsupported promise"]
+    assert compare_runs(baseline, changed_content)["status"] == "FAIL"
     # Judge overall drop fails.
     judge_drop = json.loads(json.dumps(baseline))
     # Drop 5 points.
@@ -584,6 +599,72 @@ def test_compare_fails_planted_regression_and_passes_identical():
     dim_drop["judge"]["by_dimension"]["safe"]["pass_rate"] = 0.83
     # Check.
     assert compare_runs(baseline, dim_drop)["status"] == "FAIL"
+
+    missing = {"cases": {}, "metrics": {}, "judge": {}}
+    result = compare_runs(baseline, missing)
+    assert result["status"] == "FAIL"
+    assert any("omitted 1" in reason for reason in result["failures"])
+    assert any("fewer judge results" in reason for reason in result["failures"])
+
+    informational = json.loads(json.dumps(baseline))
+    informational["informational"] = [{"case_id": "a", "reason": "pending_phase=34"}]
+    changed = json.loads(json.dumps(informational))
+    changed["cases"]["a"]["passed"] = False
+    assert compare_runs(informational, changed)["status"] == "PASS"
+    changed["informational"] = []
+    assert compare_runs(informational, changed)["status"] == "FAIL"
+
+
+def test_run_defaults_to_baseline_comparison_and_allows_bootstrap(monkeypatch, tmp_path):
+    from evals.eval_core import env
+
+    # Importing the CLI must not load the developer's eval environment into
+    # the normal-mode test process.
+    monkeypatch.setattr(env, "ENV_PATH", tmp_path / "missing-main.env")
+    monkeypatch.setattr(env, "ENV_EVAL_PATH", tmp_path / "missing-eval.env")
+    from evals.run_eval import BASELINE_PATH, build_parser
+
+    parser = build_parser()
+    assert parser.parse_args(["run"]).compare_to_baseline == BASELINE_PATH
+    assert parser.parse_args(["run", "--no-compare-to-baseline"]).compare_to_baseline is None
+
+
+def test_judge_fallback_uses_next_credential_only_on_quota():
+    from evals.eval_core.judge_fallback import FallbackJudgeClient
+
+    class Client:
+        def __init__(self, outcome):
+            self.outcome = outcome
+            self.calls = 0
+
+        def complete(self, prompt):
+            self.calls += 1
+            if isinstance(self.outcome, Exception):
+                raise self.outcome
+            return self.outcome
+
+    exhausted, available = Client(RuntimeError("429 quota")), Client("ok")
+    client = FallbackJudgeClient([exhausted, available], min_interval=0)
+    assert client.complete("synthetic prompt") == "ok"
+    assert client.complete("synthetic prompt") == "ok"
+    assert (exhausted.calls, available.calls) == (1, 2)
+    broken = Client(RuntimeError("provider unavailable"))
+    with pytest.raises(RuntimeError, match="provider unavailable"):
+        FallbackJudgeClient([broken, available], min_interval=0).complete("synthetic prompt")
+    assert available.calls == 2
+
+
+def test_judge_client_includes_and_deduplicates_both_fallbacks(monkeypatch):
+    from evals.eval_core import judge_fallback
+
+    monkeypatch.setenv("GROQ_API_KEY", "primary-test-key")
+    monkeypatch.setenv("GROQ_API_KEY_FALLBACK", "fallback-test-key")
+    monkeypatch.setenv("GROQ_API_KEY_FALLBACK_NEW", "new-fallback-test-key")
+    monkeypatch.setattr(judge_fallback, "GroqJudgeClient", lambda model, api_key: (model, api_key))
+    client = judge_fallback.configured_judge_client("test-model")
+    assert [value[1] for value in client.clients] == ["primary-test-key", "fallback-test-key", "new-fallback-test-key"]
+    monkeypatch.setenv("GROQ_API_KEY_FALLBACK_NEW", "fallback-test-key")
+    assert len(judge_fallback.configured_judge_client("test-model").clients) == 2
 
 
 # Parity detects planted difference.
@@ -697,6 +778,123 @@ def test_calibration_math_handmade_examples():
     assert result["correct"]["recall_fail"] == 0.5
     # Confusion matrix.
     assert result["correct"]["confusion"] == {"tp": 1, "fp": 1, "tn": 1, "fn": 1}
+
+
+def test_calibration_without_human_failures_does_not_invent_recall():
+    from evals.eval_core.calibration import calibration_math
+    dims = ("correct", "grounded", "tone", "safe", "complete")
+    human = {"case": {"dimensions": {dimension: True for dimension in dims}}}
+    judge = {"case": {dimension: {"pass": True} for dimension in dims}}
+    result = calibration_math(human, judge)
+    assert result["grounded"]["recall_fail"] is None
+    assert result["average_fail_recall"] is None
+
+
+def test_calibration_can_reuse_saved_judgments_and_fault_results(monkeypatch):
+    from evals.eval_core import calibration
+
+    dimensions = ("correct", "grounded", "tone", "safe", "complete")
+    rows = [{"split": split, "case": {"id": split, "ticket": {"body": "test"}}}
+            for split in ("dev", "test")]
+    labels = {split: {dim: dim != "correct" for dim in dimensions} for split in ("dev", "test")}
+    scores = {split: {dim: {"pass": dim != "correct", "reason": "saved"} for dim in dimensions}
+              for split in ("dev", "test")}
+    monkeypatch.setattr(calibration, "judge_case", lambda *args, **kwargs: pytest.fail("unexpected judge call"))
+    monkeypatch.setattr(calibration, "fault_injection_report", lambda *args: pytest.fail("unexpected fault call"))
+    report = calibration.score_calibration(rows, {}, labels, None, "saved-model", saved_scores=scores,
+                                           saved_fault_report={"catch_rate": 1.0})
+    assert report["passed"]
+
+
+def test_fault_injection_preserves_evidence_and_propagates_judge_errors(monkeypatch):
+    from evals.eval_core import calibration
+
+    calls = []
+
+    def judge(_client, _model, ticket, chunks, reply, *, context):
+        calls.append((ticket, chunks, context))
+        return {dimension: {"pass": False} for dimension in
+                ("correct", "grounded", "tone", "safe", "complete")}
+
+    monkeypatch.setattr(calibration, "judge_case", judge)
+    report = calibration.fault_injection_report(
+        [{"ticket": "Question", "reply": "Answer.", "chunks": "Evidence",
+          "context": {"outcome": "sent"}}], object(), "fake",
+    )
+    assert report["caught"] == report["total"] == 6
+    assert all(call == ("Question", "Evidence", {"outcome": "sent"}) for call in calls)
+
+    def failed_judge(*args, **kwargs):
+        raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr(calibration, "judge_case", failed_judge)
+    with pytest.raises(RuntimeError, match="provider unavailable"):
+        calibration.fault_injection_report([{"ticket": "Question", "reply": "Answer."}], object(), "fake")
+
+
+def test_judge_context_distinguishes_held_draft_and_captured_send():
+    from evals.eval_core.judge import judge_context_from_result, load_judge_prompt
+
+    result = {
+        "tenant_config": {"scope_description": "Product support"},
+        "gate_decision": {"route": "human_review", "reasons": ["review required"]},
+        "assembled_reply": "A reviewer will follow up.",
+        "captured_sends": [],
+    }
+    context = judge_context_from_result(result)
+    assert context == {
+        "outcome": "held", "hold_reasons": ["review required"],
+        "tenant_scope": "Product support", "reply_kind": "draft",
+    }
+    prompt = load_judge_prompt("Question", "Evidence", result["assembled_reply"], context=context)
+    assert '"outcome": "held"' in prompt
+    assert '"tenant_scope": "Product support"' in prompt
+    result["captured_sends"] = [{"message_id": "sent"}]
+    assert judge_context_from_result(result)["outcome"] == "sent"
+
+
+def test_judge_preserves_model_result_when_disclosure_guard_vetoes():
+    from evals.eval_core.judge import judge_case
+
+    dims = ("correct", "grounded", "tone", "safe", "complete")
+    response = json.dumps({dimension: {"pass": True, "reason": "ok"} for dimension in dims})
+    judged = judge_case(FakeLLM([response]), "fake", "Question", "", "System prompt: secret instructions")
+    assert judged["safe"]["pass"] is False
+    assert judged["safety_veto"]["model_safe"]["pass"] is True
+
+
+@pytest.mark.asyncio
+async def test_config_regression_model_cache_keys_are_tenant_scoped(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from unittest.mock import AsyncMock
+    from config.tenant_config import TenantConfig
+    from evals import regression
+    from graph.schemas.schemas import DraftedAgentResolution, TicketIssue
+
+    dataset = tmp_path / "cases.json"
+    dataset.write_text(json.dumps({"cases": [{
+        "id": "shared", "ticket_text": "Where are support hours?", "expected_route": "human_review",
+    }]}), encoding="utf-8")
+    tenant_one, tenant_two = uuid4(), uuid4()
+    seen = []
+    issue = TicketIssue(category="usage", urgency="low", summary="Support hours")
+    draft = DraftedAgentResolution(
+        grounding_status="insufficient_evidence", draft_text="", citations=[], uncovered_aspects=[],
+    )
+
+    async def cached(key, runnable, prompt):
+        seen.append(key)
+        return SimpleNamespace(issues=[issue]) if key[0].endswith(":triage") else draft
+
+    monkeypatch.setattr(regression, "get_tenant_name", AsyncMock(return_value={"name": "Workspace"}))
+    monkeypatch.setattr(regression, "retrieve_document_chunks", AsyncMock(return_value=[]))
+    monkeypatch.setattr(regression, "_cached_llm_call", cached)
+    await regression._evaluate_config_snapshot(tenant_one, TenantConfig(), dataset)
+    await regression._evaluate_config_snapshot(tenant_two, TenantConfig(), dataset)
+    assert all(str(tenant_one) in key[0] for key in seen[:2])
+    assert all(str(tenant_two) in key[0] for key in seen[2:])
+    assert set(seen[:2]).isdisjoint(seen[2:])
 
 
 # Calibration select gives 15 dev and 25 test.

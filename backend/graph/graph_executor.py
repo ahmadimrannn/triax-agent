@@ -8,6 +8,7 @@ from langgraph.types import Command
 
 from config.langfuse_config.handler import langfuse_handler
 from integrations.base import NormalizedTicket
+from tools.database.conversations import fail_turn
 from tools.database.ticket_actions import mark_ticket_failed
 from utils.safety import redact_pii
 
@@ -32,6 +33,7 @@ async def execute_graph(
     external_thread_id: str | None = None,
     source_meta: dict[str, Any] | None = None,
     safety_context: dict[str, Any] | None = None,
+    delivery: NormalizedTicket | None = None,
 ) -> dict[str, Any]:
 
     active_thread_id = thread_id or str(uuid.uuid4())
@@ -64,6 +66,15 @@ async def execute_graph(
 
         "gate_decision": {}
     }
+    if delivery:
+        initial_state.update(
+            conversation_delivery=True,
+            message_body=delivery.body,
+            sender_role=delivery.sender_role,
+            message_direction=delivery.message_direction,
+            provider_message_id=delivery.provider_message_id,
+            provider_timestamp=delivery.provider_timestamp,
+        )
 
     config = {
         "configurable": {
@@ -118,7 +129,12 @@ async def execute_graph(
             pass
         if last_ticket_id:
             try:
-                await mark_ticket_failed(UUID(last_ticket_id), tenant_id, f"{type(exc).__name__}: {exc}")
+                error = f"{type(exc).__name__}: {exc}"
+                if final_state.get("turn_id"):
+                    await fail_turn(UUID(last_ticket_id), tenant_id, final_state["turn_id"],
+                                    final_state["turn_revision"], error)
+                else:
+                    await mark_ticket_failed(UUID(last_ticket_id), tenant_id, error)
             except Exception:
                 logger.debug("Failed to mark ticket %s as failed", last_ticket_id, exc_info=True)
         logger.exception(
@@ -162,6 +178,11 @@ async def execute_normalized_ticket(
         external_thread_id=ticket.external_thread_id,
         source_meta=ticket.source_meta,
         safety_context=ticket.safety_context,
+        delivery=ticket if (
+            (ticket.source == "gmail" and ticket.safety_context.get("account"))
+            or (ticket.source == "slack" and ticket.source_integration_id)
+            or ticket.source in {"email_forward", "webhook"}
+        ) else None,
     )
 
 
@@ -174,6 +195,7 @@ async def resume_graph(
     final_message: str | None = None,
     final_hash: str | None = None,
     use_final_message: bool = False,
+    ticket_status: str | None = None,
 ) -> dict[str, Any]:
     """Resume a paused HITL graph checkpoint via Command(resume=...)."""
     config = {
@@ -186,6 +208,7 @@ async def resume_graph(
     if use_final_message:
         payload["final_message"] = final_message
         payload["final_hash"] = final_hash
+        payload["ticket_status"] = ticket_status
     final_state: dict[str, Any] = {}
     async for state_snapshot in graph.astream(
         Command(resume=payload),

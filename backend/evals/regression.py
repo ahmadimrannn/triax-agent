@@ -22,7 +22,7 @@ DATASET_PATH = Path(__file__).resolve().parent / "regression_cases.json"
 _triage_llm = model.with_structured_output(TriageAgentSchema)
 _draft_llm = model.with_structured_output(DraftedAgentResolution)
 
-# Cache LLM outputs by (case_id, sha256(prompt)) so repeated config checks are cheap.
+# Cache by tenant, case and prompt so repeated config checks cannot reuse another tenant's output.
 _LLM_EVAL_CACHE: dict[tuple[str, str], Any] = {}
 
 
@@ -72,7 +72,7 @@ async def _evaluate_config_snapshot(
 
         triage_prompt = generate_triage_agent_prompt(ticket_text, categories=cfg.categories)
         triage_resp = await _cached_llm_call(
-            (f"{case_id}:triage", _prompt_hash(triage_prompt)),
+            (f"{tenant_id}:{case_id}:triage", _prompt_hash(triage_prompt)),
             _triage_llm,
             triage_prompt,
         )
@@ -101,7 +101,7 @@ async def _evaluate_config_snapshot(
                 ticket_text=ticket_text,
             )
             draft_resp = await _cached_llm_call(
-                (f"{case_id}:draft:{issue_id}", _prompt_hash(draft_prompt)),
+                (f"{tenant_id}:{case_id}:draft:{issue_id}", _prompt_hash(draft_prompt)),
                 _draft_llm,
                 draft_prompt,
             )

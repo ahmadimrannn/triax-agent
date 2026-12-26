@@ -42,6 +42,7 @@ class TriageAgentSchema(BaseModel):
     issues: list[TicketIssue] = Field(
         description="One entry per distinct problem in the ticket. Most tickets have exactly one issue. Only split into multiple entries when the ticket describes genuinely separate problems, not just multiple details about the same problem."
     )
+    answers_pending_question: bool = False
 
 # Short structured output for a social reply LLM call.
 class SocialReplySchema(BaseModel):
@@ -57,6 +58,7 @@ class ClarifyingQuestionSchema(BaseModel):
     draft_text: str = Field(
         description="Exactly one short clarifying question, max 2 sentences."
     )
+    required_field: Literal["problem_details", "product", "order_reference"] = "problem_details"
 
 
 class DraftedAgentResolution(BaseModel):

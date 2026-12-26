@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Coins, Mail, ShieldAlert } from "lucide-react";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { TicketThread } from "@/components/dashboard/ticket-thread";
 import {
   GroundingBadge,
   TicketStatusBadge,
@@ -79,11 +80,12 @@ export default function TicketDetailPage() {
                     {detail.data.ticket.category}
                   </Badge>
                   <TicketStatusBadge status={detail.data.ticket.status} />
+                  {ticket?.turn_status === "waiting_on_customer" && <Badge variant="secondary">Waiting on customer</Badge>}
                   <span className="ml-auto text-xs text-muted-foreground">
                     {formatDateTime(detail.data.ticket.created_at)}
                   </span>
                 </div>
-                <CardTitle className="pt-2 text-base">Customer message</CardTitle>
+                <CardTitle className="pt-2 text-base">Conversation</CardTitle>
               </CardHeader>
               <CardContent>
                 {reasons.length > 0 && (
@@ -98,15 +100,26 @@ export default function TicketDetailPage() {
                     </div>
                     {safety?.excerpt && <p>Excerpt: {safety.excerpt}</p>}
                     {safety?.retry_at && <p>Estimated admission capacity returns {formatDateTime(safety.retry_at)}. This ticket requires manual handling.</p>}
+                    {safety?.send_retry_at && <p>Conversation send capacity resets {formatDateTime(safety.send_retry_at)}.</p>}
                     {safety?.original_truncated && <p>Stored message was truncated. Check the original channel for the rest.</p>}
                     {ticket?.external_id && <p className="break-all text-muted-foreground">Source reference: {ticket.external_id}</p>}
                     {canMarkHandled && <Button size="sm" variant="outline" onClick={markHandled} disabled={handling}>Mark handled</Button>}
                     {handleError && <p role="alert">{handleError}</p>}
                   </div>
                 )}
-                <div className="rounded-lg border bg-muted/40 p-4 text-sm leading-relaxed whitespace-pre-wrap">
-                  {detail.data.ticket.body}
-                </div>
+                {ticket?.previous_ticket_id && (
+                  <Link className="mb-3 inline-block text-sm underline" href={`/dashboard/tickets/${ticket.previous_ticket_id}`}>
+                    Previous ticket
+                  </Link>
+                )}
+                <TicketThread
+                  key={ticketId}
+                  ticketId={ticketId}
+                  page={detail.data.transcript}
+                  fallback={detail.data.ticket.body}
+                  deliveries={detail.data.unconfirmed_deliveries}
+                  refresh={() => { void detail.refetch(); }}
+                />
               </CardContent>
             </Card>
 

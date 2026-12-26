@@ -7,6 +7,7 @@ from graph.state.state import AgentState
 from integrations.base import NormalizedTicket
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
 from tools import db_pool
+from tools.database.conversations import finish_turn_send, record_turn_hold, reserve_turn_send
 from tools.database.outbound_log import log_outbound_send
 from tools.database.proposals import update_ticket_send_claim_status
 from tools.database.inbound_safety import record_safety_hold, reserve_outbound
@@ -22,6 +23,8 @@ async def auto_send_node(state: AgentState):
     mode = (state.get("tenant_config") or {}).get("mode", "auto")
     if mode == "shadow":
         logger.info("Shadow mode suppressed auto-send | ticket_id=%s", state.get("ticket_id"))
+        if state.get("turn_id"):
+            await record_turn_hold(state, ["shadow_mode"], manual=True)
         return {
             "auto_send_reason": "Shadow mode: would have auto-sent (suppressed)"
         }
@@ -61,20 +64,49 @@ async def auto_send_node(state: AgentState):
             external_ticket_id=state.get("external_ticket_id"),
             external_thread_id=state.get("external_thread_id"),
             source_meta=source_meta,
+            safety_context=state.get("safety_context") or {},
         )
 
         if not ticket_id or not tenant_id or db_pool.pool is None:
             return {"outbound_blocked": "missing_send_state", "outbound_sent": False}
 
+        turn_id = state.get("turn_id")
         reasons = unsafe_reply_reasons(reply_text, state.get("sender"))
         if reasons:
-            await record_safety_hold(ticket_id, tenant_id, reasons, manual=True)
+            if turn_id:
+                await record_turn_hold(state, reasons, manual=True)
+            else:
+                await record_safety_hold(ticket_id, tenant_id, reasons, manual=True)
             return {"outbound_blocked": reasons[0], "outbound_sent": False}
 
-        blocked = await reserve_outbound(ticket_id, tenant_id, reply_text, message_fingerprint(reply_text))
+        if turn_id:
+            blocked = await reserve_turn_send(
+                ticket_id, tenant_id, turn_id, state["turn_revision"], reply_text, message_fingerprint(reply_text),
+                route={
+                    "source": source,
+                    "source_integration_id": str(source_integration_id) if source_integration_id else None,
+                    "thread_ref": ticket.thread_ref,
+                    "external_id": ticket.external_id,
+                    "sender": ticket.sender,
+                    "source_meta": {"channel_id": source_meta.get("channel_id")},
+                    "subject": ticket.subject,
+                    "ticket_meta": {
+                        key: ticket_meta.get(key) for key in ("mailbox_sender", "message_id_header", "references_header")
+                    },
+                    "mailbox_account": ticket.safety_context.get("account"),
+                    "clarification_field": state.get("clarification_field"),
+                    "human_review_reason": state.get("human_review_reason"),
+                    "final_ticket_status": state.get("final_ticket_status"),
+                },
+            )
+        else:
+            blocked = await reserve_outbound(ticket_id, tenant_id, reply_text, message_fingerprint(reply_text))
         if blocked:
-            if blocked != "send_claim_unavailable":
-                await record_safety_hold(ticket_id, tenant_id, [blocked], manual=True)
+            if blocked not in {"send_claim_unavailable", "stale_turn"}:
+                if turn_id:
+                    await record_turn_hold(state, [blocked], manual=True)
+                else:
+                    await record_safety_hold(ticket_id, tenant_id, [blocked], manual=True)
             return {"outbound_blocked": blocked, "outbound_sent": False}
 
         adapter = get_adapter(source, tenant_id)
@@ -84,14 +116,19 @@ async def auto_send_node(state: AgentState):
             logger.warning("Provider send outcome uncertain | ticket_id=%s source=%s", ticket_id, source)
             message_id = None
 
-        if not message_id:
+        if turn_id:
+            await finish_turn_send(state, reply_text, message_id)
+            if not message_id:
+                return {"outbound_blocked": "delivery_uncertain", "outbound_sent": False}
+        elif not message_id:
             await record_safety_hold(ticket_id, tenant_id, ["delivery_uncertain"], manual=True)
             await mark_ticket_send_failed(ticket_id, tenant_id, "Provider delivery could not be confirmed.")
             return {"outbound_blocked": "delivery_uncertain", "outbound_sent": False}
 
-        await log_outbound_send(ticket_id=ticket_id, source=source, message_id=message_id)
-        await update_ticket_send_claim_status(ticket_id, tenant_id, "sent")
-        await mark_ticket_send_recovered(ticket_id, tenant_id)
+        else:
+            await log_outbound_send(ticket_id=ticket_id, source=source, message_id=message_id)
+            await update_ticket_send_claim_status(ticket_id, tenant_id, "sent")
+            await mark_ticket_send_recovered(ticket_id, tenant_id)
         logger.info("Sent reply | ticket_id=%s source=%s message_id=%s", ticket_id, source, message_id)
         return {"outbound_sent": True, "auto_send_reason": "Reply sent."}
 

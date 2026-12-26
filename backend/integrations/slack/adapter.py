@@ -5,6 +5,7 @@ import hmac
 import logging
 import os
 import time
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -65,6 +66,7 @@ class SlackAdapter(ChannelAdapter):
         support_channel_id: str | None = None,
         bot_user_id: str | None = None,
         review_channel_id: str | None = None,
+        allow_thread_replies: bool = False,
     ) -> tuple[bool, str | None]:
         """
         Apply the D6 filters: top-level human messages only, no bot/subtype/thread/DM/review-channel messages.
@@ -87,7 +89,7 @@ class SlackAdapter(ChannelAdapter):
 
         thread_ts = event.get("thread_ts")
         ts = event.get("ts")
-        if thread_ts and thread_ts != ts:
+        if thread_ts and thread_ts != ts and not allow_thread_replies:
             return True, "thread_reply"
 
         if support_channel_id and event.get("channel") != support_channel_id:
@@ -144,25 +146,40 @@ class SlackAdapter(ChannelAdapter):
         channel_name: str,
         source_resource_id: UUID | None = None,
         safety_flags: list[str] | None = None,
+        thread_ts: str | None = None,
+        event_ts: str | None = None,
+        excluded_reason: str | None = None,
+        internal_author: bool = False,
     ) -> NormalizedTicket:
         """Build the Slack NormalizedTicket for a worker `slack_message` job."""
         external_ticket_id = f"{channel_id}:{ts}"
+        root_ts = thread_ts or ts
+        delivery_ts = event_ts or ts
+        try:
+            provider_timestamp = datetime.fromtimestamp(float(delivery_ts), timezone.utc)
+        except (ValueError, OverflowError, OSError):
+            provider_timestamp = None
         return NormalizedTicket(
             tenant_id=tenant_id,
             source="slack",
             external_id=external_ticket_id,
             external_ticket_id=external_ticket_id,
-            external_thread_id=ts,
-            thread_ref=ts,
-            sender=sender_display_name or slack_user_id,
+            external_thread_id=root_ts,
+            thread_ref=root_ts,
+            provider_message_id=delivery_ts,
+            provider_timestamp=provider_timestamp,
+            sender=sender_display_name or slack_user_id or "unknown",
             subject="",
-            body=text,
+            body=text or "(empty message)",
             has_attachments=False,
             safety_context={
-                "native_thread": f"{channel_id}:{ts}", "flags": safety_flags or [],
+                "native_thread": f"{channel_id}:{root_ts}", "flags": safety_flags or [],
                 "sender_id": slack_user_id,
+                "slack_thread_reply": root_ts != ts,
+                "slack_internal_author": internal_author,
+                "excluded_reason": excluded_reason,
             },
-            metadata={"channel_id": channel_id, "thread_ts": ts, "slack_user_id": slack_user_id},
+            metadata={"channel_id": channel_id, "thread_ts": root_ts, "slack_user_id": slack_user_id},
             source_integration_id=integration_id,
             source_resource_id=source_resource_id,
             source_meta={
