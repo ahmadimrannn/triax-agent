@@ -3,28 +3,15 @@ import argparse
 import asyncio
 import json
 import os
-import re
 import sys
-import unicodedata
 from pathlib import Path
 
 CASE_IDS = ('phase34_es_1', 'phase34_es_2', 'phase34_ur_1', 'phase34_ur_2')
-FORMS = {
-    'es': {'formal': ('usted', 'su'), 'casual': ('tú', 'tu', 'tienes')},
-    'ur': {'formal': ('aapka', 'aap', 'آپ کا', 'آپکا', 'آپ'),
-           'casual': ('tumhara', 'tum', 'تمہارا', 'تم')},
-}
+from graph.body_formality import address_forms
 
 
 def measure(body: str, language: str) -> dict[str, dict[str, int]]:
-    body = unicodedata.normalize('NFKC', body or '').casefold()
-    result={}
-    for label, forms in FORMS[language].items():
-        ordered = sorted(forms, key=len, reverse=True)
-        pattern = r'(?<!\w)(?:' + '|'.join(re.escape(form) for form in ordered) + r')(?!\w)'
-        occurrences = re.findall(pattern, body)
-        result[label] = {form: occurrences.count(form) for form in forms}
-    return result
+    return address_forms(body, language)
 
 
 def passes(counts, label):

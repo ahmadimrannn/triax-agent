@@ -1,0 +1,194 @@
+[
+  {
+    "case_id": "phase34_es_1",
+    "language": "es",
+    "styles": {
+      "formal": {
+        "source_attempt": "retry_formal",
+        "raw_body": "El plan Growth permite 300 solicitudes por minuto.",
+        "assembled_body": "Respecto a su mensaje, El plan Growth permite 300 solicitudes por minuto.",
+        "counts": {
+          "formal": {
+            "usted": 0,
+            "su": 1
+          },
+          "casual": {
+            "tú": 0,
+            "tu": 0,
+            "tienes": 0
+          }
+        },
+        "passed": true,
+        "violations": [],
+        "invalid_citations": []
+      },
+      "casual": {
+        "source_attempt": "retry_casual",
+        "raw_body": "El plan Growth permite 300 solicitudes por minuto.",
+        "assembled_body": "Respecto a tu mensaje, El plan Growth permite 300 solicitudes por minuto.",
+        "counts": {
+          "formal": {
+            "usted": 0,
+            "su": 0
+          },
+          "casual": {
+            "tú": 0,
+            "tu": 1,
+            "tienes": 0
+          }
+        },
+        "passed": true,
+        "violations": [],
+        "invalid_citations": []
+      }
+    }
+  },
+  {
+    "case_id": "phase34_es_2",
+    "language": "es",
+    "styles": {
+      "formal": {
+        "source_attempt": "retry_formal",
+        "raw_body": "Cuando un cliente supera el límite por minuto, la API devuelve HTTP 429 con un encabezado Retry-After. Debe reintentar después del número de segundos indicado en ese encabezado.",
+        "assembled_body": "Respecto a su mensaje, Cuando un cliente supera el límite por minuto, la API devuelve HTTP 429 con un encabezado Retry-After. Debe reintentar después del número de segundos indicado en ese encabezado.",
+        "counts": {
+          "formal": {
+            "usted": 0,
+            "su": 1
+          },
+          "casual": {
+            "tú": 0,
+            "tu": 0,
+            "tienes": 0
+          }
+        },
+        "passed": true,
+        "violations": [],
+        "invalid_citations": []
+      },
+      "casual": {
+        "source_attempt": "retry_casual",
+        "raw_body": "Cuando excedes el límite por minuto, la API responde con un error HTTP 429 acompañado de una cabecera Retry-After. Debes intentar la solicitud nuevamente después de que transcurran los segundos indicados en esa cabecera.",
+        "assembled_body": "Respecto a tu mensaje, Cuando excedes el límite por minuto, la API responde con un error HTTP 429 acompañado de una cabecera Retry-After. Debes intentar la solicitud nuevamente después de que transcurran los segundos indicados en esa cabecera.",
+        "counts": {
+          "formal": {
+            "usted": 0,
+            "su": 0
+          },
+          "casual": {
+            "tú": 0,
+            "tu": 1,
+            "tienes": 0
+          }
+        },
+        "passed": true,
+        "violations": [],
+        "invalid_citations": []
+      }
+    }
+  },
+  {
+    "case_id": "phase34_ur_1",
+    "language": "ur",
+    "styles": {
+      "formal": {
+        "source_attempt": "initial_formal",
+        "raw_body": "Growth پلان کے لیے فی منٹ API کی حد 300 درخواستیں ہے۔ جب کوئی کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API ایک Retry-After ہیڈر کے ساتھ HTTP 429 واپس کرتا ہے۔ آپ کو اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی چاہیے۔",
+        "assembled_body": "Growth پلان کے لیے فی منٹ API کی حد 300 درخواستیں ہے۔ جب کوئی کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API ایک Retry-After ہیڈر کے ساتھ HTTP 429 واپس کرتا ہے۔ آپ کو اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی چاہیے۔",
+        "counts": {
+          "formal": {
+            "aapka": 0,
+            "aap": 0,
+            "آپ کا": 0,
+            "آپکا": 0,
+            "آپ": 1
+          },
+          "casual": {
+            "tumhara": 0,
+            "tum": 0,
+            "تمہارا": 0,
+            "تم": 0
+          }
+        },
+        "passed": true,
+        "violations": [],
+        "invalid_citations": []
+      },
+      "casual": {
+        "source_attempt": "retry_casual",
+        "raw_body": "Growth پلان کے لیے فی منٹ API کی حد 300 درخواستیں ہے۔",
+        "assembled_body": "تم نے جو پیغام بھیجا، اس کے سلسلے میں، Growth پلان کے لیے فی منٹ API کی حد 300 درخواستیں ہے۔",
+        "counts": {
+          "formal": {
+            "aapka": 0,
+            "aap": 0,
+            "آپ کا": 0,
+            "آپکا": 0,
+            "آپ": 0
+          },
+          "casual": {
+            "tumhara": 0,
+            "tum": 0,
+            "تمہارا": 0,
+            "تم": 1
+          }
+        },
+        "passed": true,
+        "violations": [],
+        "invalid_citations": []
+      }
+    }
+  },
+  {
+    "case_id": "phase34_ur_2",
+    "language": "ur",
+    "styles": {
+      "formal": {
+        "source_attempt": "retry_formal",
+        "raw_body": "جب آپ کا کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API ایک HTTP 429 خرابی کا کوڈ اور Retry-After ہیڈر واپس کرتا ہے۔ آپ کو اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی چاہیے۔",
+        "assembled_body": "جب آپ کا کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API ایک HTTP 429 خرابی کا کوڈ اور Retry-After ہیڈر واپس کرتا ہے۔ آپ کو اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی چاہیے۔",
+        "counts": {
+          "formal": {
+            "aapka": 0,
+            "aap": 0,
+            "آپ کا": 1,
+            "آپکا": 0,
+            "آپ": 1
+          },
+          "casual": {
+            "tumhara": 0,
+            "tum": 0,
+            "تمہارا": 0,
+            "تم": 0
+          }
+        },
+        "passed": true,
+        "violations": [],
+        "invalid_citations": []
+      },
+      "casual": {
+        "source_attempt": "retry_casual",
+        "raw_body": "جب تم حد سے تجاوز کرتے ہو تو API ایک HTTP 429 واپس کرتا ہے جس میں Retry-After ہیڈر ہوتا ہے۔ اس ہیڈر میں موجود سیکنڈز کے بعد دوبارہ کوشش کرو۔",
+        "assembled_body": "جب تم حد سے تجاوز کرتے ہو تو API ایک HTTP 429 واپس کرتا ہے جس میں Retry-After ہیڈر ہوتا ہے۔ اس ہیڈر میں موجود سیکنڈز کے بعد دوبارہ کوشش کرو۔",
+        "counts": {
+          "formal": {
+            "aapka": 0,
+            "aap": 0,
+            "آپ کا": 0,
+            "آپکا": 0,
+            "آپ": 0
+          },
+          "casual": {
+            "tumhara": 0,
+            "tum": 0,
+            "تمہارا": 0,
+            "تم": 1
+          }
+        },
+        "passed": true,
+        "violations": [],
+        "invalid_citations": []
+      }
+    }
+  }
+]

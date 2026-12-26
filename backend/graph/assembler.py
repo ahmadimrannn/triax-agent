@@ -1,3 +1,4 @@
+from graph.body_formality import address_clause_if_needed
 import hashlib
 import re
 import unicodedata
@@ -209,6 +210,15 @@ def assemble_ticket_reply(
     if not any_approved:
         return None, "needs_human_reply"
 
+    # Attach an address form to the answer itself when the model omitted one.
+    # Do not rewrite contradictory wording; style validation holds that draft.
+    content = "\n\n".join(([social_line] if social_line else []) + sections)
+    address_clause = address_clause_if_needed(content, language, cfg.get("formality", "neutral"))
+    if address_clause and sections:
+        sections[0] = address_clause + sections[0]
+    elif address_clause and social_line:
+        social_line = address_clause + social_line
+
     # Build parts with greeting first and the social line next.
     parts = [greeting]
     # Add the single smalltalk line right after the greeting when present.
@@ -227,7 +237,7 @@ def assemble_ticket_reply(
     final_message = "\n\n".join(p for p in parts if p)
     if language is not None:
         problems = style_violations(final_message, language, cfg, greeting=greeting, sign_off=sign_off,
-                                    body="\n\n".join(sections))
+                                    body="\n\n".join(part for part in parts[1:-1] if part))
         problems.extend(commitment_reasons(final_message, language, cfg, evidence))
         if violations is not None:
             violations.extend(problems)
