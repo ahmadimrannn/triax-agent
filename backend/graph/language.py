@@ -35,16 +35,6 @@ def script_language(text: str) -> str | None:
 
 
 def non_english_send_hold(text: str, language: str | None, config: dict) -> bool:
-    """Fail closed for known non-English or non-Latin-script input when disabled."""
-    if config.get("auto_send_non_english", False):
-        return False
-    return language in {"es", "hi", "ur", "roman_ur"} or any(
-        "\u0900" <= c <= "\u097f" or "\u0600" <= c <= "\u06ff"
-        or "\u0750" <= c <= "\u077f" or "\u08a0" <= c <= "\u08ff" for c in (text or "")
-    )
-
-
-def non_english_send_hold(text: str, language: str | None, config: dict) -> bool:
     """Hold known non-English or non-Latin-script messages when disabled."""
     if config.get("auto_send_non_english", False):
         return False
@@ -52,6 +42,22 @@ def non_english_send_hold(text: str, language: str | None, config: dict) -> bool
         "\u0900" <= c <= "\u097f" or "\u0600" <= c <= "\u06ff"
         or "\u0750" <= c <= "\u077f" or "\u08a0" <= c <= "\u08ff" for c in (text or "")
     )
+
+
+LATIN_CONFLICT_MARKERS = {
+    "es": ("necesito", "gracias", "hola", "quiero", "tengo", "pero", "cuando", "por favor", "mi cuenta"),
+    "roman_ur": ("mujhe", "nahi", "kya", "chahiye", "kaise", "mera", "bhej", "paise", "aap", "hai"),
+}
+
+
+def latin_language_conflict(text: str, language: str | None) -> dict[str, list[str]]:
+    """Report two or more distinct markers in one language for a claimed English input."""
+    if language != "en":
+        return {}
+    text = " ".join(unicodedata.normalize("NFKC", text or "").casefold().split())
+    matches = {lang: [m for m in markers if re.search(r"(?<!\w)" + re.escape(m) + r"(?!\w)", text)]
+               for lang, markers in LATIN_CONFLICT_MARKERS.items()}
+    return {lang: words for lang, words in matches.items() if len(words) >= 2}
 
 
 def select_language(text: str, model_language: str | None, model_unsure: bool,
@@ -68,6 +74,8 @@ def select_language(text: str, model_language: str | None, model_unsure: bool,
         "\u0600" <= c <= "\u06ff" or "\u0750" <= c <= "\u077f" or "\u08a0" <= c <= "\u08ff"
         for c in text
     ):
+        return None, False
+    if latin_language_conflict(text, model_language) or (len(re.findall(r"\S+", text)) < 4 and previous_language == "en" and latin_language_conflict(text, "en")):
         return None, False
     if len(re.findall(r"\S+", text)) < 4 and previous_language in LANGUAGES:
         return previous_language, True
