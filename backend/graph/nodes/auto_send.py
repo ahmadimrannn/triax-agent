@@ -1,6 +1,6 @@
 import logging
 
-from graph.assembler import assemble_ticket_reply
+from graph.assembler import assemble_ticket_reply, retrieved_evidence
 from graph.gate import verify_approval
 from graph.inbound_safety import unsafe_reply_reasons
 from graph.state.state import AgentState
@@ -37,13 +37,22 @@ async def auto_send_node(state: AgentState):
     else:
         return {"outbound_blocked": "unassembled_reply", "outbound_sent": False}
 
+    disclosure_reasons = unsafe_reply_reasons(reply_text, state.get("sender"))
+    if disclosure_reasons:
+        if ticket_id and tenant_id and db_pool.pool is not None:
+            if state.get("turn_id"):
+                await record_turn_hold(state, disclosure_reasons, manual=True)
+            else:
+                await record_safety_hold(ticket_id, tenant_id, disclosure_reasons, manual=True)
+        return {"outbound_blocked": disclosure_reasons[0], "outbound_sent": False}
+
     style_reasons = []
     fingerprints = []
     reply_text, _ = assemble_ticket_reply([], {}, {}, state.get("tenant_config"), language=state.get("language"),
                                            violations=style_reasons, preassembled_reply=reply_text,
-                                           fingerprints=fingerprints)
+                                           fingerprints=fingerprints, evidence=retrieved_evidence(state))
     if style_reasons:
-        if ticket_id and tenant_id:
+        if ticket_id and tenant_id and db_pool.pool is not None:
             if state.get("turn_id"):
                 await record_turn_hold(state, style_reasons, manual=True)
             else:
@@ -78,14 +87,6 @@ async def auto_send_node(state: AgentState):
             return {"outbound_blocked": "missing_send_state", "outbound_sent": False}
 
         turn_id = state.get("turn_id")
-        reasons = unsafe_reply_reasons(reply_text, state.get("sender"))
-        if reasons:
-            if turn_id:
-                await record_turn_hold(state, reasons, manual=True)
-            else:
-                await record_safety_hold(ticket_id, tenant_id, reasons, manual=True)
-            return {"outbound_blocked": reasons[0], "outbound_sent": False}
-
         if turn_id:
             blocked = await reserve_turn_send(
                 ticket_id, tenant_id, turn_id, state["turn_revision"], reply_text, fingerprints[0],
@@ -105,6 +106,9 @@ async def auto_send_node(state: AgentState):
                     "human_review_reason": state.get("human_review_reason"),
                     "final_ticket_status": state.get("final_ticket_status"),
                     "language": state.get("language"),
+                    "evidence_chunk_ids": [str(chunk.get("chunk_id"))
+                        for chunks in (state.get("retrieved_results") or {}).values() for chunk in chunks or []
+                        if chunk.get("chunk_id")],
                 },
             )
         else:

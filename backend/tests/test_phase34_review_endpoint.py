@@ -26,5 +26,5 @@ async def test_review_endpoint_rejects_edit_with_banned_word(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await decide_review_item(SimpleNamespace(), ticket_id, body, SimpleNamespace(tenant_id=tenant_id, email="reviewer@example.test"))
     assert exc.value.status_code == 422
-    assert exc.value.detail == "banned_word"
+    assert "banned_word" in exc.value.detail
     save.assert_not_awaited()

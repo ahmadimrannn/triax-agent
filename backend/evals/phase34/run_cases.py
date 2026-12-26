@@ -58,7 +58,7 @@ def main():
     try:
         print(f"Quota: {manager.snapshot()}")
         code = asyncio.run(run_graph_cases(cases, run_id=args.run_id, tenant_slug=args.tenant_slug,
-                                           resume=True, yes=True, conversation_delivery=True))
+                                           resume=True, yes=True, conversation_delivery=True, continue_on_error=True))
         score_saved_cases(RESULTS_DIR / args.run_id / "cases", RESULTS_DIR / args.run_id / "phase34-scores")
         return code
     finally:

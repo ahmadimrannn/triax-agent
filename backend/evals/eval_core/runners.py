@@ -217,6 +217,7 @@ async def run_graph_cases(
     yes: bool = False,
     graph=None,
     conversation_delivery: bool = False,
+    continue_on_error: bool = False,
 ) -> int:
     # Require eval slug.
     if not tenant_slug.startswith("eval-"):
@@ -270,6 +271,13 @@ async def run_graph_cases(
                 print(f"Resume with: python -m evals.run_eval run --run-id {run_id} --resume {run_id}")
                 # Exit code 3.
                 return 3
+            except Exception as exc:
+                if not continue_on_error:
+                    raise
+                # Preserve failures and any captured sends instead of counting them as holds.
+                record = {"case_id": case.id, "git_commit": git_commit(), "status": "error",
+                          "error": f"{type(exc).__name__}: {exc}", "captured_sends": get_captured_sends(),
+                          "gate_decision": {}, "assembled_reply": "", "raw_response": {}}
             # Save record.
             save_case_record(run_id, record)
         # Success.

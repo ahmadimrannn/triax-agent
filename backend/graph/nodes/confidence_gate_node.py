@@ -2,7 +2,7 @@ import logging
 
 from config.langfuse_config.handler import langfuse
 from graph.gate import gate_node
-from graph.assembler import assemble_ticket_reply
+from graph.assembler import assemble_ticket_reply, retrieved_evidence
 from graph.state.state import AgentState
 from tools.database.proposals import mark_proposals_would_auto_send
 from tools.database.inbound_safety import record_safety_hold
@@ -22,7 +22,8 @@ async def confidence_gate_node(state: AgentState):
         proposals = {str(d["issue_id"]): d for d in drafts}
         decisions = {str(i): {"decision": "approved"} for i in range(len(issues))}
         assembled, _ = assemble_ticket_reply(issues, proposals, decisions, state.get("tenant_config"),
-                                             language=language, violations=style_reasons, fingerprints=fingerprints)
+                                             language=language, violations=style_reasons, fingerprints=fingerprints,
+                                             evidence=retrieved_evidence(state))
     result = gate_node(state)
     decision = result["gate_decision"]
     language_reasons = [*(state.get("language_safety_flags") or []), *style_reasons]
@@ -30,7 +31,7 @@ async def confidence_gate_node(state: AgentState):
         language_reasons.append("language_unsure")
     elif state.get("language") not in (state.get("tenant_config") or {}).get("enabled_languages", ["en"]):
         language_reasons.append("language_not_enabled")
-    elif state.get("language") != "en":
+    elif state.get("language") != "en" and not (state.get("tenant_config") or {}).get("auto_send_non_english", False):
         language_reasons.append("non_english_review_only")
     if language_reasons:
         decision = {**decision, "route": "human_review",

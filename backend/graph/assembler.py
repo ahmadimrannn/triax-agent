@@ -3,6 +3,8 @@ import re
 from typing import Any
 from graph.style_checks import style_violations
 from graph.localized_templates import templates_for
+from graph.multilingual_patterns import PATTERNS, normalize
+from utils.commitment_guard import unsupported_commitments
 
 _GREETING_RE = re.compile(
     r"^\s*(?:hi|hello|hey|dear)\b[^\n]*[,!:]?\s*\n+",
@@ -14,6 +16,12 @@ _SIGNOFF_RE = re.compile(
 )
 
 DEFAULT_REJECTED_LINE = "We are looking into {summary} and a team member will follow up with you directly."
+
+
+def retrieved_evidence(state: dict) -> str:
+    return "\n".join(str(chunk.get("chunk_text") or "")
+                     for chunks in (state.get("retrieved_results") or {}).values()
+                     for chunk in chunks or [])
 
 
 def strip_greeting_and_signoff(text: str) -> str:
@@ -31,7 +39,22 @@ def message_fingerprint(text: str | None) -> str:
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
 
 
-def validate_assembled_reply(reply: str, language: str | None, cfg: dict[str, Any]) -> list[str]:
+def commitment_reasons(reply: str, language: str, cfg: dict[str, Any], evidence: str = "") -> list[str]:
+    style = (cfg.get("language_styles") or {}).get(language) or {}
+    exempt = {line.strip() for line in style.get("required_lines", []) if line.strip()}
+    checked = "\n".join(line for line in reply.splitlines() if line.strip() not in exempt)
+    if unsupported_commitments(checked, evidence):
+        return ["unsupported_commitment"]
+    phrases = PATTERNS["languages"].get(language, {}).get("commitment", [])
+    normalized_evidence = normalize(evidence)
+    for sentence in re.split(r"(?<=[.!?۔؟])\s+|\n+", checked):
+        normalized = normalize(sentence)
+        if normalized and any(normalize(phrase) in normalized for phrase in phrases) and normalized not in normalized_evidence:
+            return ["unsupported_commitment"]
+    return []
+
+
+def validate_assembled_reply(reply: str, language: str | None, cfg: dict[str, Any], evidence: str = "") -> list[str]:
     if language not in {"en", "es", "hi", "ur", "roman_ur"}:
         return ["language_unsure"]
     styles = cfg.get("language_styles") or {}
@@ -47,7 +70,8 @@ def validate_assembled_reply(reply: str, language: str | None, cfg: dict[str, An
         body = body[len(greeting):]
     if sign_off and body.rstrip().endswith(sign_off):
         body = body.rstrip()[:-len(sign_off)]
-    return style_violations(reply, language, cfg, greeting=greeting, sign_off=sign_off, body=body)
+    return (style_violations(reply, language, cfg, greeting=greeting, sign_off=sign_off, body=body)
+            + commitment_reasons(reply, language, cfg, evidence))
 
 
 def assemble_ticket_reply(
@@ -60,6 +84,7 @@ def assemble_ticket_reply(
     violations: list[str] | None = None,
     preassembled_reply: str | None = None,
     fingerprints: list[str] | None = None,
+    evidence: str = "",
 ) -> tuple[str | None, str]:
     """
     Assemble one customer reply from per-issue decisions without any LLM call.
@@ -70,7 +95,7 @@ def assemble_ticket_reply(
     """
     cfg = tenant_config or {}
     if preassembled_reply is not None:
-        problems = validate_assembled_reply(preassembled_reply, language, cfg)
+        problems = validate_assembled_reply(preassembled_reply, language, cfg, evidence)
         if violations is not None:
             violations.extend(problems)
         if not problems and fingerprints is not None:
@@ -175,6 +200,7 @@ def assemble_ticket_reply(
     if language is not None:
         problems = style_violations(final_message, language, cfg, greeting=greeting, sign_off=sign_off,
                                     body="\n\n".join(sections))
+        problems.extend(commitment_reasons(final_message, language, cfg, evidence))
         if violations is not None:
             violations.extend(problems)
     elif violations is not None:

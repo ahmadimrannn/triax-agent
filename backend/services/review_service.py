@@ -9,7 +9,7 @@ from graph.inbound_safety import unsafe_reply_reasons
 from tools.db_pool import fetch_all, fetch_one
 from tools.database.inbound_safety import record_safety_hold
 from tools.database.conversations import (
-    active_turn_review, approval_ref, begin_turn_review, end_turn_review, record_turn_review_decision,
+    active_turn_review, approval_ref, begin_turn_review, end_turn_review, record_turn_review_decision, read_evidence_chunks,
 )
 from tools.database.jobs import enqueue_job
 from tools.database.proposals import (
@@ -39,6 +39,7 @@ async def _pending_proposals(ticket_id: UUID, tenant_id: UUID) -> list[dict[str,
     return await fetch_all(
         """
         SELECT p.issue_id, p.category, p.draft_text, p.grounding_status, p.reviewer_note, p.turn_id, p.turn_revision,
+               p.retrieved_chunk_ids,
                ti.summary, ti.intent, ti.smalltalk_kind
         FROM active_ticket_proposals p
         LEFT JOIN (
@@ -166,6 +167,7 @@ async def submit_issue_decision(
         if edited_text is not None:
             cfg = await get_tenant_config(tenant_id)
             language = await _review_language(ticket_id, tenant_id)
+            evidence = await read_evidence_chunks(tenant_id, [chunk for p in proposals for chunk in p.get("retrieved_chunk_ids") or []])
             existing = await get_issue_decisions(ticket_id, tenant_id)
             preview_decisions = {
                 str(p["issue_id"]): existing.get(str(p["issue_id"])) or {"decision": "approved"}
@@ -174,7 +176,8 @@ async def submit_issue_decision(
             preview_decisions[str(issue_id)] = {"decision": "approved", "edited_text": edited_text}
             violations = []
             assembled, _ = assemble_ticket_reply(proposals, proposals_by_issue, preview_decisions,
-                                                  cfg.model_dump(), language=language, violations=violations)
+                                                  cfg.model_dump(), language=language, violations=violations,
+                                                  evidence=evidence)
             if violations:
                 raise ReviewDecisionError(422, "; ".join(dict.fromkeys(violations)))
 
@@ -263,6 +266,7 @@ async def finalize_if_all_decided(
     turn = proposals[0]
     language = (await _review_language(ticket_id, tenant_id)
                 if any(d.get("decision") == "approved" for d in decisions.values()) else None)
+    evidence = await read_evidence_chunks(tenant_id, [chunk for p in proposals for chunk in p.get("retrieved_chunk_ids") or []])
     if turn.get("turn_revision") is not None:
         turn_id, revision = turn["turn_id"], turn["turn_revision"]
         checkpoint = await begin_turn_review(ticket_id, tenant_id, turn_id, revision)
@@ -278,7 +282,7 @@ async def finalize_if_all_decided(
             fingerprints = []
             final_message, target = assemble_ticket_reply(
                 proposals, {str(p["issue_id"]): p for p in proposals}, decisions, cfg.model_dump(),
-                language=language, violations=violations, fingerprints=fingerprints,
+                language=language, violations=violations, fingerprints=fingerprints, evidence=evidence,
             )
             if violations:
                 raise ReviewDecisionError(422, "; ".join(dict.fromkeys(violations)))
@@ -306,7 +310,7 @@ async def finalize_if_all_decided(
         proposals_by_issue=proposals_by_issue,
         decisions_by_issue=decisions,
         tenant_config=cfg.model_dump(),
-        language=language, violations=violations, fingerprints=fingerprints,
+        language=language, violations=violations, fingerprints=fingerprints, evidence=evidence,
     )
     if violations:
         raise ReviewDecisionError(422, "; ".join(dict.fromkeys(violations)))

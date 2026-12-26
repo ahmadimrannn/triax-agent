@@ -14,7 +14,7 @@ from integrations.slack.client import get_slack_client
 from config.tenant_config import get_tenant_config
 from graph.inbound_safety import unsafe_reply_reasons
 from tools.database.conversations import (
-    find_unconfirmed_delivery, finish_turn_send, reserve_delivery_retry, save_delivery_reconciliation,
+    find_unconfirmed_delivery, finish_turn_send, reserve_delivery_retry, save_delivery_reconciliation, read_evidence_chunks,
 )
 from tools.database.inbound_safety import _key
 from tools.database.slack import get_slack_integration_by_id
@@ -131,8 +131,10 @@ async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
         return {"sent": False, "reason": "shadow_mode"}
     style_reasons = []
     fingerprints = []
+    evidence = await read_evidence_chunks(tenant_id, route.get("evidence_chunk_ids") or [])
     assemble_ticket_reply([], {}, {}, cfg.model_dump(), language=route.get("language"),
-                          violations=style_reasons, preassembled_reply=claim["final_message"], fingerprints=fingerprints)
+                          violations=style_reasons, preassembled_reply=claim["final_message"], fingerprints=fingerprints,
+                          evidence=evidence)
     if style_reasons:
         return {"sent": False, "reason": style_reasons[0]}
     if claim.get("final_hash") != fingerprints[0]:

@@ -3,6 +3,7 @@
 from datetime import timedelta
 import re
 from uuid import uuid4
+from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
@@ -16,6 +17,22 @@ from tools.database.inbound_safety import _bounded, _key, _reserve_admission, re
 LEASE = timedelta(minutes=10)
 REOPEN_WINDOW = timedelta(days=30)
 _ACK_ONLY = re.compile(r"(?:thanks(?: so much| a lot)?|thank you(?: so much)?|thx|ok(?:ay)?|got it)[\s.!]*", re.I)
+
+
+async def read_evidence_chunks(tenant_id, chunk_ids):
+    valid = []
+    for value in chunk_ids or []:
+        try:
+            valid.append(str(UUID(str(value))))
+        except (ValueError, TypeError, AttributeError):
+            continue
+    if not valid:
+        return ""
+    rows = await db_pool.fetch_all(
+        "SELECT chunk_text FROM document_chunks WHERE tenant_id = %s AND id::text = ANY(%s)",
+        (tenant_id, valid),
+    )
+    return "\n".join(str(row.get("chunk_text") or "") for row in rows)
 
 
 async def _delivery_conversation(cur, tenant_id, scope, signal):

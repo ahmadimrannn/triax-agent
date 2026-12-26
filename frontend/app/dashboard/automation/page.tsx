@@ -143,10 +143,10 @@ export default function AutomationPage() {
                 <AlertTriangle className="size-4" aria-hidden="true" />
                 <AlertTitle>Non-English replies require review</AlertTitle>
                 <AlertDescription>
-                  Non-English auto-send is off by default. Enable the setting below to request it; replies remain review-only until the language safety checks are complete.
+                  Non-English auto-send is off by default. Enable it below only after reviewing your language settings and phrase lists.
                   <label className="mt-2 flex items-center gap-2">
                     <input type="checkbox" checked={draft.auto_send_non_english} onChange={(e) => setEdits({ ...draft, auto_send_non_english: e.target.checked })} />
-                    Enable non-English auto-send when available
+                    Enable non-English auto-send
                   </label>
                 </AlertDescription>
               </Alert>
