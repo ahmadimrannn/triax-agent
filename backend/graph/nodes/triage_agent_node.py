@@ -73,6 +73,7 @@ async def triage_agent_node(state: AgentState):
         recent_messages=state.get("recent_messages"),
         pending_question=state.get("pending_question"),
         required_field=state.get("required_field"),
+        kb_language=tenant_cfg.kb_language,
     )
 
     token_usage: dict[str, int] = {}

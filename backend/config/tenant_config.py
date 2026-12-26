@@ -56,6 +56,7 @@ class TenantConfig(BaseModel):
     banned_words: list[str] = Field(default_factory=list)
     emoji_allowed: bool = False
     style_samples: list[str] = Field(default_factory=list, max_length=5)
+    language_template_overrides: dict[str, dict[str, str]] = Field(default_factory=dict)
     mode: Literal["shadow", "assist", "auto"] = "auto"
     auto_send_max_distance: float = 0.50
     never_auto_send_categories: list[str] = Field(default_factory=lambda: ["billing", "security"])

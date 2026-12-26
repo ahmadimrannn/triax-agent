@@ -70,7 +70,7 @@ async def _evaluate_config_snapshot(
         case_id = str(case["id"])
         ticket_text = case["ticket_text"]
 
-        triage_prompt = generate_triage_agent_prompt(ticket_text, categories=cfg.categories)
+        triage_prompt = generate_triage_agent_prompt(ticket_text, categories=cfg.categories, kb_language=cfg.kb_language)
         triage_resp = await _cached_llm_call(
             (f"{tenant_id}:{case_id}:triage", _prompt_hash(triage_prompt)),
             _triage_llm,
@@ -99,6 +99,10 @@ async def _evaluate_config_snapshot(
                 urgency=issue["urgency"],
                 issue_summary=issue["summary"],
                 ticket_text=ticket_text,
+                language="en",
+                tone=cfg.tone,
+                formality=cfg.formality,
+                style_samples=cfg.style_samples,
             )
             draft_resp = await _cached_llm_call(
                 (f"{tenant_id}:{case_id}:draft:{issue_id}", _prompt_hash(draft_prompt)),
