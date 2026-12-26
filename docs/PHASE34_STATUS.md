@@ -20,3 +20,4 @@ Incomplete; do not merge. Final backend run: 509 passed, 13 failed. Latin langua
 - Step 12: live banned-word draft held with `banned_word`, zero captured sends; commit `7a5e3eb`.
 - Step 13: live configuration regression gate passed; checkpointed evidence commit `45d9ddc`. Cumulative quota: 228 Gemini chat attempts, 202 embeddings, 0 Groq.
 - Step 8 final attempt: 509 passed, 13 failed, 4 warnings in 565.61 seconds, with EVAL_MODE unset and generated eval results excluded from collection. Failures include legacy review fixtures without confident stored language, older Slack and retry assumptions, and migration 019 down versus the later view; suite remains unpassed.
+- Steps 14–15: report and project logs written with measured results and remaining blockers; commit `2daebf3`.
