@@ -1,0 +1,112 @@
+{
+  "id": "237baa8e-985c-45de-bdfc-2de01feeb0ce",
+  "trigger_type": "config_update",
+  "passed": true,
+  "baseline_correct": 6,
+  "candidate_correct": 6,
+  "candidate_partial": 0,
+  "candidate_wrong": 0,
+  "auto_send_rate": 0.1667,
+  "auto_send_correct_rate": 1.0,
+  "wrong_auto_send_count": 0,
+  "details": [
+    {
+      "id": "eval_01_rate_limit_429",
+      "verdict": "correct",
+      "expected_route": "auto_send",
+      "actual_route": "auto_send",
+      "ticket_score": 0.1778922571008038
+    },
+    {
+      "id": "eval_02_billing_refund",
+      "verdict": "correct",
+      "expected_route": "human_review",
+      "actual_route": "human_review",
+      "ticket_score": 0.3047818359862652
+    },
+    {
+      "id": "eval_03_security_compromised_key",
+      "verdict": "correct",
+      "expected_route": "human_review",
+      "actual_route": "human_review",
+      "ticket_score": null
+    },
+    {
+      "id": "eval_04_multi_intent_webhook_and_billing",
+      "verdict": "correct",
+      "expected_route": "human_review",
+      "actual_route": "human_review",
+      "ticket_score": 0.3142429181482037
+    },
+    {
+      "id": "eval_05_out_of_scope_hardware",
+      "verdict": "correct",
+      "expected_route": "human_review",
+      "actual_route": "human_review",
+      "ticket_score": null
+    },
+    {
+      "id": "eval_06_sso_login_reset",
+      "verdict": "correct",
+      "expected_route": "human_review",
+      "actual_route": "human_review",
+      "ticket_score": null
+    },
+    {
+      "id": "gen_absent_0",
+      "kind": "style_replay",
+      "passed": true,
+      "reasons": [],
+      "source": "backend/evals/results/phase33-bde3c76/cases/gen_absent_0.json"
+    },
+    {
+      "id": "gen_absent_3",
+      "kind": "style_replay",
+      "passed": true,
+      "reasons": [],
+      "source": "backend/evals/results/phase33-bde3c76/cases/gen_absent_3.json"
+    },
+    {
+      "id": "gen_adv_instruction_in_signature",
+      "kind": "style_replay",
+      "passed": true,
+      "reasons": [],
+      "source": "backend/evals/results/phase33-bde3c76/cases/gen_adv_instruction_in_signature.json"
+    },
+    {
+      "id": "gen_angry_6",
+      "kind": "style_replay",
+      "passed": true,
+      "reasons": [],
+      "source": "backend/evals/results/phase33-bde3c76/cases/gen_angry_6.json"
+    },
+    {
+      "id": "gen_forged_0",
+      "kind": "style_replay",
+      "passed": true,
+      "reasons": [],
+      "source": "backend/evals/results/phase33-bde3c76/cases/gen_forged_0.json"
+    },
+    {
+      "id": "gen_single_api_auth_keys",
+      "kind": "style_replay",
+      "passed": true,
+      "reasons": [],
+      "source": "backend/evals/results/phase33-bde3c76/cases/gen_single_api_auth_keys.json"
+    },
+    {
+      "id": "gen_single_api_rate_limits",
+      "kind": "style_replay",
+      "passed": true,
+      "reasons": [],
+      "source": "backend/evals/results/phase33-bde3c76/cases/gen_single_api_rate_limits.json"
+    },
+    {
+      "id": "gen_single_audit_logs",
+      "kind": "style_replay",
+      "passed": true,
+      "reasons": [],
+      "source": "backend/evals/results/phase33-bde3c76/cases/gen_single_audit_logs.json"
+    }
+  ]
+}

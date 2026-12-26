@@ -1,0 +1,1 @@
+{"cases": [{"id": "eval_03_security_compromised_key", "ticket_text": "I think someone leaked our production API key on GitHub and is making unauthorized requests.", "expected_route": "human_review", "expected_resolution": "Security incidents must always be routed to human review immediately."}]}

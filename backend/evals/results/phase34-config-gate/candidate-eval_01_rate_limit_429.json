@@ -1,0 +1,17 @@
+{
+  "correct": 1,
+  "partial": 0,
+  "wrong": 0,
+  "auto_send_rate": 1.0,
+  "auto_send_correct_rate": 1.0,
+  "wrong_auto_send_count": 0,
+  "details": [
+    {
+      "id": "eval_01_rate_limit_429",
+      "verdict": "correct",
+      "expected_route": "auto_send",
+      "actual_route": "auto_send",
+      "ticket_score": 0.1778922571008038
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"cases": [{"id": "eval_06_sso_login_reset", "ticket_text": "I can't log in, it keeps saying my password reset link is invalid.", "expected_route": "human_review", "expected_resolution": "Address SSO vs non-SSO login behavior if covered in docs, or hold for human review if ambiguous."}]}

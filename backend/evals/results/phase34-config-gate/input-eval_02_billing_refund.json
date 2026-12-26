@@ -1,0 +1,1 @@
+{"cases": [{"id": "eval_02_billing_refund", "ticket_text": "I cancelled my subscription today, why wasn't I refunded automatically?", "expected_route": "human_review", "expected_resolution": "Billing issues must always be reviewed by a human before sending; explain the cancellation/refund policy from docs if available."}]}
