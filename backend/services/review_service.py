@@ -6,6 +6,7 @@ from uuid import UUID
 from graph.assembler import assemble_ticket_reply, message_fingerprint
 from graph.graph_executor import resume_graph
 from graph.inbound_safety import unsafe_reply_reasons
+from graph.style_checks import style_violations
 from tools.db_pool import fetch_all, fetch_one
 from tools.database.inbound_safety import record_safety_hold
 from tools.database.conversations import (
@@ -149,6 +150,11 @@ async def submit_issue_decision(
                 422,
                 "Cannot approve an empty draft. Edit the draft or reject the issue.",
             )
+        if edited_text is not None:
+            cfg = await get_tenant_config(tenant_id)
+            violations = style_violations(edited_text, "en", cfg.model_dump(), greeting="", sign_off="")
+            if "banned_word" in violations:
+                raise ReviewDecisionError(422, "banned_word")
 
     decision_str = "approved" if action == "approve" else "rejected"
     if expected_ref:
