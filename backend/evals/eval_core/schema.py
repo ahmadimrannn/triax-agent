@@ -62,6 +62,7 @@ class GeneratorInfo(BaseModel):
 class Case(BaseModel):
     # Stable case id.
     id: str
+    lang_verified: bool | None = None
     # Category bucket.
     category: str
     # Free-form tags.

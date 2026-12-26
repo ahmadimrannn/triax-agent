@@ -27,6 +27,7 @@ from tools.database.tenant_templates import (
     render_template,
 )
 from graph.localized_templates import templates_for
+from evals.eval_core.quota import QuotaExceededError
 from tools.database.token_usage import log_token_usage
 from utils.safety import redact_pii
 
@@ -475,6 +476,8 @@ async def _draft_real_issue(
         # Return the result.
         return result
     # Handle draft failures as before.
+    except QuotaExceededError:
+        raise
     except Exception as exc:
         # Log the failure.
         logger.exception(
@@ -762,6 +765,8 @@ async def _draft_unclear_issue(
         # Must be one question ending with a question mark.
         valid_question = check.passed and candidate.endswith("?") and candidate.count("?") == 1
     # Handle LLM errors.
+    except QuotaExceededError:
+        raise
     except Exception as exc:
         # Log the failure.
         logger.exception("Clarifying question failed | issue_id=%s", issue_id)

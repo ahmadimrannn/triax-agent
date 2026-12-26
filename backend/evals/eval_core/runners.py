@@ -141,7 +141,7 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
 
 
 # Run one case through a compiled graph.
-async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict) -> dict:
+async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False) -> dict:
     from evals.eval_core.env import is_eval_mode
 
     # Reset captures for this case.
@@ -168,6 +168,11 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict) -> d
         # Synthetic cases have no provider conversation. Give each one its own
         # conversation only in eval mode so the capture path exercises the send guard.
         "safety_context": {"native_thread": thread_id} if is_eval_mode() else {},
+        "conversation_delivery": conversation_delivery,
+        "message_body": case.ticket.body,
+        "sender_role": "customer",
+        "message_direction": "inbound",
+        "provider_message_id": thread_id,
         "tenant_config": tenant_config,
         "ticket_id": "",
         "tenant_name": "",
@@ -211,6 +216,7 @@ async def run_graph_cases(
     resume: bool = False,
     yes: bool = False,
     graph=None,
+    conversation_delivery: bool = False,
 ) -> int:
     # Require eval slug.
     if not tenant_slug.startswith("eval-"):
@@ -253,7 +259,10 @@ async def run_graph_cases(
             # Run case and catch quota stop.
             try:
                 # Run one case.
-                record = await run_graph_case(graph, case, tenant_id, tenant_config)
+                if conversation_delivery:
+                    record = await run_graph_case(graph, case, tenant_id, tenant_config, conversation_delivery=True)
+                else:
+                    record = await run_graph_case(graph, case, tenant_id, tenant_config)
             # Handle quota stop cleanly.
             except QuotaExceededError as exc:
                 # Print resume instructions.

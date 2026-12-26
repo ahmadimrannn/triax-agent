@@ -11,6 +11,7 @@ from graph.prompts.prompts import generate_triage_agent_prompt
 from graph.intent_guard import apply_intent_guard
 from tools.database.conversations import persist_turn_issues, persist_turn_language
 from graph.language import select_language
+from evals.eval_core.quota import QuotaExceededError
 
 from tools.database.ticket_actions import (
     get_ticket_id_by_external_ticket,
@@ -98,6 +99,8 @@ async def triage_agent_node(state: AgentState):
                 guarded["smalltalk_kind"] = "other"
             # Keep the guarded issue.
             issues.append(guarded)
+    except QuotaExceededError:
+        raise
     except Exception as e:
         logger.exception(
             "Triage classification failed | tenant_id=%s",

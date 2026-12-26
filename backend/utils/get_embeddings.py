@@ -26,7 +26,8 @@ def _get_embedding_controls() -> tuple[AsyncLimiter, asyncio.Semaphore]:
     loop = asyncio.get_running_loop()
     limiter = _limiters.get(loop)
     if limiter is None:
-        limiter = AsyncLimiter(GEMINI_EMBEDDING_RPM, time_period=60)
+        limiter = (AsyncLimiter(1, time_period=60 / max(1, min(GEMINI_EMBEDDING_RPM, 14))) if os.getenv("EVAL_MODE") == "1"
+                   else AsyncLimiter(GEMINI_EMBEDDING_RPM, time_period=60))
         _limiters[loop] = limiter
     semaphore = _semaphores.get(loop)
     if semaphore is None:
