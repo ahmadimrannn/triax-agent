@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -15,7 +16,7 @@ def style_config(*, greeting: str, sign_off: str, required_line: str, max_words:
                                         "required_lines": [required_line]}}}
 
 
-async def run(record, output):
+async def run(record, output, *, body_style=False):
     from config.llm import rate_limited_ainvoke
     from graph.assembler import assemble_ticket_reply
     from graph.nodes.draft_agent_node import _validate_citations, draft_structured_llm
@@ -41,6 +42,10 @@ async def run(record, output):
         prompt = generate_draft_agent_prompt("Phase 34 Evaluation", chunks, issue["category"], issue["urgency"],
                                             issue["summary"], record["ticket_text"], language="en",
                                             tone=config["tone"], formality=config["formality"])
+        if body_style:
+            instruction = ("Use complete formal wording and no contractions or emoji." if label == "formal"
+                           else "Use a natural conversational contraction in the reply body, such as you can't, without adding facts.")
+            prompt += "\nStyle instruction for reply body: " + instruction
         draft = (await rate_limited_ainvoke(draft_structured_llm, prompt)).model_dump()
         valid, invalid = _validate_citations(draft.get("citations", []), chunks, "0", "Phase 34 Evaluation")
         reasons = []
@@ -50,7 +55,9 @@ async def run(record, output):
                                           evidence=evidence)
         result["guides"][label] = {"config": config, "draft": draft, "reply": reply,
                                    "word_count": len((reply or "").split()), "violations": reasons,
-                                   "valid_citations": valid, "invalid_citations": invalid}
+                                   "valid_citations": valid, "invalid_citations": invalid,
+                                   "body_word_count": len((draft.get("draft_text") or "").split()),
+                                   "body_contractions": re.findall(r"\b[A-Za-z]+[�'](?:s|t|re|ve|ll|d|m)\b", draft.get("draft_text") or "", re.I)}
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return result
@@ -61,6 +68,8 @@ def main():
     parser.add_argument("record", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--session-c", action="store_true")
+    parser.add_argument("--body-style", action="store_true")
     args = parser.parse_args()
     if not args.execute:
         print("Style demo: 2 Gemini chat calls before retries, 0 embeddings, 0 Groq calls")
@@ -76,10 +85,12 @@ def main():
     from evals.eval_core.quota import QuotaManager, reset_quota_manager
     from evals.eval_core.replay import RESULTS_DIR
     from evals.phase34.quota import PhaseQuotaManager
-    manager = PhaseQuotaManager(QuotaManager(reserve=0), RESULTS_DIR / ".phase34-quota.json")
+    quota_path = RESULTS_DIR / (".phase34-session-c-quota.json" if args.session_c else ".phase34-quota.json")
+    limits = {"chat_limit": 250, "embedding_limit": 150} if args.session_c else {}
+    manager = PhaseQuotaManager(QuotaManager(reserve=0), quota_path, **limits)
     reset_quota_manager(manager)
     try:
-        asyncio.run(run(json.loads(args.record.read_text(encoding="utf-8")), args.output))
+        asyncio.run(run(json.loads(args.record.read_text(encoding="utf-8")), args.output, body_style=args.body_style))
         return 0
     finally:
         print(f"Quota after run: {manager.snapshot()}")
@@ -89,3 +100,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
