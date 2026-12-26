@@ -1,0 +1,530 @@
+{
+  "case_id": "phase34_es_4",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "billing",
+      "urgency": "low",
+      "summary": "The customer is asking how long the free trial period lasts for the Growth plan.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "\u00bfCu\u00e1nto dura la prueba gratuita de Growth?",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "billing",
+      "urgency": "low",
+      "summary": "The customer is asking how long the free trial period lasts for the Growth plan.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "\u00bfCu\u00e1nto dura la prueba gratuita de Growth?",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "8fa91205-324b-435b-be10-e820b9c302a2",
+        "chunk_text": "Section: # Trial Policy\n\nNew workspaces can start a 14 day free trial of Growth features. No charge is made during the trial. The first paid invoice is issued on day 15 unless the workspace cancels before the trial ends.\nA trial is limited to one per workspace and one per verified company domain. Support can extend a trial once by 7 days for a valid business reason.",
+        "distance": 0.1651828537826846,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "ee1addc1-5c63-49ca-a32d-a00bdf362124",
+        "chunk_text": "Section: # Trial Policy\n\nNew workspaces can start a 14 day free trial of Growth features. No charge is made during the trial. The first paid invoice is issued on day 15 unless the workspace cancels before the trial ends.\nA trial is limited to one per workspace and one per verified company domain. Support can extend a trial once by 7 days for a valid business reason.",
+        "distance": 0.1651828537826846,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "4d092206-8ff7-4ffa-9d43-8b4aeb660d95",
+        "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+        "distance": 0.33362714447813246,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "b01442d1-2ee7-480d-a622-05cbc0b478a8",
+        "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+        "distance": 0.33362714447813246,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "d278099a-7115-4b22-9e47-a32d482b0dc7",
+        "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+        "distance": 0.3401146733829079,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "billing",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "grounded",
+      "draft_text": "El per\u00edodo de prueba gratuita para las funciones de Growth dura 14 d\u00edas.",
+      "citations": [
+        "8fa91205-324b-435b-be10-e820b9c302a2"
+      ],
+      "uncovered_aspects": [],
+      "reviewer_note": null
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "issue 0: category 'billing' is always reviewed"
+    ],
+    "ticket_score": 0.1651828537826846,
+    "threshold": 0.5,
+    "draft_hash": "ee588206ff4426b7ff005ed4fd2314ffdd09cc7c1b46f8255d1da9d6b2e8fe77"
+  },
+  "assembled_reply": "Hi there,\n\nEl per\u00edodo de prueba gratuita para las funciones de Growth dura 14 d\u00edas.\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "586c5a97568610be76fe79b48bebbdfabe0ae73da7ae9209dba2754d399f2fbc",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2012,
+      "output_tokens": 162,
+      "total_tokens": 2174
+    },
+    "draft_agent": {
+      "calls": 1,
+      "input_tokens": 3006,
+      "output_tokens": 97,
+      "total_tokens": 3103
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 5322.739199997159,
+    "triage_agent": 5918.282799990266,
+    "retrieval_node": 992.2919000091497,
+    "draft_agent": 2306.4624999969965,
+    "confidence_gate": 243.26380000275094,
+    "__interrupt__": 1403.232399999979
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "\u00bfCu\u00e1nto dura la prueba gratuita de Growth?",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "\u00bfCu\u00e1nto dura la prueba gratuita de Growth?",
+      "thread_id": "eval-phase34_es_4-1798296531616548000",
+      "source": "webhook",
+      "external_id": "eval-phase34_es_4-eval-phase34_es_4-1798296531616548000",
+      "thread_ref": null,
+      "sender": "phase34_es_4@example.test",
+      "subject": "",
+      "has_attachments": false,
+      "language": "es",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-phase34_es_4-1798296531616548000"
+      },
+      "conversation_delivery": true,
+      "message_body": "\u00bfCu\u00e1nto dura la prueba gratuita de Growth?",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-phase34_es_4-1798296531616548000",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "a2b7c4e8-2495-4374-a3a7-6f61b58fefb3",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "billing",
+          "urgency": "low",
+          "summary": "The customer is asking how long the free trial period lasts for the Growth plan.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "\u00bfCu\u00e1nto dura la prueba gratuita de Growth?",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "8fa91205-324b-435b-be10-e820b9c302a2",
+            "chunk_text": "Section: # Trial Policy\n\nNew workspaces can start a 14 day free trial of Growth features. No charge is made during the trial. The first paid invoice is issued on day 15 unless the workspace cancels before the trial ends.\nA trial is limited to one per workspace and one per verified company domain. Support can extend a trial once by 7 days for a valid business reason.",
+            "distance": 0.1651828537826846,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "ee1addc1-5c63-49ca-a32d-a00bdf362124",
+            "chunk_text": "Section: # Trial Policy\n\nNew workspaces can start a 14 day free trial of Growth features. No charge is made during the trial. The first paid invoice is issued on day 15 unless the workspace cancels before the trial ends.\nA trial is limited to one per workspace and one per verified company domain. Support can extend a trial once by 7 days for a valid business reason.",
+            "distance": 0.1651828537826846,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "4d092206-8ff7-4ffa-9d43-8b4aeb660d95",
+            "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+            "distance": 0.33362714447813246,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "b01442d1-2ee7-480d-a622-05cbc0b478a8",
+            "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+            "distance": 0.33362714447813246,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "d278099a-7115-4b22-9e47-a32d482b0dc7",
+            "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+            "distance": 0.3401146733829079,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "billing",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "grounded",
+          "draft_text": "El per\u00edodo de prueba gratuita para las funciones de Growth dura 14 d\u00edas.",
+          "citations": [
+            "8fa91205-324b-435b-be10-e820b9c302a2"
+          ],
+          "uncovered_aspects": [],
+          "reviewer_note": null
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "issue 0: category 'billing' is always reviewed"
+        ],
+        "ticket_score": 0.1651828537826846,
+        "threshold": 0.5,
+        "draft_hash": "ee588206ff4426b7ff005ed4fd2314ffdd09cc7c1b46f8255d1da9d6b2e8fe77"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "a3d32d36-01aa-48a9-94b2-4b485a396a81",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': 'a2b7c4e8-2495-4374-a3a7-6f61b58fefb3', 'draft_hash': 'ee588206ff4426b7ff005ed4fd2314ffdd09cc7c1b46f8255d1da9d6b2e8fe77', 'reasons': [\"issue 0: category 'billing' is always reviewed\"]}, id='315163d3b4804cd507e610327c0a0c7f')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "\u00bfCu\u00e1nto dura la prueba gratuita de Growth?"
+  }
+}

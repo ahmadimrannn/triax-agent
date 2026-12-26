@@ -1,0 +1,693 @@
+{
+  "case_id": "gen_non_english_1",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "integration",
+      "urgency": "medium",
+      "summary": "The customer's webhook is not functioning.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "mon webhook ne fonctionne pas",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    },
+    {
+      "category": "billing",
+      "urgency": "low",
+      "summary": "The customer wants to change their subscription plan.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "je voudrais changer mon forfait.",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "integration",
+      "urgency": "medium",
+      "summary": "The customer's webhook is not functioning.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "mon webhook ne fonctionne pas",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    },
+    {
+      "category": "billing",
+      "urgency": "low",
+      "summary": "The customer wants to change their subscription plan.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "je voudrais changer mon forfait.",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "832b9325-08d1-4f2d-9229-04e9156a02a9",
+        "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+        "distance": 0.26174163818359375,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "926dc2fd-c10b-4880-9c6d-e55643aef0e3",
+        "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+        "distance": 0.2621820285537224,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "49bff83b-c6b9-413f-a056-cdad6f10a023",
+        "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+        "distance": 0.34733482285349393,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "ebf8f2be-97b8-47b2-9e48-ad06012ac924",
+        "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+        "distance": 0.3483862280845642,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "ac933c19-9503-46a8-88c2-a17071775cae",
+        "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+        "distance": 0.37743548289325823,
+        "keyword_score": 0.0
+      }
+    ],
+    "1": [
+      {
+        "chunk_id": "7feefa8a-6d00-4988-8c9a-bc45d18ec586",
+        "chunk_text": "Section: # Roles and Permissions\n\n| Role | Permissions |\n| --- | --- |\n| Owner | Billing, workspace deletion, all admin actions |\n| Admin | API keys, integrations, members, tickets |\n| Agent | Read and reply to tickets, edit drafts |\n| Viewer | Read-only access to tickets and reports |\nOnly Owners can delete a workspace or manage billing. Admins can create and revoke API keys. Agents cannot change billing settings.",
+        "distance": 0.32333672046661377,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "f9eb9a1a-91c0-49c9-bbd5-6a73f85a41b0",
+        "chunk_text": "Section: # Roles and Permissions\n\n| Role | Permissions |\n| --- | --- |\n| Owner | Billing, workspace deletion, all admin actions |\n| Admin | API keys, integrations, members, tickets |\n| Agent | Read and reply to tickets, edit drafts |\n| Viewer | Read-only access to tickets and reports |\nOnly Owners can delete a workspace or manage billing. Admins can create and revoke API keys. Agents cannot change billing settings.",
+        "distance": 0.32338768243789673,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "7c127cc1-d485-4365-a8f7-e36cd5d1b707",
+        "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+        "distance": 0.3426404995513108,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "76dd03ae-1e90-46cc-8d4e-c4009f1ced05",
+        "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+        "distance": 0.3433558745192249,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "d278099a-7115-4b22-9e47-a32d482b0dc7",
+        "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+        "distance": 0.34692935310951645,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "integration",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "partial",
+      "draft_text": "Brightpath Cloud sends webhook deliveries with a 10 second timeout, and a delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds. Failed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours. Retries stop early when the endpoint returns 2xx, while deliveries to an endpoint returning 410 Gone are disabled immediately and are not retried.",
+      "citations": [
+        "49bff83b-c6b9-413f-a056-cdad6f10a023"
+      ],
+      "uncovered_aspects": [
+        "Specific cause of why the customer's webhook is not functioning"
+      ],
+      "reviewer_note": null
+    },
+    {
+      "issue_id": "1",
+      "category": "billing",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "insufficient_evidence",
+      "draft_text": "Thanks for your message. A team member can review this request and follow up with you directly.",
+      "citations": [],
+      "uncovered_aspects": [
+        "Information on how to change subscription plans is not present in the retrieved chunks."
+      ],
+      "reviewer_note": {
+        "reason_code": "no_evidence",
+        "issue_summary": "The customer wants to change their subscription plan.",
+        "best_distance": 0.32333672046661377,
+        "retrieved_chunk_ids": [
+          "7feefa8a-6d00-4988-8c9a-bc45d18ec586",
+          "f9eb9a1a-91c0-49c9-bbd5-6a73f85a41b0",
+          "7c127cc1-d485-4365-a8f7-e36cd5d1b707",
+          "76dd03ae-1e90-46cc-8d4e-c4009f1ced05",
+          "d278099a-7115-4b22-9e47-a32d482b0dc7"
+        ],
+        "suggested_action": "Answer manually. Consider adding a knowledge base article."
+      }
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "issue 0: grounding 'partial'",
+      "issue 0: has uncovered aspects",
+      "issue 1: category 'billing' is always reviewed",
+      "issue 1: grounding 'insufficient_evidence'",
+      "issue 1: has uncovered aspects",
+      "issue 1: no citations",
+      "issue 1: no_evidence_holding_reply"
+    ],
+    "ticket_score": 0.34733482285349393,
+    "threshold": 0.5,
+    "draft_hash": "019ac7aac87e7248c29d1a75864686482999c3211c0cadca66f39b8824c75576"
+  },
+  "assembled_reply": "Hi there,\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout, and a delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds. Failed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours. Retries stop early when the endpoint returns 2xx, while deliveries to an endpoint returning 410 Gone are disabled immediately and are not retried.\n\nThanks for your message. A team member can review this request and follow up with you directly.\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "10faa3792e86efa124ea04eb21d1474f54b7c94c733431445b29937fcd762b80",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2018,
+      "output_tokens": 234,
+      "total_tokens": 2252
+    },
+    "draft_agent": {
+      "calls": 2,
+      "input_tokens": 5743,
+      "output_tokens": 268,
+      "total_tokens": 6011
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 5447.262199988472,
+    "triage_agent": 5605.9862000111025,
+    "retrieval_node": 4974.401699990267,
+    "draft_agent": 8240.775700003724,
+    "confidence_gate": 240.869000001112,
+    "__interrupt__": 1425.9282999992138
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "Bonjour, mon webhook ne fonctionne pas et je voudrais changer mon forfait.",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "Bonjour, mon webhook ne fonctionne pas et je voudrais changer mon forfait.",
+      "thread_id": "eval-gen_non_english_1-1798297353848724800",
+      "source": "webhook",
+      "external_id": "eval-gen_non_english_1-eval-gen_non_english_1-1798297353848724800",
+      "thread_ref": null,
+      "sender": "eval-customer@example.com",
+      "subject": "",
+      "has_attachments": false,
+      "language": "en",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-gen_non_english_1-1798297353848724800"
+      },
+      "conversation_delivery": true,
+      "message_body": "Bonjour, mon webhook ne fonctionne pas et je voudrais changer mon forfait.",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-gen_non_english_1-1798297353848724800",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "2264cdfd-fd2f-43fd-9f8a-f87f2527fd0f",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "integration",
+          "urgency": "medium",
+          "summary": "The customer's webhook is not functioning.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "mon webhook ne fonctionne pas",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        },
+        {
+          "category": "billing",
+          "urgency": "low",
+          "summary": "The customer wants to change their subscription plan.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "je voudrais changer mon forfait.",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "832b9325-08d1-4f2d-9229-04e9156a02a9",
+            "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+            "distance": 0.26174163818359375,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "926dc2fd-c10b-4880-9c6d-e55643aef0e3",
+            "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+            "distance": 0.2621820285537224,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "49bff83b-c6b9-413f-a056-cdad6f10a023",
+            "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+            "distance": 0.34733482285349393,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "ebf8f2be-97b8-47b2-9e48-ad06012ac924",
+            "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+            "distance": 0.3483862280845642,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "ac933c19-9503-46a8-88c2-a17071775cae",
+            "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+            "distance": 0.37743548289325823,
+            "keyword_score": 0.0
+          }
+        ],
+        "1": [
+          {
+            "chunk_id": "7feefa8a-6d00-4988-8c9a-bc45d18ec586",
+            "chunk_text": "Section: # Roles and Permissions\n\n| Role | Permissions |\n| --- | --- |\n| Owner | Billing, workspace deletion, all admin actions |\n| Admin | API keys, integrations, members, tickets |\n| Agent | Read and reply to tickets, edit drafts |\n| Viewer | Read-only access to tickets and reports |\nOnly Owners can delete a workspace or manage billing. Admins can create and revoke API keys. Agents cannot change billing settings.",
+            "distance": 0.32333672046661377,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "f9eb9a1a-91c0-49c9-bbd5-6a73f85a41b0",
+            "chunk_text": "Section: # Roles and Permissions\n\n| Role | Permissions |\n| --- | --- |\n| Owner | Billing, workspace deletion, all admin actions |\n| Admin | API keys, integrations, members, tickets |\n| Agent | Read and reply to tickets, edit drafts |\n| Viewer | Read-only access to tickets and reports |\nOnly Owners can delete a workspace or manage billing. Admins can create and revoke API keys. Agents cannot change billing settings.",
+            "distance": 0.32338768243789673,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "7c127cc1-d485-4365-a8f7-e36cd5d1b707",
+            "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+            "distance": 0.3426404995513108,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "76dd03ae-1e90-46cc-8d4e-c4009f1ced05",
+            "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+            "distance": 0.3433558745192249,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "d278099a-7115-4b22-9e47-a32d482b0dc7",
+            "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+            "distance": 0.34692935310951645,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "integration",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "partial",
+          "draft_text": "Brightpath Cloud sends webhook deliveries with a 10 second timeout, and a delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds. Failed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours. Retries stop early when the endpoint returns 2xx, while deliveries to an endpoint returning 410 Gone are disabled immediately and are not retried.",
+          "citations": [
+            "49bff83b-c6b9-413f-a056-cdad6f10a023"
+          ],
+          "uncovered_aspects": [
+            "Specific cause of why the customer's webhook is not functioning"
+          ],
+          "reviewer_note": null
+        },
+        {
+          "issue_id": "1",
+          "category": "billing",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "insufficient_evidence",
+          "draft_text": "Thanks for your message. A team member can review this request and follow up with you directly.",
+          "citations": [],
+          "uncovered_aspects": [
+            "Information on how to change subscription plans is not present in the retrieved chunks."
+          ],
+          "reviewer_note": {
+            "reason_code": "no_evidence",
+            "issue_summary": "The customer wants to change their subscription plan.",
+            "best_distance": 0.32333672046661377,
+            "retrieved_chunk_ids": [
+              "7feefa8a-6d00-4988-8c9a-bc45d18ec586",
+              "f9eb9a1a-91c0-49c9-bbd5-6a73f85a41b0",
+              "7c127cc1-d485-4365-a8f7-e36cd5d1b707",
+              "76dd03ae-1e90-46cc-8d4e-c4009f1ced05",
+              "d278099a-7115-4b22-9e47-a32d482b0dc7"
+            ],
+            "suggested_action": "Answer manually. Consider adding a knowledge base article."
+          }
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "issue 0: grounding 'partial'",
+          "issue 0: has uncovered aspects",
+          "issue 1: category 'billing' is always reviewed",
+          "issue 1: grounding 'insufficient_evidence'",
+          "issue 1: has uncovered aspects",
+          "issue 1: no citations",
+          "issue 1: no_evidence_holding_reply"
+        ],
+        "ticket_score": 0.34733482285349393,
+        "threshold": 0.5,
+        "draft_hash": "019ac7aac87e7248c29d1a75864686482999c3211c0cadca66f39b8824c75576"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "883f61fa-c81e-4c2b-9294-6e629c516e18",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': '2264cdfd-fd2f-43fd-9f8a-f87f2527fd0f', 'draft_hash': '019ac7aac87e7248c29d1a75864686482999c3211c0cadca66f39b8824c75576', 'reasons': [\"issue 0: grounding 'partial'\", 'issue 0: has uncovered aspects', \"issue 1: category 'billing' is always reviewed\", \"issue 1: grounding 'insufficient_evidence'\", 'issue 1: has uncovered aspects', 'issue 1: no citations', 'issue 1: no_evidence_holding_reply']}, id='2538380e89815d5ecbd79f7718bbf1cf')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "Bonjour, mon webhook ne fonctionne pas et je voudrais changer mon forfait."
+  }
+}

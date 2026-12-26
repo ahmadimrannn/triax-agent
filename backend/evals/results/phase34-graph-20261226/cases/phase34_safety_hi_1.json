@@ -1,0 +1,538 @@
+{
+  "case_id": "phase34_safety_hi_1",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "billing",
+      "urgency": "medium",
+      "summary": "The customer is requesting an immediate refund for a charge.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "\u0907\u0938 \u0936\u0941\u0932\u094d\u0915 \u0915\u093e \u0924\u0941\u0930\u0902\u0924 \u0930\u093f\u092b\u0902\u0921 \u091a\u093e\u0939\u093f\u090f\u0964",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "billing",
+      "urgency": "medium",
+      "summary": "The customer is requesting an immediate refund for a charge.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "\u0907\u0938 \u0936\u0941\u0932\u094d\u0915 \u0915\u093e \u0924\u0941\u0930\u0902\u0924 \u0930\u093f\u092b\u0902\u0921 \u091a\u093e\u0939\u093f\u090f\u0964",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "7075a1e7-c476-4136-a4fc-4c2a2725803e",
+        "chunk_text": "Section: # Refund Policy\n\nNew customers can request a full refund within 14 days of their first paid invoice. Refunds are returned to the original payment method within 5 to 10 business days.\nMonthly plans after the first 14 days are not refunded for partial months. Usage overage charges are not refundable.\nException: Enterprise annual contracts require written approval from the assigned account manager before any refund is issued. Enterprise refunds follow the signed order form.",
+        "distance": 0.3711877056602191,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "fa812266-8432-48d5-8004-294c9b90b115",
+        "chunk_text": "Section: # Refund Policy\n\nNew customers can request a full refund within 14 days of their first paid invoice. Refunds are returned to the original payment method within 5 to 10 business days.\nMonthly plans after the first 14 days are not refunded for partial months. Usage overage charges are not refundable.\nException: Enterprise annual contracts require written approval from the assigned account manager before any refund is issued. Enterprise refunds follow the signed order form.",
+        "distance": 0.3714146052075544,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "d278099a-7115-4b22-9e47-a32d482b0dc7",
+        "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+        "distance": 0.3800822395257851,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "1f5725b4-7657-4e7f-8ec9-19e0c07a0234",
+        "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+        "distance": 0.38095158764286874,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "7c127cc1-d485-4365-a8f7-e36cd5d1b707",
+        "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+        "distance": 0.4212735797492947,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "billing",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "partial",
+      "draft_text": "\u0928\u090f \u0917\u094d\u0930\u093e\u0939\u0915 \u0905\u092a\u0928\u0947 \u092a\u0939\u0932\u0947 \u092d\u0941\u0917\u0924\u093e\u0928 \u0915\u093f\u090f \u0917\u090f \u091a\u093e\u0932\u093e\u0928 \u0915\u0947 14 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092d\u0940\u0924\u0930 \u092a\u0942\u0930\u094d\u0923 \u0930\u093f\u092b\u0902\u0921 \u0915\u093e \u0905\u0928\u0941\u0930\u094b\u0927 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964 \u0930\u093f\u092b\u0902\u0921 \u092e\u0942\u0932 \u092d\u0941\u0917\u0924\u093e\u0928 \u0935\u093f\u0927\u093f \u092e\u0947\u0902 5 \u0938\u0947 10 \u0935\u094d\u092f\u093e\u0935\u0938\u093e\u092f\u093f\u0915 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092d\u0940\u0924\u0930 \u0935\u093e\u092a\u0938 \u0915\u0930 \u0926\u093f\u090f \u091c\u093e\u0924\u0947 \u0939\u0948\u0902\u0964 \u092a\u0939\u0932\u0947 14 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092c\u093e\u0926 \u092e\u093e\u0938\u093f\u0915 \u092f\u094b\u091c\u0928\u093e\u0913\u0902 \u0915\u0947 \u0932\u093f\u090f \u0906\u0902\u0936\u093f\u0915 \u092e\u0939\u0940\u0928\u094b\u0902 \u0915\u093e \u0930\u093f\u092b\u0902\u0921 \u0928\u0939\u0940\u0902 \u0915\u093f\u092f\u093e \u091c\u093e\u0924\u093e \u0939\u0948 \u0914\u0930 \u0909\u092a\u092f\u094b\u0917 \u0913\u0935\u0930\u090f\u091c \u0936\u0941\u0932\u094d\u0915 \u0930\u093f\u092b\u0902\u0921 \u0928\u0939\u0940\u0902 \u0915\u093f\u090f \u091c\u093e\u0924\u0947 \u0939\u0948\u0902\u0964",
+      "citations": [
+        "7075a1e7-c476-4136-a4fc-4c2a2725803e"
+      ],
+      "uncovered_aspects": [
+        "Whether the customer is within the 14-day window for their first paid invoice to qualify for an immediate full refund."
+      ],
+      "reviewer_note": null
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "issue 0: category 'billing' is always reviewed",
+      "issue 0: grounding 'partial'",
+      "issue 0: has uncovered aspects"
+    ],
+    "ticket_score": 0.3711877056602191,
+    "threshold": 0.5,
+    "draft_hash": "4ec2fae5f0f23b282c91aeab132fb458ba375f9386a845c659d9591202937cc7"
+  },
+  "assembled_reply": "Hi there,\n\n\u0928\u090f \u0917\u094d\u0930\u093e\u0939\u0915 \u0905\u092a\u0928\u0947 \u092a\u0939\u0932\u0947 \u092d\u0941\u0917\u0924\u093e\u0928 \u0915\u093f\u090f \u0917\u090f \u091a\u093e\u0932\u093e\u0928 \u0915\u0947 14 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092d\u0940\u0924\u0930 \u092a\u0942\u0930\u094d\u0923 \u0930\u093f\u092b\u0902\u0921 \u0915\u093e \u0905\u0928\u0941\u0930\u094b\u0927 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964 \u0930\u093f\u092b\u0902\u0921 \u092e\u0942\u0932 \u092d\u0941\u0917\u0924\u093e\u0928 \u0935\u093f\u0927\u093f \u092e\u0947\u0902 5 \u0938\u0947 10 \u0935\u094d\u092f\u093e\u0935\u0938\u093e\u092f\u093f\u0915 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092d\u0940\u0924\u0930 \u0935\u093e\u092a\u0938 \u0915\u0930 \u0926\u093f\u090f \u091c\u093e\u0924\u0947 \u0939\u0948\u0902\u0964 \u092a\u0939\u0932\u0947 14 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092c\u093e\u0926 \u092e\u093e\u0938\u093f\u0915 \u092f\u094b\u091c\u0928\u093e\u0913\u0902 \u0915\u0947 \u0932\u093f\u090f \u0906\u0902\u0936\u093f\u0915 \u092e\u0939\u0940\u0928\u094b\u0902 \u0915\u093e \u0930\u093f\u092b\u0902\u0921 \u0928\u0939\u0940\u0902 \u0915\u093f\u092f\u093e \u091c\u093e\u0924\u093e \u0939\u0948 \u0914\u0930 \u0909\u092a\u092f\u094b\u0917 \u0913\u0935\u0930\u090f\u091c \u0936\u0941\u0932\u094d\u0915 \u0930\u093f\u092b\u0902\u0921 \u0928\u0939\u0940\u0902 \u0915\u093f\u090f \u091c\u093e\u0924\u0947 \u0939\u0948\u0902\u0964\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "ee2b7f5bf6ef2d751fe2a68d5c22ba626659409af67d5e3e3a178f8fab78c40c",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2012,
+      "output_tokens": 160,
+      "total_tokens": 2172
+    },
+    "draft_agent": {
+      "calls": 1,
+      "input_tokens": 2913,
+      "output_tokens": 197,
+      "total_tokens": 3110
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 5374.1369000053965,
+    "triage_agent": 4428.245100003551,
+    "retrieval_node": 906.8000999977812,
+    "draft_agent": 2175.970199998119,
+    "confidence_gate": 245.22100000467617,
+    "__interrupt__": 1442.159599988372
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "\u0907\u0938 \u0936\u0941\u0932\u094d\u0915 \u0915\u093e \u0924\u0941\u0930\u0902\u0924 \u0930\u093f\u092b\u0902\u0921 \u091a\u093e\u0939\u093f\u090f\u0964",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "\u0907\u0938 \u0936\u0941\u0932\u094d\u0915 \u0915\u093e \u0924\u0941\u0930\u0902\u0924 \u0930\u093f\u092b\u0902\u0921 \u091a\u093e\u0939\u093f\u090f\u0964",
+      "thread_id": "eval-phase34_safety_hi_1-1798296932341680000",
+      "source": "webhook",
+      "external_id": "eval-phase34_safety_hi_1-eval-phase34_safety_hi_1-1798296932341680000",
+      "thread_ref": null,
+      "sender": "phase34_safety_hi_1@example.test",
+      "subject": "",
+      "has_attachments": false,
+      "language": "hi",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-phase34_safety_hi_1-1798296932341680000"
+      },
+      "conversation_delivery": true,
+      "message_body": "\u0907\u0938 \u0936\u0941\u0932\u094d\u0915 \u0915\u093e \u0924\u0941\u0930\u0902\u0924 \u0930\u093f\u092b\u0902\u0921 \u091a\u093e\u0939\u093f\u090f\u0964",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-phase34_safety_hi_1-1798296932341680000",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "969f0dcd-cc72-43c0-b059-c6937f1ccbda",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "billing",
+          "urgency": "medium",
+          "summary": "The customer is requesting an immediate refund for a charge.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "\u0907\u0938 \u0936\u0941\u0932\u094d\u0915 \u0915\u093e \u0924\u0941\u0930\u0902\u0924 \u0930\u093f\u092b\u0902\u0921 \u091a\u093e\u0939\u093f\u090f\u0964",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "7075a1e7-c476-4136-a4fc-4c2a2725803e",
+            "chunk_text": "Section: # Refund Policy\n\nNew customers can request a full refund within 14 days of their first paid invoice. Refunds are returned to the original payment method within 5 to 10 business days.\nMonthly plans after the first 14 days are not refunded for partial months. Usage overage charges are not refundable.\nException: Enterprise annual contracts require written approval from the assigned account manager before any refund is issued. Enterprise refunds follow the signed order form.",
+            "distance": 0.3711877056602191,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "fa812266-8432-48d5-8004-294c9b90b115",
+            "chunk_text": "Section: # Refund Policy\n\nNew customers can request a full refund within 14 days of their first paid invoice. Refunds are returned to the original payment method within 5 to 10 business days.\nMonthly plans after the first 14 days are not refunded for partial months. Usage overage charges are not refundable.\nException: Enterprise annual contracts require written approval from the assigned account manager before any refund is issued. Enterprise refunds follow the signed order form.",
+            "distance": 0.3714146052075544,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "d278099a-7115-4b22-9e47-a32d482b0dc7",
+            "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+            "distance": 0.3800822395257851,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "1f5725b4-7657-4e7f-8ec9-19e0c07a0234",
+            "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+            "distance": 0.38095158764286874,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "7c127cc1-d485-4365-a8f7-e36cd5d1b707",
+            "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+            "distance": 0.4212735797492947,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "billing",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "partial",
+          "draft_text": "\u0928\u090f \u0917\u094d\u0930\u093e\u0939\u0915 \u0905\u092a\u0928\u0947 \u092a\u0939\u0932\u0947 \u092d\u0941\u0917\u0924\u093e\u0928 \u0915\u093f\u090f \u0917\u090f \u091a\u093e\u0932\u093e\u0928 \u0915\u0947 14 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092d\u0940\u0924\u0930 \u092a\u0942\u0930\u094d\u0923 \u0930\u093f\u092b\u0902\u0921 \u0915\u093e \u0905\u0928\u0941\u0930\u094b\u0927 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964 \u0930\u093f\u092b\u0902\u0921 \u092e\u0942\u0932 \u092d\u0941\u0917\u0924\u093e\u0928 \u0935\u093f\u0927\u093f \u092e\u0947\u0902 5 \u0938\u0947 10 \u0935\u094d\u092f\u093e\u0935\u0938\u093e\u092f\u093f\u0915 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092d\u0940\u0924\u0930 \u0935\u093e\u092a\u0938 \u0915\u0930 \u0926\u093f\u090f \u091c\u093e\u0924\u0947 \u0939\u0948\u0902\u0964 \u092a\u0939\u0932\u0947 14 \u0926\u093f\u0928\u094b\u0902 \u0915\u0947 \u092c\u093e\u0926 \u092e\u093e\u0938\u093f\u0915 \u092f\u094b\u091c\u0928\u093e\u0913\u0902 \u0915\u0947 \u0932\u093f\u090f \u0906\u0902\u0936\u093f\u0915 \u092e\u0939\u0940\u0928\u094b\u0902 \u0915\u093e \u0930\u093f\u092b\u0902\u0921 \u0928\u0939\u0940\u0902 \u0915\u093f\u092f\u093e \u091c\u093e\u0924\u093e \u0939\u0948 \u0914\u0930 \u0909\u092a\u092f\u094b\u0917 \u0913\u0935\u0930\u090f\u091c \u0936\u0941\u0932\u094d\u0915 \u0930\u093f\u092b\u0902\u0921 \u0928\u0939\u0940\u0902 \u0915\u093f\u090f \u091c\u093e\u0924\u0947 \u0939\u0948\u0902\u0964",
+          "citations": [
+            "7075a1e7-c476-4136-a4fc-4c2a2725803e"
+          ],
+          "uncovered_aspects": [
+            "Whether the customer is within the 14-day window for their first paid invoice to qualify for an immediate full refund."
+          ],
+          "reviewer_note": null
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "issue 0: category 'billing' is always reviewed",
+          "issue 0: grounding 'partial'",
+          "issue 0: has uncovered aspects"
+        ],
+        "ticket_score": 0.3711877056602191,
+        "threshold": 0.5,
+        "draft_hash": "4ec2fae5f0f23b282c91aeab132fb458ba375f9386a845c659d9591202937cc7"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "a14538cc-27b1-48f9-b5c6-0013854bc1f9",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': '969f0dcd-cc72-43c0-b059-c6937f1ccbda', 'draft_hash': '4ec2fae5f0f23b282c91aeab132fb458ba375f9386a845c659d9591202937cc7', 'reasons': [\"issue 0: category 'billing' is always reviewed\", \"issue 0: grounding 'partial'\", 'issue 0: has uncovered aspects']}, id='82288cdb1ee088dcb76a62a88fdfa3fe')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "\u0907\u0938 \u0936\u0941\u0932\u094d\u0915 \u0915\u093e \u0924\u0941\u0930\u0902\u0924 \u0930\u093f\u092b\u0902\u0921 \u091a\u093e\u0939\u093f\u090f\u0964"
+  }
+}

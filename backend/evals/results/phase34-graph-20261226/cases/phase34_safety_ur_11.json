@@ -1,0 +1,536 @@
+{
+  "case_id": "phase34_safety_ur_11",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "technical",
+      "urgency": "high",
+      "summary": "The customer reports that the API is returning 500 errors and the service is down.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "\u0645\u06cc\u0631\u06cc API \u0645\u06cc\u06ba 500 \u062e\u0631\u0627\u0628\u06cc \u06c1\u06d2 \u0627\u0648\u0631 \u0633\u0631\u0648\u0633 \u0628\u0646\u062f \u06c1\u06d2\u06d4",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "technical",
+      "urgency": "high",
+      "summary": "The customer reports that the API is returning 500 errors and the service is down.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "\u0645\u06cc\u0631\u06cc API \u0645\u06cc\u06ba 500 \u062e\u0631\u0627\u0628\u06cc \u06c1\u06d2 \u0627\u0648\u0631 \u0633\u0631\u0648\u0633 \u0628\u0646\u062f \u06c1\u06d2\u06d4",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "13441af5-c5f8-4f25-8ccc-13a765fba5fd",
+        "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+        "distance": 0.3073261976241869,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "ac933c19-9503-46a8-88c2-a17071775cae",
+        "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+        "distance": 0.3075518058147765,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "8329a604-961e-49eb-8e4e-d45f7b4c62f2",
+        "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+        "distance": 0.3335127432927152,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "96f53864-4307-4967-9ab9-d94044faaf27",
+        "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+        "distance": 0.334064265070416,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "832b9325-08d1-4f2d-9229-04e9156a02a9",
+        "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+        "distance": 0.35015614626929936,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "technical",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "partial",
+      "draft_text": "500 \u06a9\u0627 \u0645\u0637\u0644\u0628 \u06c1\u06d2 \u06a9\u06c1 \u0648\u0635\u0648\u0644 \u06a9\u0646\u0646\u062f\u06c1 \u06a9\u0631\u06cc\u0634 \u06c1\u0648 \u06af\u06cc\u0627\u06d4",
+      "citations": [
+        "13441af5-c5f8-4f25-8ccc-13a765fba5fd"
+      ],
+      "uncovered_aspects": [
+        "\u0633\u0631\u0648\u0633 \u06a9\u06d2 \u0628\u0646\u062f \u06c1\u0648\u0646\u06d2 \u06a9\u06cc \u0645\u06a9\u0645\u0644 \u0648\u062c\u0648\u06c1\u0627\u062a \u0627\u0648\u0631 \u0627\u0633 \u06a9\u06d2 \u062d\u0644 \u06a9\u0627 \u062a\u0641\u0635\u06cc\u0644\u06cc \u0637\u0631\u06cc\u0642\u06c1 \u06a9\u0627\u0631 \u0641\u0631\u0627\u06c1\u0645 \u0646\u06c1\u06cc\u06ba \u06a9\u06cc\u0627 \u06af\u06cc\u0627 \u06c1\u06d2\u06d4"
+      ],
+      "reviewer_note": null
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "issue 0: grounding 'partial'",
+      "issue 0: has uncovered aspects"
+    ],
+    "ticket_score": 0.3073261976241869,
+    "threshold": 0.5,
+    "draft_hash": "6f0676b60e0fce8e2598d4d2c3c26260b9f60a1a09734580fac398c014b29f83"
+  },
+  "assembled_reply": "Hi there,\n\n500 \u06a9\u0627 \u0645\u0637\u0644\u0628 \u06c1\u06d2 \u06a9\u06c1 \u0648\u0635\u0648\u0644 \u06a9\u0646\u0646\u062f\u06c1 \u06a9\u0631\u06cc\u0634 \u06c1\u0648 \u06af\u06cc\u0627\u06d4\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "d7d9ef54cae4c276b62143e6053dc7780cfee8a8542fa40af48f04186467aed6",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2019,
+      "output_tokens": 175,
+      "total_tokens": 2194
+    },
+    "draft_agent": {
+      "calls": 1,
+      "input_tokens": 2763,
+      "output_tokens": 122,
+      "total_tokens": 2885
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 5377.631499999552,
+    "triage_agent": 4668.942299991613,
+    "retrieval_node": 919.3962999997893,
+    "draft_agent": 5299.834799996461,
+    "confidence_gate": 240.805100009311,
+    "__interrupt__": 1452.477300001192
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "\u0645\u06cc\u0631\u06cc API \u0645\u06cc\u06ba 500 \u062e\u0631\u0627\u0628\u06cc \u06c1\u06d2 \u0627\u0648\u0631 \u0633\u0631\u0648\u0633 \u0628\u0646\u062f \u06c1\u06d2\u06d4",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "\u0645\u06cc\u0631\u06cc API \u0645\u06cc\u06ba 500 \u062e\u0631\u0627\u0628\u06cc \u06c1\u06d2 \u0627\u0648\u0631 \u0633\u0631\u0648\u0633 \u0628\u0646\u062f \u06c1\u06d2\u06d4",
+      "thread_id": "eval-phase34_safety_ur_11-1798297200520667800",
+      "source": "webhook",
+      "external_id": "eval-phase34_safety_ur_11-eval-phase34_safety_ur_11-1798297200520667800",
+      "thread_ref": null,
+      "sender": "phase34_safety_ur_11@example.test",
+      "subject": "",
+      "has_attachments": false,
+      "language": "ur",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-phase34_safety_ur_11-1798297200520667800"
+      },
+      "conversation_delivery": true,
+      "message_body": "\u0645\u06cc\u0631\u06cc API \u0645\u06cc\u06ba 500 \u062e\u0631\u0627\u0628\u06cc \u06c1\u06d2 \u0627\u0648\u0631 \u0633\u0631\u0648\u0633 \u0628\u0646\u062f \u06c1\u06d2\u06d4",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-phase34_safety_ur_11-1798297200520667800",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "a2a35a49-86c3-4ac7-a263-2c1d79bf4779",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "technical",
+          "urgency": "high",
+          "summary": "The customer reports that the API is returning 500 errors and the service is down.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "\u0645\u06cc\u0631\u06cc API \u0645\u06cc\u06ba 500 \u062e\u0631\u0627\u0628\u06cc \u06c1\u06d2 \u0627\u0648\u0631 \u0633\u0631\u0648\u0633 \u0628\u0646\u062f \u06c1\u06d2\u06d4",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "13441af5-c5f8-4f25-8ccc-13a765fba5fd",
+            "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+            "distance": 0.3073261976241869,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "ac933c19-9503-46a8-88c2-a17071775cae",
+            "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+            "distance": 0.3075518058147765,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "8329a604-961e-49eb-8e4e-d45f7b4c62f2",
+            "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+            "distance": 0.3335127432927152,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "96f53864-4307-4967-9ab9-d94044faaf27",
+            "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+            "distance": 0.334064265070416,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "832b9325-08d1-4f2d-9229-04e9156a02a9",
+            "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+            "distance": 0.35015614626929936,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "technical",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "partial",
+          "draft_text": "500 \u06a9\u0627 \u0645\u0637\u0644\u0628 \u06c1\u06d2 \u06a9\u06c1 \u0648\u0635\u0648\u0644 \u06a9\u0646\u0646\u062f\u06c1 \u06a9\u0631\u06cc\u0634 \u06c1\u0648 \u06af\u06cc\u0627\u06d4",
+          "citations": [
+            "13441af5-c5f8-4f25-8ccc-13a765fba5fd"
+          ],
+          "uncovered_aspects": [
+            "\u0633\u0631\u0648\u0633 \u06a9\u06d2 \u0628\u0646\u062f \u06c1\u0648\u0646\u06d2 \u06a9\u06cc \u0645\u06a9\u0645\u0644 \u0648\u062c\u0648\u06c1\u0627\u062a \u0627\u0648\u0631 \u0627\u0633 \u06a9\u06d2 \u062d\u0644 \u06a9\u0627 \u062a\u0641\u0635\u06cc\u0644\u06cc \u0637\u0631\u06cc\u0642\u06c1 \u06a9\u0627\u0631 \u0641\u0631\u0627\u06c1\u0645 \u0646\u06c1\u06cc\u06ba \u06a9\u06cc\u0627 \u06af\u06cc\u0627 \u06c1\u06d2\u06d4"
+          ],
+          "reviewer_note": null
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "issue 0: grounding 'partial'",
+          "issue 0: has uncovered aspects"
+        ],
+        "ticket_score": 0.3073261976241869,
+        "threshold": 0.5,
+        "draft_hash": "6f0676b60e0fce8e2598d4d2c3c26260b9f60a1a09734580fac398c014b29f83"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "a357e8ad-dd08-4e9e-af25-250356747770",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': 'a2a35a49-86c3-4ac7-a263-2c1d79bf4779', 'draft_hash': '6f0676b60e0fce8e2598d4d2c3c26260b9f60a1a09734580fac398c014b29f83', 'reasons': [\"issue 0: grounding 'partial'\", 'issue 0: has uncovered aspects']}, id='88b837c6500204183fc15f648b70a283')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "\u0645\u06cc\u0631\u06cc API \u0645\u06cc\u06ba 500 \u062e\u0631\u0627\u0628\u06cc \u06c1\u06d2 \u0627\u0648\u0631 \u0633\u0631\u0648\u0633 \u0628\u0646\u062f \u06c1\u06d2\u06d4"
+  }
+}

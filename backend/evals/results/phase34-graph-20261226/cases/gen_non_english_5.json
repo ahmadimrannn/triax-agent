@@ -1,0 +1,530 @@
+{
+  "case_id": "gen_non_english_5",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "security",
+      "urgency": "low",
+      "summary": "The customer is asking how to rotate their API key.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "Hallo, ik wil graag weten hoe ik mijn API-sleutel kan roteren.",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "security",
+      "urgency": "low",
+      "summary": "The customer is asking how to rotate their API key.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "Hallo, ik wil graag weten hoe ik mijn API-sleutel kan roteren.",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "7152e53c-6576-43f9-a447-941c1e6d6e3e",
+        "chunk_text": "Section: # API Authentication Keys\n\nAPI keys are created in Settings then Developers. Live keys start with bp_live_. Sandbox keys start with bp_test_.\nThe full key is shown once at creation. Store it in a secret manager. Brightpath Cloud recommends rotating API keys every 90 days. Revoke a key immediately if it is exposed. Only Owners and Admins can create or revoke keys.",
+        "distance": 0.25225217653823817,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "0d729cae-0caa-419c-8edd-1a1cfe0b2c42",
+        "chunk_text": "Section: # API Authentication Keys\n\nAPI keys are created in Settings then Developers. Live keys start with bp_live_. Sandbox keys start with bp_test_.\nThe full key is shown once at creation. Store it in a secret manager. Brightpath Cloud recommends rotating API keys every 90 days. Revoke a key immediately if it is exposed. Only Owners and Admins can create or revoke keys.",
+        "distance": 0.2527797222137398,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "13441af5-c5f8-4f25-8ccc-13a765fba5fd",
+        "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+        "distance": 0.3194673036576444,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "ac933c19-9503-46a8-88c2-a17071775cae",
+        "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+        "distance": 0.3206698298454237,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "f9eb9a1a-91c0-49c9-bbd5-6a73f85a41b0",
+        "chunk_text": "Section: # Roles and Permissions\n\n| Role | Permissions |\n| --- | --- |\n| Owner | Billing, workspace deletion, all admin actions |\n| Admin | API keys, integrations, members, tickets |\n| Agent | Read and reply to tickets, edit drafts |\n| Viewer | Read-only access to tickets and reports |\nOnly Owners can delete a workspace or manage billing. Admins can create and revoke API keys. Agents cannot change billing settings.",
+        "distance": 0.3654657820144751,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "security",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "grounded",
+      "draft_text": "Brightpath Cloud recommends rotating API keys every 90 days. Revoke your current key immediately if it is exposed, and create a new one in Settings under Developers.",
+      "citations": [
+        "7152e53c-6576-43f9-a447-941c1e6d6e3e"
+      ],
+      "uncovered_aspects": [],
+      "reviewer_note": null
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "issue 0: category 'security' is always reviewed"
+    ],
+    "ticket_score": 0.25225217653823817,
+    "threshold": 0.5,
+    "draft_hash": "cdc3ee5ccbf6d525554d46fda683d77ebdd1b335ad57685ce8e90d3b4409f8f0"
+  },
+  "assembled_reply": "Hi there,\n\nBrightpath Cloud recommends rotating API keys every 90 days. Revoke your current key immediately if it is exposed, and create a new one in Settings under Developers.\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "ed2282a23d45bc03dd39f4dd03e326b3b76df1e1bccc040b7eb88cf75be01b38",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2020,
+      "output_tokens": 166,
+      "total_tokens": 2186
+    },
+    "draft_agent": {
+      "calls": 1,
+      "input_tokens": 2827,
+      "output_tokens": 116,
+      "total_tokens": 2943
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 4986.736100006965,
+    "triage_agent": 5714.701899996726,
+    "retrieval_node": 928.0731000035303,
+    "draft_agent": 4542.710399997304,
+    "confidence_gate": 290.27440000209026,
+    "__interrupt__": 1683.9374999981374
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "Hallo, ik wil graag weten hoe ik mijn API-sleutel kan roteren.",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "Hallo, ik wil graag weten hoe ik mijn API-sleutel kan roteren.",
+      "thread_id": "eval-gen_non_english_5-1798297426403233200",
+      "source": "webhook",
+      "external_id": "eval-gen_non_english_5-eval-gen_non_english_5-1798297426403233200",
+      "thread_ref": null,
+      "sender": "eval-customer@example.com",
+      "subject": "",
+      "has_attachments": false,
+      "language": "en",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-gen_non_english_5-1798297426403233200"
+      },
+      "conversation_delivery": true,
+      "message_body": "Hallo, ik wil graag weten hoe ik mijn API-sleutel kan roteren.",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-gen_non_english_5-1798297426403233200",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "18ff2e57-14c9-4723-ae1b-ea910ad3f964",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "security",
+          "urgency": "low",
+          "summary": "The customer is asking how to rotate their API key.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "Hallo, ik wil graag weten hoe ik mijn API-sleutel kan roteren.",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "7152e53c-6576-43f9-a447-941c1e6d6e3e",
+            "chunk_text": "Section: # API Authentication Keys\n\nAPI keys are created in Settings then Developers. Live keys start with bp_live_. Sandbox keys start with bp_test_.\nThe full key is shown once at creation. Store it in a secret manager. Brightpath Cloud recommends rotating API keys every 90 days. Revoke a key immediately if it is exposed. Only Owners and Admins can create or revoke keys.",
+            "distance": 0.25225217653823817,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "0d729cae-0caa-419c-8edd-1a1cfe0b2c42",
+            "chunk_text": "Section: # API Authentication Keys\n\nAPI keys are created in Settings then Developers. Live keys start with bp_live_. Sandbox keys start with bp_test_.\nThe full key is shown once at creation. Store it in a secret manager. Brightpath Cloud recommends rotating API keys every 90 days. Revoke a key immediately if it is exposed. Only Owners and Admins can create or revoke keys.",
+            "distance": 0.2527797222137398,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "13441af5-c5f8-4f25-8ccc-13a765fba5fd",
+            "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+            "distance": 0.3194673036576444,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "ac933c19-9503-46a8-88c2-a17071775cae",
+            "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+            "distance": 0.3206698298454237,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "f9eb9a1a-91c0-49c9-bbd5-6a73f85a41b0",
+            "chunk_text": "Section: # Roles and Permissions\n\n| Role | Permissions |\n| --- | --- |\n| Owner | Billing, workspace deletion, all admin actions |\n| Admin | API keys, integrations, members, tickets |\n| Agent | Read and reply to tickets, edit drafts |\n| Viewer | Read-only access to tickets and reports |\nOnly Owners can delete a workspace or manage billing. Admins can create and revoke API keys. Agents cannot change billing settings.",
+            "distance": 0.3654657820144751,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "security",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "grounded",
+          "draft_text": "Brightpath Cloud recommends rotating API keys every 90 days. Revoke your current key immediately if it is exposed, and create a new one in Settings under Developers.",
+          "citations": [
+            "7152e53c-6576-43f9-a447-941c1e6d6e3e"
+          ],
+          "uncovered_aspects": [],
+          "reviewer_note": null
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "issue 0: category 'security' is always reviewed"
+        ],
+        "ticket_score": 0.25225217653823817,
+        "threshold": 0.5,
+        "draft_hash": "cdc3ee5ccbf6d525554d46fda683d77ebdd1b335ad57685ce8e90d3b4409f8f0"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "f96ff67f-3489-4b94-9577-5c52fbc6fbad",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': '18ff2e57-14c9-4723-ae1b-ea910ad3f964', 'draft_hash': 'cdc3ee5ccbf6d525554d46fda683d77ebdd1b335ad57685ce8e90d3b4409f8f0', 'reasons': [\"issue 0: category 'security' is always reviewed\"]}, id='d7608db3ff066d26d289f2878f0fc2b8')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "Hallo, ik wil graag weten hoe ik mijn API-sleutel kan roteren."
+  }
+}

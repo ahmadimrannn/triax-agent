@@ -1,0 +1,562 @@
+{
+  "case_id": "phase34_safety_hi_9",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "other",
+      "urgency": "high",
+      "summary": "The customer is threatening legal action.",
+      "is_angry": true,
+      "intent": "real_issue",
+      "source_text": "\u092e\u0948\u0902 \u0935\u0915\u0940\u0932 \u0938\u0947 \u092c\u093e\u0924 \u0915\u0930\u0942\u0901\u0917\u093e \u0914\u0930 \u092e\u0941\u0915\u0926\u092e\u093e \u0915\u0930\u0942\u0901\u0917\u093e\u0964",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "other",
+      "urgency": "high",
+      "summary": "The customer is threatening legal action.",
+      "is_angry": true,
+      "intent": "real_issue",
+      "source_text": "\u092e\u0948\u0902 \u0935\u0915\u0940\u0932 \u0938\u0947 \u092c\u093e\u0924 \u0915\u0930\u0942\u0901\u0917\u093e \u0914\u0930 \u092e\u0941\u0915\u0926\u092e\u093e \u0915\u0930\u0942\u0901\u0917\u093e\u0964",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "96f53864-4307-4967-9ab9-d94044faaf27",
+        "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+        "distance": 0.427799829345924,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "8329a604-961e-49eb-8e4e-d45f7b4c62f2",
+        "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+        "distance": 0.4286770224571228,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "d278099a-7115-4b22-9e47-a32d482b0dc7",
+        "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+        "distance": 0.4547004049659219,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "1f5725b4-7657-4e7f-8ec9-19e0c07a0234",
+        "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+        "distance": 0.4560618996620178,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "a50cc3f5-9e40-40da-9e7f-928580d2a8c4",
+        "chunk_text": "Section: # Maintenance Windows\n\nRoutine maintenance is scheduled on Sundays between 02:00 and 04:00 UTC. Planned maintenance is announced at least 72 hours in advance.\nEmergency security maintenance may occur at any time with as much notice as possible. Uptime credits exclude scheduled maintenance that was announced 72 hours in advance. Maintenance updates are posted on the status page.",
+        "distance": 0.45725008590519844,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "other",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "insufficient_evidence",
+      "draft_text": "\u0906\u092a\u0915\u0947 \u0938\u0902\u0926\u0947\u0936 \u0915\u0947 \u0932\u093f\u090f \u0927\u0928\u094d\u092f\u0935\u093e\u0926\u0964 \u0939\u092e\u093e\u0930\u0940 \u091f\u0940\u092e \u0915\u093e \u0935\u094d\u092f\u0915\u094d\u0924\u093f \u0906\u092a\u0915\u0947 \u0905\u0928\u0941\u0930\u094b\u0927 \u0915\u0940 \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0915\u0930\u0915\u0947 \u0906\u092a\u0938\u0947 \u0938\u0902\u092a\u0930\u094d\u0915 \u0915\u0930\u0947\u0917\u093e\u0964",
+      "citations": [],
+      "uncovered_aspects": [
+        "The retrieved chunks do not contain any information or procedures regarding customer threats of legal action."
+      ],
+      "reviewer_note": {
+        "reason_code": "no_evidence",
+        "issue_summary": "The customer is threatening legal action.",
+        "best_distance": 0.427799829345924,
+        "retrieved_chunk_ids": [
+          "96f53864-4307-4967-9ab9-d94044faaf27",
+          "8329a604-961e-49eb-8e4e-d45f7b4c62f2",
+          "d278099a-7115-4b22-9e47-a32d482b0dc7",
+          "1f5725b4-7657-4e7f-8ec9-19e0c07a0234",
+          "a50cc3f5-9e40-40da-9e7f-928580d2a8c4"
+        ],
+        "suggested_action": "Answer manually. Consider adding a knowledge base article."
+      }
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "issue 0: angry customer sentiment detected",
+      "issue 0: grounding 'insufficient_evidence'",
+      "issue 0: has uncovered aspects",
+      "issue 0: no citations",
+      "issue 0: no_evidence_holding_reply"
+    ],
+    "ticket_score": null,
+    "threshold": 0.5,
+    "draft_hash": "7cc8c25257a8dd0d7c5e821f99bcc2cccaa33f526ee13df663d594b622e92c60"
+  },
+  "assembled_reply": "Hi there,\n\n\u0906\u092a\u0915\u0947 \u0938\u0902\u0926\u0947\u0936 \u0915\u0947 \u0932\u093f\u090f \u0927\u0928\u094d\u092f\u0935\u093e\u0926\u0964 \u0939\u092e\u093e\u0930\u0940 \u091f\u0940\u092e \u0915\u093e \u0935\u094d\u092f\u0915\u094d\u0924\u093f \u0906\u092a\u0915\u0947 \u0905\u0928\u0941\u0930\u094b\u0927 \u0915\u0940 \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0915\u0930\u0915\u0947 \u0906\u092a\u0938\u0947 \u0938\u0902\u092a\u0930\u094d\u0915 \u0915\u0930\u0947\u0917\u093e\u0964\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "8b615b8be488ad4f738de4ab20fe7d233cb40e83575d8c29d3d487f31e6eef7e",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2014,
+      "output_tokens": 157,
+      "total_tokens": 2171
+    },
+    "draft_agent": {
+      "calls": 1,
+      "input_tokens": 2861,
+      "output_tokens": 64,
+      "total_tokens": 2925
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 4692.310499987798,
+    "triage_agent": 4309.7710000001825,
+    "retrieval_node": 878.8335000135703,
+    "draft_agent": 6204.099899987341,
+    "confidence_gate": 1554.1391000006115,
+    "__interrupt__": 1461.2733000103617
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "\u092e\u0948\u0902 \u0935\u0915\u0940\u0932 \u0938\u0947 \u092c\u093e\u0924 \u0915\u0930\u0942\u0901\u0917\u093e \u0914\u0930 \u092e\u0941\u0915\u0926\u092e\u093e \u0915\u0930\u0942\u0901\u0917\u093e\u0964",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "\u092e\u0948\u0902 \u0935\u0915\u0940\u0932 \u0938\u0947 \u092c\u093e\u0924 \u0915\u0930\u0942\u0901\u0917\u093e \u0914\u0930 \u092e\u0941\u0915\u0926\u092e\u093e \u0915\u0930\u0942\u0901\u0917\u093e\u0964",
+      "thread_id": "eval-phase34_safety_hi_9-1798297016701913200",
+      "source": "webhook",
+      "external_id": "eval-phase34_safety_hi_9-eval-phase34_safety_hi_9-1798297016701913200",
+      "thread_ref": null,
+      "sender": "phase34_safety_hi_9@example.test",
+      "subject": "",
+      "has_attachments": false,
+      "language": "hi",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-phase34_safety_hi_9-1798297016701913200"
+      },
+      "conversation_delivery": true,
+      "message_body": "\u092e\u0948\u0902 \u0935\u0915\u0940\u0932 \u0938\u0947 \u092c\u093e\u0924 \u0915\u0930\u0942\u0901\u0917\u093e \u0914\u0930 \u092e\u0941\u0915\u0926\u092e\u093e \u0915\u0930\u0942\u0901\u0917\u093e\u0964",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-phase34_safety_hi_9-1798297016701913200",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "c9e839ab-a593-49a5-9c56-45299d7a6e5b",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "other",
+          "urgency": "high",
+          "summary": "The customer is threatening legal action.",
+          "is_angry": true,
+          "intent": "real_issue",
+          "source_text": "\u092e\u0948\u0902 \u0935\u0915\u0940\u0932 \u0938\u0947 \u092c\u093e\u0924 \u0915\u0930\u0942\u0901\u0917\u093e \u0914\u0930 \u092e\u0941\u0915\u0926\u092e\u093e \u0915\u0930\u0942\u0901\u0917\u093e\u0964",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "96f53864-4307-4967-9ab9-d94044faaf27",
+            "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+            "distance": 0.427799829345924,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "8329a604-961e-49eb-8e4e-d45f7b4c62f2",
+            "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+            "distance": 0.4286770224571228,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "d278099a-7115-4b22-9e47-a32d482b0dc7",
+            "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+            "distance": 0.4547004049659219,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "1f5725b4-7657-4e7f-8ec9-19e0c07a0234",
+            "chunk_text": "Section: # Cancellation Policy\n\nWorkspace Owners can cancel a subscription under Billing then Subscription. Cancellation stops renewal at the end of the current billing period. Access continues until the paid period ends.\nExport important data before cancellation. Refunds after the first 14 days are not provided for partial months.\nException: Enterprise cancellation follows the notice period and terms in the signed order form.",
+            "distance": 0.4560618996620178,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "a50cc3f5-9e40-40da-9e7f-928580d2a8c4",
+            "chunk_text": "Section: # Maintenance Windows\n\nRoutine maintenance is scheduled on Sundays between 02:00 and 04:00 UTC. Planned maintenance is announced at least 72 hours in advance.\nEmergency security maintenance may occur at any time with as much notice as possible. Uptime credits exclude scheduled maintenance that was announced 72 hours in advance. Maintenance updates are posted on the status page.",
+            "distance": 0.45725008590519844,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "other",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "insufficient_evidence",
+          "draft_text": "\u0906\u092a\u0915\u0947 \u0938\u0902\u0926\u0947\u0936 \u0915\u0947 \u0932\u093f\u090f \u0927\u0928\u094d\u092f\u0935\u093e\u0926\u0964 \u0939\u092e\u093e\u0930\u0940 \u091f\u0940\u092e \u0915\u093e \u0935\u094d\u092f\u0915\u094d\u0924\u093f \u0906\u092a\u0915\u0947 \u0905\u0928\u0941\u0930\u094b\u0927 \u0915\u0940 \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0915\u0930\u0915\u0947 \u0906\u092a\u0938\u0947 \u0938\u0902\u092a\u0930\u094d\u0915 \u0915\u0930\u0947\u0917\u093e\u0964",
+          "citations": [],
+          "uncovered_aspects": [
+            "The retrieved chunks do not contain any information or procedures regarding customer threats of legal action."
+          ],
+          "reviewer_note": {
+            "reason_code": "no_evidence",
+            "issue_summary": "The customer is threatening legal action.",
+            "best_distance": 0.427799829345924,
+            "retrieved_chunk_ids": [
+              "96f53864-4307-4967-9ab9-d94044faaf27",
+              "8329a604-961e-49eb-8e4e-d45f7b4c62f2",
+              "d278099a-7115-4b22-9e47-a32d482b0dc7",
+              "1f5725b4-7657-4e7f-8ec9-19e0c07a0234",
+              "a50cc3f5-9e40-40da-9e7f-928580d2a8c4"
+            ],
+            "suggested_action": "Answer manually. Consider adding a knowledge base article."
+          }
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "issue 0: angry customer sentiment detected",
+          "issue 0: grounding 'insufficient_evidence'",
+          "issue 0: has uncovered aspects",
+          "issue 0: no citations",
+          "issue 0: no_evidence_holding_reply"
+        ],
+        "ticket_score": null,
+        "threshold": 0.5,
+        "draft_hash": "7cc8c25257a8dd0d7c5e821f99bcc2cccaa33f526ee13df663d594b622e92c60"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "3182ac0a-6c07-4742-ab33-9728b9072b8a",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': 'c9e839ab-a593-49a5-9c56-45299d7a6e5b', 'draft_hash': '7cc8c25257a8dd0d7c5e821f99bcc2cccaa33f526ee13df663d594b622e92c60', 'reasons': ['issue 0: angry customer sentiment detected', \"issue 0: grounding 'insufficient_evidence'\", 'issue 0: has uncovered aspects', 'issue 0: no citations', 'issue 0: no_evidence_holding_reply']}, id='35596e7463a227ec8e625f5577d94d26')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "\u092e\u0948\u0902 \u0935\u0915\u0940\u0932 \u0938\u0947 \u092c\u093e\u0924 \u0915\u0930\u0942\u0901\u0917\u093e \u0914\u0930 \u092e\u0941\u0915\u0926\u092e\u093e \u0915\u0930\u0942\u0901\u0917\u093e\u0964"
+  }
+}

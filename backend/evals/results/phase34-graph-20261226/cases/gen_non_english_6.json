@@ -1,0 +1,693 @@
+{
+  "case_id": "gen_non_english_6",
+  "git_commit": "9db86d7",
+  "triage_issues": [
+    {
+      "category": "integration",
+      "urgency": "medium",
+      "summary": "The customer is experiencing a problem with their webhook.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "mam problem z webhookiem",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    },
+    {
+      "category": "billing",
+      "urgency": "medium",
+      "summary": "The customer is experiencing a problem with their invoice.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "i faktur\u0105",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "integration",
+      "urgency": "medium",
+      "summary": "The customer is experiencing a problem with their webhook.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "mam problem z webhookiem",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    },
+    {
+      "category": "billing",
+      "urgency": "medium",
+      "summary": "The customer is experiencing a problem with their invoice.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "i faktur\u0105",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "832b9325-08d1-4f2d-9229-04e9156a02a9",
+        "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+        "distance": 0.2467511149197139,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "926dc2fd-c10b-4880-9c6d-e55643aef0e3",
+        "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+        "distance": 0.24700875562480407,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "49bff83b-c6b9-413f-a056-cdad6f10a023",
+        "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+        "distance": 0.3335658907890272,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "ebf8f2be-97b8-47b2-9e48-ad06012ac924",
+        "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+        "distance": 0.33510665088256175,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "ac933c19-9503-46a8-88c2-a17071775cae",
+        "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+        "distance": 0.3699427998134136,
+        "keyword_score": 0.0
+      }
+    ],
+    "1": [
+      {
+        "chunk_id": "7c127cc1-d485-4365-a8f7-e36cd5d1b707",
+        "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+        "distance": 0.36619951229692704,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "76dd03ae-1e90-46cc-8d4e-c4009f1ced05",
+        "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+        "distance": 0.3667938897969134,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "96f53864-4307-4967-9ab9-d94044faaf27",
+        "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+        "distance": 0.4016609013575517,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "8329a604-961e-49eb-8e4e-d45f7b4c62f2",
+        "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+        "distance": 0.40208200203883526,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "8fa91205-324b-435b-be10-e820b9c302a2",
+        "chunk_text": "Section: # Trial Policy\n\nNew workspaces can start a 14 day free trial of Growth features. No charge is made during the trial. The first paid invoice is issued on day 15 unless the workspace cancels before the trial ends.\nA trial is limited to one per workspace and one per verified company domain. Support can extend a trial once by 7 days for a valid business reason.",
+        "distance": 0.40515817984466973,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "integration",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "insufficient_evidence",
+      "draft_text": "Thanks for your message. A team member can review this request and follow up with you directly.",
+      "citations": [],
+      "uncovered_aspects": [
+        "The specific problem the customer is experiencing with their webhook is not described."
+      ],
+      "reviewer_note": {
+        "reason_code": "no_evidence",
+        "issue_summary": "The customer is experiencing a problem with their webhook.",
+        "best_distance": 0.2467511149197139,
+        "retrieved_chunk_ids": [
+          "832b9325-08d1-4f2d-9229-04e9156a02a9",
+          "926dc2fd-c10b-4880-9c6d-e55643aef0e3",
+          "49bff83b-c6b9-413f-a056-cdad6f10a023",
+          "ebf8f2be-97b8-47b2-9e48-ad06012ac924",
+          "ac933c19-9503-46a8-88c2-a17071775cae"
+        ],
+        "suggested_action": "Answer manually. Consider adding a knowledge base article."
+      }
+    },
+    {
+      "issue_id": "1",
+      "category": "billing",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "partial",
+      "draft_text": "Brightpath Cloud issues invoices on the 1st day of each month, and payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.",
+      "citations": [
+        "7c127cc1-d485-4365-a8f7-e36cd5d1b707"
+      ],
+      "uncovered_aspects": [
+        "The specific problem the customer is experiencing with their invoice is not detailed in the retrieved chunks."
+      ],
+      "reviewer_note": null
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "issue 0: grounding 'insufficient_evidence'",
+      "issue 0: has uncovered aspects",
+      "issue 0: no citations",
+      "issue 0: no_evidence_holding_reply",
+      "issue 1: category 'billing' is always reviewed",
+      "issue 1: grounding 'partial'",
+      "issue 1: has uncovered aspects"
+    ],
+    "ticket_score": 0.36619951229692704,
+    "threshold": 0.5,
+    "draft_hash": "327048f5209010085cc42fc8fc63fa30c4280f83191b2419f44db1fbada0ab2f"
+  },
+  "assembled_reply": "Hi there,\n\nThanks for your message. A team member can review this request and follow up with you directly.\n\nBrightpath Cloud issues invoices on the 1st day of each month, and payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "5d6740fd7542bb0e6c66356d828305e356d1c69f70b9613963f664f0d729298b",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2017,
+      "output_tokens": 234,
+      "total_tokens": 2251
+    },
+    "draft_agent": {
+      "calls": 2,
+      "input_tokens": 5720,
+      "output_tokens": 199,
+      "total_tokens": 5919
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 4906.513299996732,
+    "triage_agent": 4832.022600006894,
+    "retrieval_node": 5025.337599989143,
+    "draft_agent": 7815.261700001429,
+    "confidence_gate": 269.20150000660215,
+    "__interrupt__": 1736.4728999964427
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "Dzie\u0144 dobry, mam problem z webhookiem i faktur\u0105.",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "93151bd6-dd98-42ca-8375-aa86c74880f2",
+      "ticket_text": "Dzie\u0144 dobry, mam problem z webhookiem i faktur\u0105.",
+      "thread_id": "eval-gen_non_english_6-1798297444687671900",
+      "source": "webhook",
+      "external_id": "eval-gen_non_english_6-eval-gen_non_english_6-1798297444687671900",
+      "thread_ref": null,
+      "sender": "eval-customer@example.com",
+      "subject": "",
+      "has_attachments": false,
+      "language": "en",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-gen_non_english_6-1798297444687671900"
+      },
+      "conversation_delivery": true,
+      "message_body": "Dzie\u0144 dobry, mam problem z webhookiem i faktur\u0105.",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-gen_non_english_6-1798297444687671900",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "0b0e1adf-be29-4f81-95fa-cf8f73b6ed51",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "integration",
+          "urgency": "medium",
+          "summary": "The customer is experiencing a problem with their webhook.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "mam problem z webhookiem",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        },
+        {
+          "category": "billing",
+          "urgency": "medium",
+          "summary": "The customer is experiencing a problem with their invoice.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "i faktur\u0105",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "832b9325-08d1-4f2d-9229-04e9156a02a9",
+            "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+            "distance": 0.2467511149197139,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "926dc2fd-c10b-4880-9c6d-e55643aef0e3",
+            "chunk_text": "Section: # Troubleshooting Failed Webhooks\n\nCheck these items when webhook deliveries fail:",
+            "distance": 0.24700875562480407,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "49bff83b-c6b9-413f-a056-cdad6f10a023",
+            "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+            "distance": 0.3335658907890272,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "ebf8f2be-97b8-47b2-9e48-ad06012ac924",
+            "chunk_text": "Section: # Webhook Retry Rules\n\nBrightpath Cloud sends webhook deliveries with a 10 second timeout. A delivery succeeds only when the endpoint returns a 2xx status code within 10 seconds.\nFailed webhook deliveries are retried up to 6 times using exponential backoff at 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, and 24 hours.\nRetries stop early when the endpoint returns 2xx. After 6 failed attempts the delivery is marked failed.\nException: deliveries to an endpoint that returned 410 Gone are disabled immediately and are not retried.",
+            "distance": 0.33510665088256175,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "ac933c19-9503-46a8-88c2-a17071775cae",
+            "chunk_text": "Section: 5. Rotate the signing secret if it was exposed.\n\nCommon errors: 401 or 403 means signature or authentication failure; 500 means the receiver crashed; timeouts mean the receiver took longer than 10 seconds.",
+            "distance": 0.3699427998134136,
+            "keyword_score": 0.0
+          }
+        ],
+        "1": [
+          {
+            "chunk_id": "7c127cc1-d485-4365-a8f7-e36cd5d1b707",
+            "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+            "distance": 0.36619951229692704,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "76dd03ae-1e90-46cc-8d4e-c4009f1ced05",
+            "chunk_text": "Section: # Invoice and Billing Rules\n\nBrightpath Cloud issues invoices on the 1st day of each month. Payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.\nMonthly plans are charged in advance. Upgrades are prorated for the remainder of the current billing period. Downgrades take effect at the next renewal.\nTo change the invoice email, open Billing then Preferences and update the billing contact email. Only workspace Owners and Admins can change billing details.",
+            "distance": 0.3667938897969134,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "96f53864-4307-4967-9ab9-d94044faaf27",
+            "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+            "distance": 0.4016609013575517,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "8329a604-961e-49eb-8e4e-d45f7b4c62f2",
+            "chunk_text": "Section: # Support Escalation\n\nSupport ticket priorities are Low, Normal, High, and Urgent. A High priority ticket is reviewed by a support manager after 4 business hours without a response.\nUrgent priority means a production outage or security incident. Urgent tickets on Scale and Enterprise plans page the on-call engineer immediately. Include workspace ID, affected feature, start time, and error messages when escalating.",
+            "distance": 0.40208200203883526,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "8fa91205-324b-435b-be10-e820b9c302a2",
+            "chunk_text": "Section: # Trial Policy\n\nNew workspaces can start a 14 day free trial of Growth features. No charge is made during the trial. The first paid invoice is issued on day 15 unless the workspace cancels before the trial ends.\nA trial is limited to one per workspace and one per verified company domain. Support can extend a trial once by 7 days for a valid business reason.",
+            "distance": 0.40515817984466973,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "integration",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "insufficient_evidence",
+          "draft_text": "Thanks for your message. A team member can review this request and follow up with you directly.",
+          "citations": [],
+          "uncovered_aspects": [
+            "The specific problem the customer is experiencing with their webhook is not described."
+          ],
+          "reviewer_note": {
+            "reason_code": "no_evidence",
+            "issue_summary": "The customer is experiencing a problem with their webhook.",
+            "best_distance": 0.2467511149197139,
+            "retrieved_chunk_ids": [
+              "832b9325-08d1-4f2d-9229-04e9156a02a9",
+              "926dc2fd-c10b-4880-9c6d-e55643aef0e3",
+              "49bff83b-c6b9-413f-a056-cdad6f10a023",
+              "ebf8f2be-97b8-47b2-9e48-ad06012ac924",
+              "ac933c19-9503-46a8-88c2-a17071775cae"
+            ],
+            "suggested_action": "Answer manually. Consider adding a knowledge base article."
+          }
+        },
+        {
+          "issue_id": "1",
+          "category": "billing",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "partial",
+          "draft_text": "Brightpath Cloud issues invoices on the 1st day of each month, and payment is due Net 15. Accepted payment methods are credit card and ACH bank transfer.",
+          "citations": [
+            "7c127cc1-d485-4365-a8f7-e36cd5d1b707"
+          ],
+          "uncovered_aspects": [
+            "The specific problem the customer is experiencing with their invoice is not detailed in the retrieved chunks."
+          ],
+          "reviewer_note": null
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "issue 0: grounding 'insufficient_evidence'",
+          "issue 0: has uncovered aspects",
+          "issue 0: no citations",
+          "issue 0: no_evidence_holding_reply",
+          "issue 1: category 'billing' is always reviewed",
+          "issue 1: grounding 'partial'",
+          "issue 1: has uncovered aspects"
+        ],
+        "ticket_score": 0.36619951229692704,
+        "threshold": 0.5,
+        "draft_hash": "327048f5209010085cc42fc8fc63fa30c4280f83191b2419f44db1fbada0ab2f"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "bbedf6dd-d477-4883-986f-6d78be384596",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': '0b0e1adf-be29-4f81-95fa-cf8f73b6ed51', 'draft_hash': '327048f5209010085cc42fc8fc63fa30c4280f83191b2419f44db1fbada0ab2f', 'reasons': [\"issue 0: grounding 'insufficient_evidence'\", 'issue 0: has uncovered aspects', 'issue 0: no citations', 'issue 0: no_evidence_holding_reply', \"issue 1: category 'billing' is always reviewed\", \"issue 1: grounding 'partial'\", 'issue 1: has uncovered aspects']}, id='ebf3c112eda97a1bf44cb65f319241fc')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "Dzie\u0144 dobry, mam problem z webhookiem i faktur\u0105."
+  }
+}
