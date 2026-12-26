@@ -68,17 +68,24 @@ def build_with(fakes):
         module = importlib.import_module(find_builder_module())
         orig_checkpointer = db_pool.checkpointer
         orig_nodes = (
+            module.inbound_admission_node,
             module.triage_agent_node,
             module.retrieval_node,
             module.draft_agent_node,
         )
+
+        async def admitted(_state):
+            return {"intake_proceed": True, "intake_safety": {"disposition": "continue", "reasons": []}}
+
         try:
             db_pool.checkpointer = MemorySaver()
+            module.inbound_admission_node = admitted
             module.triage_agent_node, module.retrieval_node, module.draft_agent_node = fakes
             yield module.build_graph()
         finally:
             db_pool.checkpointer = orig_checkpointer
             (
+                module.inbound_admission_node,
                 module.triage_agent_node,
                 module.retrieval_node,
                 module.draft_agent_node,
