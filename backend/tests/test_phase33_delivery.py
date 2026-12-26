@@ -530,7 +530,8 @@ async def test_unrelated_answer_forces_review_even_when_normal_gate_would_send(m
 
 @pytest.mark.asyncio
 async def test_failed_turn_redetects_null_message_before_send(conversation_db, monkeypatch):
-    from tools.database.conversations import persist_turn_language
+    import importlib
+    triage = importlib.import_module("graph.nodes.triage_agent_node")
     conn, tenant = conversation_db
     ticket = gmail(tenant, "recover-language").model_copy(update={"body": "Necesito ayuda con mi cuenta"})
     first_state = state_from(ticket)
@@ -544,7 +545,12 @@ async def test_failed_turn_redetects_null_message_before_send(conversation_db, m
     assert held["gate_decision"]["route"] == "human_review"
     recovered = await admit_delivery(state_from(ticket), TenantConfig())
     assert recovered[4] is True and recovered[2] == first[2] and recovered[3] > first[3]
-    state = {"ticket_id": recovered[0], "tenant_id": tenant, "turn_id": recovered[2], "turn_revision": recovered[3]}
-    assert await persist_turn_language(state, "es", False) == ("es", True)
+    state = {**state_from(ticket), "ticket_id": recovered[0], "tenant_id": tenant, "turn_id": recovered[2], "turn_revision": recovered[3], "intake_proceed": True}
+    monkeypatch.setattr(triage, "get_tenant_name", AsyncMock(return_value={"name": "Test"}))
+    monkeypatch.setattr(triage, "get_tenant_config", AsyncMock(return_value=TenantConfig()))
+    monkeypatch.setattr(triage, "rate_limited_ainvoke", AsyncMock(return_value=TriageAgentSchema(language="es", language_unsure=False, issues=[TicketIssue(category="usage", urgency="low", summary="Account help")])))
+    monkeypatch.setattr(triage, "persist_turn_issues", AsyncMock())
+    result = await triage.triage_agent_node(state)
+    assert result["language"] == "es" and result["language_unsure"] is False
     row = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE turn_id=%s", (first[2],)).fetchone()
     assert row == {"detected_language": "es", "language_confident": True}
