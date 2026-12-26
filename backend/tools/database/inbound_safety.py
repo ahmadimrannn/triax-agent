@@ -7,7 +7,8 @@ from datetime import timedelta
 
 from psycopg.types.json import Jsonb
 
-from graph.inbound_safety import MAX_TICKET_TEXT, PREVIEW_CHARS, classify_inbound, normalize_sender
+from graph.inbound_automation import classify_inbound
+from graph.inbound_safety import MAX_TICKET_TEXT, PREVIEW_CHARS, normalize_sender
 from tools import db_pool
 
 

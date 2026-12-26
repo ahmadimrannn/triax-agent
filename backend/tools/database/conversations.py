@@ -6,7 +6,8 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
-from graph.inbound_safety import MAX_TICKET_TEXT, PREVIEW_CHARS, classify_inbound, normalize_sender
+from graph.inbound_automation import classify_inbound
+from graph.inbound_safety import MAX_TICKET_TEXT, PREVIEW_CHARS, normalize_sender
 from tools import db_pool
 from tools.database.inbound_safety import _bounded, _key, _reserve_admission, reserve_send_attempt
 
@@ -154,8 +155,8 @@ async def admit_delivery(state, config):
                 )
                 revision = (await cur.fetchone())["revision"]
                 await cur.execute(
-                    "UPDATE tickets SET status = 'open', thread_id = %s WHERE id = %s",
-                    (state["thread_id"], duplicate["ticket_id"]),
+                    "UPDATE tickets SET status = 'open', thread_id = %s WHERE id = %s AND tenant_id = %s",
+                    (state["thread_id"], duplicate["ticket_id"], tenant_id),
                 )
                 return duplicate["ticket_id"], duplicate["safety"], duplicate["turn_id"], revision, True
             return duplicate["ticket_id"], {"disposition": "duplicate", "reasons": []}, None, None, False
@@ -203,7 +204,7 @@ async def admit_delivery(state, config):
             ticket_id = ticket["id"]
             if resolved and role == "customer" and safety["disposition"] in {"continue", "manual_review"}:
                 if ticket["resolved_at"] is not None and now - ticket["resolved_at"] >= REOPEN_WINDOW:
-                    await cur.execute("UPDATE tickets SET conversation_current = FALSE WHERE id = %s", (ticket_id,))
+                    await cur.execute("UPDATE tickets SET conversation_current = FALSE WHERE id = %s AND tenant_id = %s", (ticket_id, tenant_id))
                     ticket_id = await _create_ticket(
                         cur, state, scope, conversation, owner or sender, safety, status, ticket_id,
                     )
@@ -211,8 +212,8 @@ async def admit_delivery(state, config):
                 elif not proceed:
                     await cur.execute(
                         """UPDATE tickets SET status = 'needs_human_reply', intake_safety = %s, resolved_at = NULL
-                           WHERE id = %s""",
-                        (Jsonb(safety), ticket_id),
+                           WHERE id = %s AND tenant_id = %s""",
+                        (Jsonb(safety), ticket_id, tenant_id),
                     )
 
         turn_id = revision = None
@@ -248,9 +249,9 @@ async def admit_delivery(state, config):
                 """UPDATE tickets SET status = 'open', active_turn_id = %s, thread_id = %s,
                        body = %s, sender = %s, subject = %s, safety_sender = %s, intake_safety = %s,
                        last_error = NULL, resolved_at = NULL
-                   WHERE id = %s""",
+                   WHERE id = %s AND tenant_id = %s""",
                 (turn_id, state["thread_id"], state["ticket_text"][:MAX_TICKET_TEXT], state.get("sender"),
-                 state.get("subject"), owner or sender, Jsonb(safety), ticket_id),
+                 state.get("subject"), owner or sender, Jsonb(safety), ticket_id, tenant_id),
             )
 
         await cur.execute(
@@ -343,8 +344,8 @@ async def persist_turn_issues(state, primary, issues):
         if not await ticket.fetchone():
             return
         await conn.execute(
-            "UPDATE tickets SET category = %s, urgency = %s WHERE id = %s",
-            (primary["category"], primary["urgency"], ticket_id),
+            "UPDATE tickets SET category = %s, urgency = %s WHERE id = %s AND tenant_id = %s",
+            (primary["category"], primary["urgency"], ticket_id, tenant_id),
         )
         for index, issue in enumerate(issues):
             await conn.execute(
@@ -376,7 +377,7 @@ async def publish_turn_review(state, draft_hash):
                    processing_lease_until = NULL WHERE id = %s""",
             (draft_hash, state["turn_id"]),
         )
-        await conn.execute("UPDATE tickets SET status = 'draft_pending' WHERE id = %s", (state["ticket_id"],))
+        await conn.execute("UPDATE tickets SET status = 'draft_pending' WHERE id = %s AND tenant_id = %s", (state["ticket_id"], state["tenant_id"]))
         return "new"
 
 
@@ -459,7 +460,7 @@ async def end_turn_review(ticket_id, tenant_id, turn_id, revision, status=None):
             (status, turn_id, revision),
         )
         if status and await result.fetchone():
-            await conn.execute("UPDATE tickets SET status = %s WHERE id = %s", (status, ticket_id))
+            await conn.execute("UPDATE tickets SET status = %s WHERE id = %s AND tenant_id = %s", (status, ticket_id, tenant_id))
 
 
 async def fail_turn(ticket_id, tenant_id, turn_id, revision, error):
@@ -549,10 +550,10 @@ async def finish_turn_send(state, reply_text, provider_message_id, *, confirmed_
         await cur.execute(
             """UPDATE tickets SET status = %s, last_error = %s,
                    resolved_at = CASE WHEN %s THEN clock_timestamp() ELSE resolved_at END
-               WHERE id = %s AND active_turn_id = %s""",
+               WHERE id = %s AND active_turn_id = %s AND tenant_id = %s""",
             ("open" if waiting else delivered_status if provider_message_id else "send_failed",
              None if provider_message_id else "Provider delivery could not be confirmed.",
-             bool(provider_message_id and not waiting and delivered_status == "resolved"), ticket_id, turn_id),
+             bool(provider_message_id and not waiting and delivered_status == "resolved"), ticket_id, turn_id, tenant_id),
         )
         return True
 
@@ -628,8 +629,8 @@ async def record_turn_hold(state, reasons, *, manual=False):
                    || CASE WHEN %s THEN jsonb_build_object('send_retry_at',
                        (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '1 day') AT TIME ZONE 'UTC')
                       ELSE '{}'::jsonb END,
-                   status = CASE WHEN %s THEN 'needs_human_reply' ELSE status END WHERE id = %s""",
-            (Jsonb(reasons), "thread_reply_cap" in reasons, manual, state["ticket_id"]),
+                   status = CASE WHEN %s THEN 'needs_human_reply' ELSE status END WHERE id = %s AND tenant_id = %s""",
+            (Jsonb(reasons), "thread_reply_cap" in reasons, manual, state["ticket_id"], state["tenant_id"]),
         )
         if manual:
             await conn.execute(
