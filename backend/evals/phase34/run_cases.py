@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--tenant-slug", default="eval-brightpath")
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--case-id", action="append")
+    parser.add_argument("--session-c", action="store_true", help="Use the separately tracked Session C call caps")
     args = parser.parse_args()
     if not re.fullmatch(r"phase34-[a-zA-Z0-9_-]+", args.run_id):
         parser.error("run ID must start with phase34- and contain letters, numbers, underscores or hyphens")
@@ -59,7 +60,9 @@ def main():
     from evals.phase34.quota import PhaseQuotaManager
     from evals.phase34.score_saved import score_saved_cases
     install_eval_capture()
-    manager = PhaseQuotaManager(QuotaManager(reserve=0), RESULTS_DIR / ".phase34-quota.json")
+    quota_path = RESULTS_DIR / (".phase34-session-c-quota.json" if args.session_c else ".phase34-quota.json")
+    limits = {"chat_limit": 250, "embedding_limit": 150} if args.session_c else {}
+    manager = PhaseQuotaManager(QuotaManager(reserve=0), quota_path, **limits)
     reset_quota_manager(manager)
     try:
         print(f"Quota: {manager.snapshot()}")
