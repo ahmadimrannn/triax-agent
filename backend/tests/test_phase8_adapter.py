@@ -127,7 +127,9 @@ async def test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external
             "SELECT source, external_id, thread_ref FROM tickets WHERE id = %s",
             (created_ticket_id,),
         )
-        assert row == {"source": "webhook", "external_id": external_id, "thread_ref": "thread-test-1"}
+        from tools.database.inbound_safety import _key
+        stored_id = _key(_key("webhook", ""), external_id)
+        assert row == {"source": "webhook", "external_id": stored_id, "thread_ref": "thread-test-1"}
 
         # Inserting the same (tenant_id, source, external_id) twice must be rejected by Postgres.
         with pytest.raises(psycopg.errors.UniqueViolation):
@@ -137,7 +139,7 @@ async def test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external
                 category="usage",
                 urgency="low",
                 source="webhook",
-                external_id=external_id,
+                external_id=stored_id,
                 thread_ref="thread-test-1",
             )
     finally:

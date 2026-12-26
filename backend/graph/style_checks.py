@@ -3,6 +3,8 @@
 import re
 import unicodedata
 
+from graph.body_formality import formality_mismatch, formality_missing
+
 
 def _words(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).casefold()
@@ -24,6 +26,10 @@ def style_violations(reply: str, language: str, config: dict, *, greeting: str, 
         reasons.append("banned_word")
     if any(line not in reply for line in style.get("required_lines", [])):
         reasons.append("missing_required_line")
+    if formality_mismatch(body if body is not None else reply, language, config.get("formality", "neutral")):
+        reasons.append("formality_mismatch")
+    if formality_missing(body if body is not None else reply, language, config.get("formality", "neutral")):
+        reasons.append("formality_missing")
     if language in {"ur", "hi"}:
         text = body if body is not None else reply
         letters = [char for char in text if char.isalpha()]

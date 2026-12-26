@@ -2,7 +2,7 @@ import logging
 
 from graph.assembler import assemble_ticket_reply, customer_name, retrieved_evidence
 from graph.gate import verify_approval
-from graph.language import non_english_send_hold
+from graph.language import latin_language_conflict, non_english_send_hold
 from graph.inbound_safety import unsafe_reply_reasons
 from graph.state.state import AgentState
 from integrations.base import NormalizedTicket
@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 async def auto_send_node(state: AgentState):
     verify_approval(state)
+
+    if latin_language_conflict(state.get("message_body") or state.get("ticket_text") or "", state.get("language")):
+        return {"outbound_blocked": "language_unsure", "outbound_sent": False}
 
     if non_english_send_hold(state.get("message_body") or state.get("ticket_text") or "", state.get("language"),
                              state.get("tenant_config") or {}):

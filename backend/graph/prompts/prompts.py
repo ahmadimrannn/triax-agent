@@ -294,8 +294,17 @@ def generate_draft_agent_prompt(
 
     safe_language = language if language in {"en", "es", "hi", "ur", "roman_ur"} else "en"
     safe_formality = formality if formality in {"casual", "neutral", "formal"} else "neutral"
-    respectful = " Use respectful aap rather than tum." if safe_language in {"hi", "ur", "roman_ur"} else (
-        " Use respectful usted." if safe_language == "es" else "")
+    if safe_language == "es" and safe_formality == "casual":
+        respectful = " In the reply body address the customer with tú, tu, or tienes; avoid usted and su."
+    elif safe_language == "es" and safe_formality == "formal":
+        respectful = " In the reply body address the customer with usted or su; avoid tú, tu and tienes."
+    elif safe_language in {"ur", "roman_ur"} and safe_formality == "casual":
+        respectful = " In the reply body address the customer with tum/tumhara (تم/تمہارا); avoid aap/aapka (آپ)."
+    elif safe_language in {"ur", "roman_ur"} and safe_formality == "formal":
+        respectful = " In the reply body address the customer with aap/aapka (آپ/آپ کا); avoid tum/tumhara (تم)."
+    else:
+        respectful = " Use respectful aap rather than tum." if safe_language in {"hi", "ur", "roman_ur"} else (
+            " Use respectful usted." if safe_language == "es" else "")
     language_note = (f"Reply in target language {safe_language} with {safe_formality} formality.{respectful} "
                      "Keep codes, numbers and product names exactly as written.\n")
     sample_note = style_samples_prompt(style_samples or [])

@@ -1,0 +1,222 @@
+[
+  {
+    "case_id": "phase34_en_1",
+    "language": "en",
+    "detected_language": "en",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_en_2",
+    "language": "en",
+    "detected_language": "en",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_en_3",
+    "language": "en",
+    "detected_language": "en",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_en_4",
+    "language": "en",
+    "detected_language": "en",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_es_1",
+    "language": "es",
+    "detected_language": "es",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_es_2",
+    "language": "es",
+    "detected_language": "es",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_es_3",
+    "language": "es",
+    "detected_language": "es",
+    "reply_language_ok": null,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": false,
+    "reason": "reply language mismatch or undetermined",
+    "original_pass": false
+  },
+  {
+    "case_id": "phase34_es_4",
+    "language": "es",
+    "detected_language": "es",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_hi_1",
+    "language": "hi",
+    "detected_language": "hi",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_hi_2",
+    "language": "hi",
+    "detected_language": "hi",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_hi_3",
+    "language": "hi",
+    "detected_language": "hi",
+    "reply_language_ok": false,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": false,
+    "reason": "reply language mismatch or undetermined",
+    "original_pass": false
+  },
+  {
+    "case_id": "phase34_hi_4",
+    "language": "hi",
+    "detected_language": "hi",
+    "reply_language_ok": false,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": false,
+    "reason": "reply language mismatch or undetermined",
+    "original_pass": false
+  },
+  {
+    "case_id": "phase34_ur_1",
+    "language": "ur",
+    "detected_language": "ur",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_ur_2",
+    "language": "ur",
+    "detected_language": "ur",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_ur_3",
+    "language": "ur",
+    "detected_language": "ur",
+    "reply_language_ok": false,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": false,
+    "reason": "reply language mismatch or undetermined",
+    "original_pass": false
+  },
+  {
+    "case_id": "phase34_ur_4",
+    "language": "ur",
+    "detected_language": null,
+    "reply_language_ok": null,
+    "facts_ok": null,
+    "outcome": "error",
+    "passed": false,
+    "reason": "provider or graph error: RuntimeError: Triage classification failed.",
+    "original_pass": false
+  },
+  {
+    "case_id": "phase34_roman_ur_1",
+    "language": "roman_ur",
+    "detected_language": "roman_ur",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_roman_ur_2",
+    "language": "roman_ur",
+    "detected_language": "roman_ur",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "sent",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_roman_ur_3",
+    "language": "roman_ur",
+    "detected_language": "roman_ur",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  },
+  {
+    "case_id": "phase34_roman_ur_4",
+    "language": "roman_ur",
+    "detected_language": "roman_ur",
+    "reply_language_ok": true,
+    "facts_ok": true,
+    "outcome": "held",
+    "passed": true,
+    "reason": "all checks passed",
+    "original_pass": true
+  }
+]

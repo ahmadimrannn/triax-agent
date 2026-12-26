@@ -1,0 +1,195 @@
+{
+  "case_id": "phase34_ur_2",
+  "language": "ur",
+  "ticket": "API میں HTTP 429 کی خرابی کے بعد کیا ہوتا ہے؟",
+  "attempts": {
+    "initial_formal": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "جب کوئی کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API HTTP 429 ریٹرن کرتا ہے جس کے ساتھ Retry-After ہیڈر ہوتا ہے۔ اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کریں۔",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8",
+          "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "جب کوئی کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API HTTP 429 ریٹرن کرتا ہے جس کے ساتھ Retry-After ہیڈر ہوتا ہے۔ اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کریں۔",
+      "counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 0
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8",
+        "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+      ],
+      "invalid_citations": [],
+      "previous_overlapping_counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 0
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 0
+        }
+      }
+    },
+    "initial_casual": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "جب کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API HTTP 429 ریٹرن کرتا ہے جس کے ساتھ Retry-After ہیڈر ہوتا ہے۔ اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کریں۔",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8",
+          "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "جب کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API HTTP 429 ریٹرن کرتا ہے جس کے ساتھ Retry-After ہیڈر ہوتا ہے۔ اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کریں۔",
+      "counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 0
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8",
+        "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+      ],
+      "invalid_citations": [],
+      "previous_overlapping_counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 0
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 0
+        }
+      }
+    },
+    "retry_formal": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "جب آپ کا کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API ایک HTTP 429 خرابی کا کوڈ اور Retry-After ہیڈر واپس کرتا ہے۔ آپ کو اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی چاہیے۔",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "جب آپ کا کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API ایک HTTP 429 خرابی کا کوڈ اور Retry-After ہیڈر واپس کرتا ہے۔ آپ کو اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی چاہیے۔",
+      "counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 1,
+          "آپکا": 0,
+          "آپ": 1
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 0
+        }
+      },
+      "passed": true,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": [],
+      "previous_overlapping_counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 1,
+          "آپکا": 0,
+          "آپ": 2
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 0
+        }
+      }
+    },
+    "retry_casual": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "جب تم حد سے تجاوز کرتے ہو تو API ایک HTTP 429 واپس کرتا ہے جس میں Retry-After ہیڈر ہوتا ہے۔ اس ہیڈر میں موجود سیکنڈز کے بعد دوبارہ کوشش کرو۔",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "جب تم حد سے تجاوز کرتے ہو تو API ایک HTTP 429 واپس کرتا ہے جس میں Retry-After ہیڈر ہوتا ہے۔ اس ہیڈر میں موجود سیکنڈز کے بعد دوبارہ کوشش کرو۔",
+      "counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 0
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 1
+        }
+      },
+      "passed": true,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": [],
+      "previous_overlapping_counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 0
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 1
+        }
+      }
+    }
+  }
+}

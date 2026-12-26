@@ -255,7 +255,9 @@ async def test_bot_message_ignored(monkeypatch):
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await _post(client, _message_payload(team_id, bot_id="B123"))
             assert resp.status_code == 200
-        assert await db_pool.fetch_all("SELECT id FROM jobs WHERE tenant_id = %s", (tenant_id,)) == []
+        jobs = await db_pool.fetch_all("SELECT payload FROM jobs WHERE tenant_id = %s", (tenant_id,))
+        assert len(jobs) == 1
+        assert "automated_reply" in jobs[0]["payload"]["safety_flags"]
     finally:
         await _cleanup([tenant_id])
         await db_pool.close_db_pool()
@@ -288,7 +290,9 @@ async def test_thread_reply_ignored(monkeypatch):
             payload = _message_payload(team_id, thread_ts="1700000000.000001", ts="1700000013.000100")
             resp = await _post(client, payload)
             assert resp.status_code == 200
-        assert await db_pool.fetch_all("SELECT id FROM jobs WHERE tenant_id = %s", (tenant_id,)) == []
+        jobs = await db_pool.fetch_all("SELECT payload FROM jobs WHERE tenant_id = %s", (tenant_id,))
+        assert len(jobs) == 1
+        assert jobs[0]["payload"]["thread_ts"] == "1700000000.000001"
     finally:
         await _cleanup([tenant_id])
         await db_pool.close_db_pool()

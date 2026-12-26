@@ -121,7 +121,7 @@ async def confirm_delivery(ticket_id, tenant_id, turn_id, provider_message_id, r
 
 async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
     from graph.assembler import assemble_ticket_reply, customer_name
-    from graph.language import non_english_send_hold
+    from graph.language import latin_language_conflict, non_english_send_hold
     claim = await find_unconfirmed_delivery(ticket_id, tenant_id, turn_id)
     route = claim["delivery_route"] if claim else {}
     source = route.get("source")
@@ -131,6 +131,8 @@ async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
     if cfg.mode == "shadow":
         return {"sent": False, "reason": "shadow_mode"}
     if not cfg.auto_send_non_english and not claim.get("trigger_message_body"):
+        return {"sent": False, "reason": "language_unsure"}
+    if latin_language_conflict(claim.get("trigger_message_body") or "", route.get("language")):
         return {"sent": False, "reason": "language_unsure"}
     if non_english_send_hold(claim.get("trigger_message_body") or "", route.get("language"), cfg.model_dump()):
         return {"sent": False, "reason": "non_english_review_only"}
