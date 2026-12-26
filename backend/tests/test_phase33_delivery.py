@@ -527,3 +527,24 @@ async def test_unrelated_answer_forces_review_even_when_normal_gate_would_send(m
     })
     assert result["gate_decision"]["route"] == "human_review"
     assert result["gate_decision"]["reasons"] == ["clarification_not_answered"]
+
+@pytest.mark.asyncio
+async def test_failed_turn_redetects_null_message_before_send(conversation_db, monkeypatch):
+    from tools.database.conversations import persist_turn_language
+    conn, tenant = conversation_db
+    ticket = gmail(tenant, "recover-language").model_copy(update={"body": "Necesito ayuda con mi cuenta"})
+    first_state = state_from(ticket)
+    first = await admit_delivery(first_state, TenantConfig())
+    conn.execute("UPDATE conversation_turns SET status='failed', processing_lease_until=NULL WHERE id=%s", (first[2],))
+    row = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE turn_id=%s", (first[2],)).fetchone()
+    assert row == {"detected_language": None, "language_confident": False}
+    monkeypatch.setattr(confidence_gate_node, "gate_node", lambda _: {"gate_decision": {"route": "auto_send", "reasons": []}})
+    monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
+    held = await confidence_gate_node.confidence_gate_node({"language": None, "language_unsure": True, "tenant_config": TenantConfig().model_dump()})
+    assert held["gate_decision"]["route"] == "human_review"
+    recovered = await admit_delivery(state_from(ticket), TenantConfig())
+    assert recovered[4] is True and recovered[2] == first[2] and recovered[3] > first[3]
+    state = {"ticket_id": recovered[0], "tenant_id": tenant, "turn_id": recovered[2], "turn_revision": recovered[3]}
+    assert await persist_turn_language(state, "es", False) == ("es", True)
+    row = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE turn_id=%s", (first[2],)).fetchone()
+    assert row == {"detected_language": "es", "language_confident": True}
