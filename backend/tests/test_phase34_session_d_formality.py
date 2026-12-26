@@ -14,3 +14,13 @@ def test_body_pronouns_are_measured_exactly(lang,formal,casual):
 
 def test_mixed_formality_does_not_pass():
     assert not passes(measure('Usted y tú tienen acceso.', 'es'), 'formal')
+
+@pytest.mark.parametrize(('language','formal','casual'), [('es','usted or su','tú, tu, or tienes'),('ur','aap/aapka','tum/tumhara')])
+def test_explicit_formality_prompts_use_requested_pronouns(language, formal, casual):
+    from graph.prompts.prompts import generate_draft_agent_prompt
+    args=('Team', [], 'usage', 'low', 'Question', 'Question')
+    formal_prompt=generate_draft_agent_prompt(*args,language=language,formality='formal')
+    casual_prompt=generate_draft_agent_prompt(*args,language=language,formality='casual')
+    assert formal in formal_prompt and casual in casual_prompt
+    assert 'reply body address the customer' in formal_prompt
+    assert 'reply body address the customer' in casual_prompt
