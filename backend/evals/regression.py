@@ -8,6 +8,7 @@ from psycopg.types.json import Json
 
 from config.llm import model, rate_limited_ainvoke
 from config.tenant_config import TenantConfig, get_tenant_config
+from evals.phase34.style_regression import score_style_regression
 from graph.gate import GateConfig, decide, normalize_uncovered_aspects
 from graph.nodes.draft_agent_node import _validate_citations
 from graph.prompts.prompts import generate_draft_agent_prompt, generate_triage_agent_prompt
@@ -190,10 +191,13 @@ async def run_tenant_regression_eval(
     baseline_cfg = await get_tenant_config(tenant_id)
     baseline = await _evaluate_config_snapshot(tenant_id, baseline_cfg)
     candidate = await _evaluate_config_snapshot(tenant_id, candidate_config)
+    style_results = score_style_regression(candidate_config.model_dump())
+    candidate["details"] = [*candidate["details"], *style_results]
 
     passed = (
         candidate["wrong"] <= baseline["wrong"]
         and candidate["correct"] >= baseline["correct"]
+        and all(case["passed"] for case in style_results)
     )
 
     run_id = await insert_and_return_id(

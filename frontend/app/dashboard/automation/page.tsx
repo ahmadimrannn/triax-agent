@@ -31,6 +31,8 @@ export default function AutomationPage() {
   const [newCategory, setNewCategory] = useState("");
   const [vipText, setVipText] = useState<string | null>(null);
   const [keywordText, setKeywordText] = useState<string | null>(null);
+  const [bannedText, setBannedText] = useState<string | null>(null);
+  const [sampleText, setSampleText] = useState<string | null>(null);
   const [evalFeedback, setEvalFeedback] = useState<{
     passed: boolean;
     message: string;
@@ -40,7 +42,7 @@ export default function AutomationPage() {
   const draft = edits ?? cfgQuery.data ?? null;
 
   const isDirty =
-    vipText !== null || keywordText !== null ||
+    vipText !== null || keywordText !== null || bannedText !== null || sampleText !== null ||
     (Boolean(edits && cfgQuery.data) &&
     JSON.stringify(edits) !== JSON.stringify(cfgQuery.data));
 
@@ -80,10 +82,14 @@ export default function AutomationPage() {
         ...draft,
         ...(vipText !== null ? { vip_senders: list(vipText) } : {}),
         ...(keywordText !== null ? { escalation_keywords: list(keywordText) } : {}),
+        ...(bannedText !== null ? { banned_words: list(bannedText) } : {}),
+        ...(sampleText !== null ? { style_samples: sampleText.split("\n").map((value) => value.trim()).filter(Boolean) } : {}),
       });
       setEdits(null);
       setVipText(null);
       setKeywordText(null);
+      setBannedText(null);
+      setSampleText(null);
       setEvalFeedback({
         passed: true,
         message: `Saved! Eval passed (${res.eval_run.candidate_correct} correct, ${res.eval_run.candidate_wrong} wrong).`,
@@ -127,6 +133,81 @@ export default function AutomationPage() {
         <Skeleton className="h-96 rounded-xl" />
       ) : (
         <form onSubmit={handleSave} className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Language and brand voice</CardTitle>
+              <CardDescription>Each enabled language needs a greeting, sign-off and required lines.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Alert>
+                <AlertTriangle className="size-4" aria-hidden="true" />
+                <AlertTitle>Non-English replies require review</AlertTitle>
+                <AlertDescription>
+                  Non-English auto-send is off by default. Enable the setting below to request it; replies remain review-only until the language safety checks are complete.
+                  <label className="mt-2 flex items-center gap-2">
+                    <input type="checkbox" checked={draft.auto_send_non_english} onChange={(e) => setEdits({ ...draft, auto_send_non_english: e.target.checked })} />
+                    Enable non-English auto-send when available
+                  </label>
+                </AlertDescription>
+              </Alert>
+              <fieldset className="flex flex-wrap gap-4"><legend>Enabled languages</legend>
+                {["en", "es", "hi", "ur", "roman_ur"].map((lang) => (
+                  <label key={lang} className="flex items-center gap-1">
+                    <input type="checkbox" checked={draft.enabled_languages.includes(lang)} onChange={(e) => {
+                      const enabled = e.target.checked ? [...draft.enabled_languages, lang] : draft.enabled_languages.filter((x) => x !== lang);
+                      const styles = { ...draft.language_styles };
+                      if (!styles[lang]) styles[lang] = { greeting: "", greeting_no_name: "", sign_off: "", sign_off_no_name: "", required_lines: [] };
+                      setEdits({ ...draft, enabled_languages: enabled, language_styles: styles });
+                    }} />{lang}
+                  </label>
+                ))}
+              </fieldset>
+              <label className="block">Knowledge base language
+                <select className="ml-2 rounded border p-1" value={draft.kb_language} onChange={(e) => setEdits({ ...draft, kb_language: e.target.value })}>
+                  {["en", "es", "hi", "ur", "roman_ur"].map((lang) => <option key={lang}>{lang}</option>)}
+                </select>
+              </label>
+              <label className="block">Tone
+                <select className="ml-2 rounded border p-1" value={draft.tone || "professional"} onChange={(e) => setEdits({ ...draft, tone: e.target.value })}>
+                  {["friendly", "professional", "warm", "direct"].map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>
+              <label className="block">Formality
+                <select className="ml-2 rounded border p-1" value={draft.formality} onChange={(e) => setEdits({ ...draft, formality: e.target.value })}>
+                  {["casual", "neutral", "formal"].map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>
+              {draft.enabled_languages.map((lang) => {
+                const style = draft.language_styles[lang];
+                if (!style) return null;
+                return <fieldset key={lang} className="space-y-2 rounded border p-3"><legend>{lang} style</legend>
+                  {(["greeting", "greeting_no_name", "sign_off", "sign_off_no_name"] as const).map((field) => (
+                    <label key={field} className="block">{field.replaceAll("_", " ")}
+                      <Input required value={style[field]} onChange={(e) => setEdits({ ...draft, language_styles: { ...draft.language_styles, [lang]: { ...style, [field]: e.target.value } } })} />
+                    </label>
+                  ))}
+                  <label className="block">Required lines, one per line
+                    <textarea className="w-full rounded border p-2" value={style.required_lines.join("\n")} onChange={(e) => setEdits({ ...draft, language_styles: { ...draft.language_styles, [lang]: { ...style, required_lines: e.target.value.split("\n") } } })} />
+                  </label>
+                  {(["greeting", "out_of_scope", "clarifying_question", "rejected_issue_line"] as const).map((kind) => (
+                    <label key={kind} className="block">Optional {kind.replaceAll("_", " ")} reply override
+                      <Input value={draft.language_template_overrides?.[lang]?.[kind] ?? ""} onChange={(e) => setEdits({ ...draft, language_template_overrides: { ...draft.language_template_overrides, [lang]: { ...draft.language_template_overrides?.[lang], [kind]: e.target.value } } })} />
+                    </label>
+                  ))}
+                </fieldset>;
+              })}
+              <label className="block">Maximum reply words
+                <Input type="number" min={1} max={5000} value={draft.max_reply_words} onChange={(e) => setEdits({ ...draft, max_reply_words: Number(e.target.value) })} />
+              </label>
+              <label className="block">Banned words or phrases, separated by commas
+                <Input value={bannedText ?? draft.banned_words.join(", ")} onChange={(e) => setBannedText(e.target.value)} />
+              </label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={draft.emoji_allowed} onChange={(e) => setEdits({ ...draft, emoji_allowed: e.target.checked })} />Allow emoji</label>
+              <label className="block">Style samples, one per line (up to five)
+                <textarea className="w-full rounded border p-2" value={sampleText ?? draft.style_samples.join("\n")} onChange={(e) => setSampleText(e.target.value)} />
+              </label>
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle>Inbound escalation</CardTitle>
