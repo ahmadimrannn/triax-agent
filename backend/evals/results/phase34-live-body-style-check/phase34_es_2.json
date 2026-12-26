@@ -1,0 +1,61 @@
+{
+  "case_id": "phase34_es_2",
+  "language": "es",
+  "ticket": "¿Qué ocurre después de un error HTTP 429 de la API?",
+  "attempts": {
+    "initial_formal": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "Cuando un cliente supera el límite por minuto, la API devuelve el código HTTP 429 con un encabezado Retry-After. Debe reintentar la operación después del número de segundos indicado en dicho encabezado.",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "Cuando un cliente supera el límite por minuto, la API devuelve el código HTTP 429 con un encabezado Retry-After. Debe reintentar la operación después del número de segundos indicado en dicho encabezado.",
+      "counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": []
+    },
+    "initial_casual": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "Cuando excedes el límite por minuto, la API devuelve el código HTTP 429 con una cabecera Retry-After, y debes reintentar después del número de segundos que indica esa cabecera.",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "Cuando excedes el límite por minuto, la API devuelve el código HTTP 429 con una cabecera Retry-After, y debes reintentar después del número de segundos que indica esa cabecera.",
+      "counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": []
+    }
+  }
+}

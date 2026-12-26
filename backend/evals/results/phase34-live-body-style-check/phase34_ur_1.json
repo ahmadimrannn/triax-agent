@@ -1,0 +1,69 @@
+{
+  "case_id": "phase34_ur_1",
+  "language": "ur",
+  "ticket": "Growth پلان کی فی منٹ API حد کیا ہے؟",
+  "attempts": {
+    "initial_formal": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "آپ کے Growth پلان کے لیے فی منٹ API کی حد 300 درخواستیں ہے۔",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "آپ کے Growth پلان کے لیے فی منٹ API کی حد 300 درخواستیں ہے۔",
+      "counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 1
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 0
+        }
+      },
+      "passed": true,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": []
+    },
+    "initial_casual": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "Growth پلان کے لیے فی منٹ API کی حد 300 درخواستیں ہیں۔ جب تم اس حد سے تجاوز کرتے ہو تو API ایک Retry-After ہیڈر کے ساتھ HTTP 429 واپس کرتا ہے، اور تمہیں اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی ہوگی۔",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "Growth پلان کے لیے فی منٹ API کی حد 300 درخواستیں ہیں۔ جب تم اس حد سے تجاوز کرتے ہو تو API ایک Retry-After ہیڈر کے ساتھ HTTP 429 واپس کرتا ہے، اور تمہیں اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی ہوگی۔",
+      "counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 0
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 1
+        }
+      },
+      "passed": true,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": []
+    }
+  }
+}

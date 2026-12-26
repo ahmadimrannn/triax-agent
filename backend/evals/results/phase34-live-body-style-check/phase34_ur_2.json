@@ -1,0 +1,69 @@
+{
+  "case_id": "phase34_ur_2",
+  "language": "ur",
+  "ticket": "API میں HTTP 429 کی خرابی کے بعد کیا ہوتا ہے؟",
+  "attempts": {
+    "initial_formal": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "جب آپ کا کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API HTTP 429 ریٹرن کرتا ہے جس کے ساتھ Retry-After ہیڈر ہوتا ہے۔ آپ کو اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی چاہیے۔",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "جب آپ کا کلائنٹ فی منٹ کی حد سے تجاوز کرتا ہے، تو API HTTP 429 ریٹرن کرتا ہے جس کے ساتھ Retry-After ہیڈر ہوتا ہے۔ آپ کو اس ہیڈر میں موجود سیکنڈز کی تعداد کے بعد دوبارہ کوشش کرنی چاہیے۔",
+      "counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 1,
+          "آپکا": 0,
+          "آپ": 1
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 0
+        }
+      },
+      "passed": true,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": []
+    },
+    "initial_casual": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "جب تم حد سے تجاوز کرتے ہو، تو API ایک HTTP 429 ریٹرن کرتا ہے جس میں Retry-After ہیڈر ہوتا ہے۔ تمہیں اس ہیڈر میں موجود سیکنڈز کے بعد دوبارہ کوشش کرنی چاہئے۔",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "جب تم حد سے تجاوز کرتے ہو، تو API ایک HTTP 429 ریٹرن کرتا ہے جس میں Retry-After ہیڈر ہوتا ہے۔ تمہیں اس ہیڈر میں موجود سیکنڈز کے بعد دوبارہ کوشش کرنی چاہئے۔",
+      "counts": {
+        "formal": {
+          "aapka": 0,
+          "aap": 0,
+          "آپ کا": 0,
+          "آپکا": 0,
+          "آپ": 0
+        },
+        "casual": {
+          "tumhara": 0,
+          "tum": 0,
+          "تمہارا": 0,
+          "تم": 1
+        }
+      },
+      "passed": true,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": []
+    }
+  }
+}

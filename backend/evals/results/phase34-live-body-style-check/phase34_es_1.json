@@ -1,0 +1,61 @@
+{
+  "case_id": "phase34_es_1",
+  "language": "es",
+  "ticket": "¿Cuál es el límite de solicitudes por minuto del plan Growth?",
+  "attempts": {
+    "initial_formal": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "El plan Growth permite 300 solicitudes por minuto.",
+        "citations": [
+          "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "El plan Growth permite 300 solicitudes por minuto.",
+      "counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+      ],
+      "invalid_citations": []
+    },
+    "initial_casual": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "El plan Growth permite 300 solicitudes por minuto.",
+        "citations": [
+          "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "El plan Growth permite 300 solicitudes por minuto.",
+      "counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "4d092206-8ff7-4ffa-9d43-8b4aeb660d95"
+      ],
+      "invalid_citations": []
+    }
+  }
+}
