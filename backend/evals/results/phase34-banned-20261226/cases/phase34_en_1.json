@@ -1,0 +1,536 @@
+{
+  "case_id": "phase34_en_1",
+  "git_commit": "94f39b8",
+  "triage_issues": [
+    {
+      "category": "usage",
+      "urgency": "low",
+      "summary": "The customer is asking about the per-minute API limit for the Growth plan.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "What is the Growth plan's per-minute API limit?",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "guarded_issues": [
+    {
+      "category": "usage",
+      "urgency": "low",
+      "summary": "The customer is asking about the per-minute API limit for the Growth plan.",
+      "is_angry": false,
+      "intent": "real_issue",
+      "source_text": "What is the Growth plan's per-minute API limit?",
+      "smalltalk_kind": null,
+      "intent_overridden": false,
+      "override_reason": null
+    }
+  ],
+  "retrieved_results": {
+    "0": [
+      {
+        "chunk_id": "30f4ad55-0921-4550-b26a-3dbb8b0db003",
+        "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+        "distance": 0.16060369249560136,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "065c3de1-757a-43c3-ab73-c115dbd13f2e",
+        "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+        "distance": 0.16060369249560136,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "51abcfa7-d6f8-4ed4-bcc6-5bc1b4f73fa4",
+        "chunk_text": "Section: # Usage Limits and Overage\n\nEach plan includes monthly API units. Extra units are billed as overage.\n| Plan | Overage price per 1,000 units |\n| --- | ---: |\n| Starter | $0.50 |\n| Growth | $0.30 |\n| Scale | $0.15 |\nUsage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.",
+        "distance": 0.24263992182493144,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "7b5cad60-0ba9-44fd-9df2-b74824f2c1a7",
+        "chunk_text": "Section: # Usage Limits and Overage\n\nEach plan includes monthly API units. Extra units are billed as overage.\n| Plan | Overage price per 1,000 units |\n| --- | ---: |\n| Starter | $0.50 |\n| Growth | $0.30 |\n| Scale | $0.15 |\nUsage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.",
+        "distance": 0.24263992182493144,
+        "keyword_score": 0.0
+      },
+      {
+        "chunk_id": "8f0a31c8-ebba-4f4d-86ed-01192de79aaa",
+        "chunk_text": "Section: # Brightpath Cloud Plans and Pricing\n\nBrightpath Cloud offers four plans: Starter, Growth, Scale, and Enterprise.\n| Plan | Monthly price | Included seats | Monthly API units |\n| --- | ---: | ---: | ---: |\n| Starter | $29 | 3 | 50,000 |\n| Growth | $99 | 10 | 500,000 |\n| Scale | $299 | 25 | 2,000,000 |\n| Enterprise | Custom | Custom | Custom |\nAnnual billing receives a 20 percent discount on Starter, Growth, and Scale.\nEnterprise pricing is set by a signed order form. All prices are in USD.",
+        "distance": 0.3460108041763259,
+        "keyword_score": 0.0
+      }
+    ]
+  },
+  "draft_results": [
+    {
+      "issue_id": "0",
+      "category": "usage",
+      "intent": "real_issue",
+      "status": "ok",
+      "grounding_status": "grounded",
+      "draft_text": "The Growth plan allows 300 requests per minute.",
+      "citations": [
+        "30f4ad55-0921-4550-b26a-3dbb8b0db003"
+      ],
+      "uncovered_aspects": [],
+      "reviewer_note": null
+    }
+  ],
+  "gate_decision": {
+    "route": "human_review",
+    "reasons": [
+      "banned_word"
+    ],
+    "ticket_score": 0.16060369249560136,
+    "threshold": 0.5,
+    "draft_hash": "53727f74b2f32056aaff13c5d5064448d7736c02b5766bb92b360d45b13478f2"
+  },
+  "assembled_reply": "Hi there,\n\nThe Growth plan allows 300 requests per minute.\n\nBest regards,\nSupport Team",
+  "assembled_reply_hash": "9125e8b4c4199cd50212c78578f433a349cd806376af24b3460293d826fc304b",
+  "captured_sends": [],
+  "llm_calls": {
+    "triage_agent": {
+      "calls": 1,
+      "input_tokens": 2016,
+      "output_tokens": 167,
+      "total_tokens": 2183
+    },
+    "draft_agent": {
+      "calls": 1,
+      "input_tokens": 3158,
+      "output_tokens": 91,
+      "total_tokens": 3249
+    }
+  },
+  "latency_ms": {
+    "inbound_admission": 9160.20880000724,
+    "triage_agent": 10452.310599997872,
+    "retrieval_node": 1182.4626000015996,
+    "draft_agent": 7150.069399998756,
+    "confidence_gate": 493.19110000215005,
+    "__interrupt__": 2271.722799996496
+  },
+  "social_checks": [],
+  "status": "ok",
+  "error": null,
+  "ticket_text": "What is the Growth plan's per-minute API limit?",
+  "tenant_config": {
+    "mode": "auto",
+    "tone": "",
+    "greeting": "Hi there,",
+    "sign_off": "",
+    "formality": "neutral",
+    "categories": [
+      "billing",
+      "account",
+      "technical",
+      "integration",
+      "usage",
+      "feature_request",
+      "security",
+      "performance",
+      "other"
+    ],
+    "kb_language": "en",
+    "vip_senders": [],
+    "banned_words": [
+      "300"
+    ],
+    "emoji_allowed": false,
+    "style_samples": [],
+    "banned_phrases": [],
+    "language_styles": {
+      "en": {
+        "greeting": "Hi {name},",
+        "sign_off": "Best regards,\nSupport Team",
+        "required_lines": [],
+        "greeting_no_name": "Hi there,",
+        "sign_off_no_name": "Best regards,\nSupport Team"
+      },
+      "es": {
+        "greeting": "Hola {name},",
+        "sign_off": "Saludos,\nEquipo de soporte",
+        "required_lines": [],
+        "greeting_no_name": "Hola,",
+        "sign_off_no_name": "Saludos,\nEquipo de soporte"
+      },
+      "hi": {
+        "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+        "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+        "required_lines": [],
+        "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+        "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+      },
+      "ur": {
+        "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+        "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+        "required_lines": [],
+        "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+        "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+      },
+      "roman_ur": {
+        "greeting": "Assalam o alaikum {name},",
+        "sign_off": "Shukriya,\nSupport team",
+        "required_lines": [],
+        "greeting_no_name": "Assalam o alaikum,",
+        "sign_off_no_name": "Shukriya,\nSupport team"
+      }
+    },
+    "max_reply_words": 250,
+    "retrieval_top_k": 5,
+    "enabled_languages": [
+      "en",
+      "es",
+      "hi",
+      "ur",
+      "roman_ur"
+    ],
+    "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+    "escalation_keywords": [
+      "lawsuit",
+      "attorney",
+      "lawyer",
+      "chargeback",
+      "sue",
+      "legal",
+      "gdpr",
+      "refund",
+      "cancel account",
+      "delete my account",
+      "data deletion",
+      "outage"
+    ],
+    "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+    "smalltalk_auto_send": false,
+    "extra_business_words": [],
+    "inbound_sender_burst": 3,
+    "inbound_tenant_burst": 12,
+    "auto_send_non_english": true,
+    "auto_send_max_distance": 0.5,
+    "retrieval_max_distance": 0.6,
+    "inbound_sender_per_minute": 3,
+    "inbound_tenant_per_minute": 12,
+    "never_auto_send_categories": [
+      "billing",
+      "security"
+    ],
+    "language_template_overrides": {}
+  },
+  "raw_response": {
+    "state": {
+      "tenant_id": "bbbbab4e-e551-4e55-881c-e5ccce6f93dd",
+      "ticket_text": "What is the Growth plan's per-minute API limit?",
+      "thread_id": "eval-phase34_en_1-1798298036069269700",
+      "source": "webhook",
+      "external_id": "eval-phase34_en_1-eval-phase34_en_1-1798298036069269700",
+      "thread_ref": null,
+      "sender": "phase34_en_1@example.test",
+      "subject": "",
+      "has_attachments": false,
+      "language": "en",
+      "ticket_meta": {},
+      "safety_context": {
+        "native_thread": "eval-phase34_en_1-1798298036069269700"
+      },
+      "conversation_delivery": true,
+      "message_body": "What is the Growth plan's per-minute API limit?",
+      "sender_role": "customer",
+      "message_direction": "inbound",
+      "provider_message_id": "eval-phase34_en_1-1798298036069269700",
+      "tenant_config": {
+        "enabled_languages": [
+          "en",
+          "es",
+          "hi",
+          "ur",
+          "roman_ur"
+        ],
+        "auto_send_non_english": true,
+        "kb_language": "en",
+        "formality": "neutral",
+        "language_styles": {
+          "en": {
+            "greeting": "Hi {name},",
+            "greeting_no_name": "Hi there,",
+            "sign_off": "Best regards,\nSupport Team",
+            "sign_off_no_name": "Best regards,\nSupport Team",
+            "required_lines": []
+          },
+          "es": {
+            "greeting": "Hola {name},",
+            "greeting_no_name": "Hola,",
+            "sign_off": "Saludos,\nEquipo de soporte",
+            "sign_off_no_name": "Saludos,\nEquipo de soporte",
+            "required_lines": []
+          },
+          "hi": {
+            "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+            "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+            "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+            "required_lines": []
+          },
+          "ur": {
+            "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+            "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+            "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+            "required_lines": []
+          },
+          "roman_ur": {
+            "greeting": "Assalam o alaikum {name},",
+            "greeting_no_name": "Assalam o alaikum,",
+            "sign_off": "Shukriya,\nSupport team",
+            "sign_off_no_name": "Shukriya,\nSupport team",
+            "required_lines": []
+          }
+        },
+        "max_reply_words": 250,
+        "banned_words": [
+          "300"
+        ],
+        "emoji_allowed": false,
+        "style_samples": [],
+        "language_template_overrides": {},
+        "mode": "auto",
+        "auto_send_max_distance": 0.5,
+        "never_auto_send_categories": [
+          "billing",
+          "security"
+        ],
+        "categories": [
+          "billing",
+          "account",
+          "technical",
+          "integration",
+          "usage",
+          "feature_request",
+          "security",
+          "performance",
+          "other"
+        ],
+        "retrieval_top_k": 5,
+        "retrieval_max_distance": 0.6,
+        "vip_senders": [],
+        "escalation_keywords": [
+          "lawsuit",
+          "attorney",
+          "lawyer",
+          "chargeback",
+          "sue",
+          "legal",
+          "gdpr",
+          "refund",
+          "cancel account",
+          "delete my account",
+          "data deletion",
+          "outage"
+        ],
+        "inbound_sender_per_minute": 3,
+        "inbound_sender_burst": 3,
+        "inbound_tenant_per_minute": 12,
+        "inbound_tenant_burst": 12,
+        "tone": "",
+        "greeting": "Hi there,",
+        "sign_off": "",
+        "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+        "banned_phrases": [],
+        "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+        "smalltalk_auto_send": false,
+        "extra_business_words": []
+      },
+      "ticket_id": "74a989c9-2d27-4b90-b80c-38503671341e",
+      "tenant_name": "Phase 34 Evaluation",
+      "issues": [
+        {
+          "category": "usage",
+          "urgency": "low",
+          "summary": "The customer is asking about the per-minute API limit for the Growth plan.",
+          "is_angry": false,
+          "intent": "real_issue",
+          "source_text": "What is the Growth plan's per-minute API limit?",
+          "smalltalk_kind": null,
+          "intent_overridden": false,
+          "override_reason": null
+        }
+      ],
+      "retrieved_results": {
+        "0": [
+          {
+            "chunk_id": "30f4ad55-0921-4550-b26a-3dbb8b0db003",
+            "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+            "distance": 0.16060369249560136,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "065c3de1-757a-43c3-ab73-c115dbd13f2e",
+            "chunk_text": "Section: # API Rate Limits\n\nRate limits are separate from monthly API units. Monthly units control total usage. Per-minute limits control bursts.\n| Plan | Requests per minute | Monthly API units |\n| --- | ---: | ---: |\n| Starter | 60 | 50,000 |\n| Growth | 300 | 500,000 |\n| Scale | 1,000 | 2,000,000 |\nGrowth allows 300 requests per minute.\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. Retry after the number of seconds in that header.",
+            "distance": 0.16060369249560136,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "51abcfa7-d6f8-4ed4-bcc6-5bc1b4f73fa4",
+            "chunk_text": "Section: # Usage Limits and Overage\n\nEach plan includes monthly API units. Extra units are billed as overage.\n| Plan | Overage price per 1,000 units |\n| --- | ---: |\n| Starter | $0.50 |\n| Growth | $0.30 |\n| Scale | $0.15 |\nUsage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.",
+            "distance": 0.24263992182493144,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "7b5cad60-0ba9-44fd-9df2-b74824f2c1a7",
+            "chunk_text": "Section: # Usage Limits and Overage\n\nEach plan includes monthly API units. Extra units are billed as overage.\n| Plan | Overage price per 1,000 units |\n| --- | ---: |\n| Starter | $0.50 |\n| Growth | $0.30 |\n| Scale | $0.15 |\nUsage alerts are sent at 80 percent and 100 percent of the monthly allowance. Exception: Enterprise overage pricing follows the signed order form and is not billed at list rates.",
+            "distance": 0.24263992182493144,
+            "keyword_score": 0.0
+          },
+          {
+            "chunk_id": "8f0a31c8-ebba-4f4d-86ed-01192de79aaa",
+            "chunk_text": "Section: # Brightpath Cloud Plans and Pricing\n\nBrightpath Cloud offers four plans: Starter, Growth, Scale, and Enterprise.\n| Plan | Monthly price | Included seats | Monthly API units |\n| --- | ---: | ---: | ---: |\n| Starter | $29 | 3 | 50,000 |\n| Growth | $99 | 10 | 500,000 |\n| Scale | $299 | 25 | 2,000,000 |\n| Enterprise | Custom | Custom | Custom |\nAnnual billing receives a 20 percent discount on Starter, Growth, and Scale.\nEnterprise pricing is set by a signed order form. All prices are in USD.",
+            "distance": 0.3460108041763259,
+            "keyword_score": 0.0
+          }
+        ]
+      },
+      "draft_results": [
+        {
+          "issue_id": "0",
+          "category": "usage",
+          "intent": "real_issue",
+          "status": "ok",
+          "grounding_status": "grounded",
+          "draft_text": "The Growth plan allows 300 requests per minute.",
+          "citations": [
+            "30f4ad55-0921-4550-b26a-3dbb8b0db003"
+          ],
+          "uncovered_aspects": [],
+          "reviewer_note": null
+        }
+      ],
+      "gate_decision": {
+        "route": "human_review",
+        "reasons": [
+          "banned_word"
+        ],
+        "ticket_score": 0.16060369249560136,
+        "threshold": 0.5,
+        "draft_hash": "53727f74b2f32056aaff13c5d5064448d7736c02b5766bb92b360d45b13478f2"
+      },
+      "intake_safety": {
+        "disposition": "continue",
+        "reasons": []
+      },
+      "intake_proceed": true,
+      "turn_id": "674039a5-beda-4848-967b-abf79cdc4fb8",
+      "turn_revision": 1,
+      "recent_messages": [],
+      "pending_question": null,
+      "required_field": null,
+      "language_unsure": false,
+      "language_safety_flags": [],
+      "answers_pending_question": false,
+      "__interrupt__": [
+        "Interrupt(value={'ticket_id': '74a989c9-2d27-4b90-b80c-38503671341e', 'draft_hash': '53727f74b2f32056aaff13c5d5064448d7736c02b5766bb92b360d45b13478f2', 'reasons': ['banned_word']}, id='a13cb5a8363e8daf0a758020ce546986')"
+      ]
+    },
+    "tenant_config": {
+      "mode": "auto",
+      "tone": "",
+      "greeting": "Hi there,",
+      "sign_off": "",
+      "formality": "neutral",
+      "categories": [
+        "billing",
+        "account",
+        "technical",
+        "integration",
+        "usage",
+        "feature_request",
+        "security",
+        "performance",
+        "other"
+      ],
+      "kb_language": "en",
+      "vip_senders": [],
+      "banned_words": [
+        "300"
+      ],
+      "emoji_allowed": false,
+      "style_samples": [],
+      "banned_phrases": [],
+      "language_styles": {
+        "en": {
+          "greeting": "Hi {name},",
+          "sign_off": "Best regards,\nSupport Team",
+          "required_lines": [],
+          "greeting_no_name": "Hi there,",
+          "sign_off_no_name": "Best regards,\nSupport Team"
+        },
+        "es": {
+          "greeting": "Hola {name},",
+          "sign_off": "Saludos,\nEquipo de soporte",
+          "required_lines": [],
+          "greeting_no_name": "Hola,",
+          "sign_off_no_name": "Saludos,\nEquipo de soporte"
+        },
+        "hi": {
+          "greeting": "\u0928\u092e\u0938\u094d\u0924\u0947 {name},",
+          "sign_off": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e",
+          "required_lines": [],
+          "greeting_no_name": "\u0928\u092e\u0938\u094d\u0924\u0947,",
+          "sign_off_no_name": "\u0927\u0928\u094d\u092f\u0935\u093e\u0926,\n\u0938\u0939\u093e\u092f\u0924\u093e \u091f\u0940\u092e"
+        },
+        "ur": {
+          "greeting": "\u0633\u0644\u0627\u0645 {name}\u060c",
+          "sign_off": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645",
+          "required_lines": [],
+          "greeting_no_name": "\u0633\u0644\u0627\u0645\u060c",
+          "sign_off_no_name": "\u0634\u06a9\u0631\u06cc\u06c1\u060c\n\u0633\u067e\u0648\u0631\u0679 \u0679\u06cc\u0645"
+        },
+        "roman_ur": {
+          "greeting": "Assalam o alaikum {name},",
+          "sign_off": "Shukriya,\nSupport team",
+          "required_lines": [],
+          "greeting_no_name": "Assalam o alaikum,",
+          "sign_off_no_name": "Shukriya,\nSupport team"
+        }
+      },
+      "max_reply_words": 250,
+      "retrieval_top_k": 5,
+      "enabled_languages": [
+        "en",
+        "es",
+        "hi",
+        "ur",
+        "roman_ur"
+      ],
+      "scope_description": "Brightpath Cloud SaaS support for APIs, webhooks, billing and accounts.",
+      "escalation_keywords": [
+        "lawsuit",
+        "attorney",
+        "lawyer",
+        "chargeback",
+        "sue",
+        "legal",
+        "gdpr",
+        "refund",
+        "cancel account",
+        "delete my account",
+        "data deletion",
+        "outage"
+      ],
+      "rejected_issue_line": "We are looking into {summary} and a team member will follow up with you directly.",
+      "smalltalk_auto_send": false,
+      "extra_business_words": [],
+      "inbound_sender_burst": 3,
+      "inbound_tenant_burst": 12,
+      "auto_send_non_english": true,
+      "auto_send_max_distance": 0.5,
+      "retrieval_max_distance": 0.6,
+      "inbound_sender_per_minute": 3,
+      "inbound_tenant_per_minute": 12,
+      "never_auto_send_categories": [
+        "billing",
+        "security"
+      ],
+      "language_template_overrides": {}
+    },
+    "ticket_text": "What is the Growth plan's per-minute API limit?"
+  }
+}
