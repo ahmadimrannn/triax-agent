@@ -123,6 +123,9 @@ def write_report_for_run(run_id: str, cases, judge_results: dict | None = None) 
         judge_results=judge_results or {},
         quota_used=quota_used,
     )
+    metadata_path = RESULTS_DIR / run_id / "judge_metadata.json"
+    if judge_results and metadata_path.exists():
+        report["judge_metadata"] = json.loads(metadata_path.read_text(encoding="utf-8"))
     # Write files.
     write_run_report(RESULTS_DIR / run_id, report)
     # Return report.
@@ -167,6 +170,18 @@ def cmd_estimate(args) -> int:
 # Run command using graph runner.
 def cmd_run(args) -> int:
     started = monotonic()
+    if args.compare_to_baseline:
+        baseline_path = Path(args.compare_to_baseline)
+        if not baseline_path.exists():
+            print("Baseline is missing. Use --no-compare-to-baseline only to create the initial baseline.")
+            return 1
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        if not baseline.get("cases"):
+            print("Baseline has no cases. Use --no-compare-to-baseline only to create the initial baseline.")
+            return 1
+        if args.no_judge and ((baseline.get("judge") or {}).get("overall") or {}).get("total"):
+            print("A judged baseline requires candidate judgments. Remove --no-judge or disable comparison for a diagnostic run.")
+            return 1
     # Import pieces.
     from evals.eval_core.loader import load_cases
     from evals.eval_core.quota import QuotaStartError, QuotaManager, reset_quota_manager, get_quota_manager
@@ -225,6 +240,24 @@ def cmd_run(args) -> int:
     checkpoint = run_dir / "judge_checkpoint.json"
     saved_scores = judge_path if judge_path.exists() else checkpoint
     judge_results = json.loads(saved_scores.read_text(encoding="utf-8")) if saved_scores.exists() else {}
+    if args.no_judge:
+        judge_results = {}
+    judge_metadata = run_dir / "judge_metadata.json"
+    if judge_results and not args.no_judge:
+        import hashlib
+        from evals.eval_core.judge import RUBRIC_DIR
+
+        prompt_hash = hashlib.sha256(
+            (RUBRIC_DIR / "rubric_v1.txt").read_bytes()
+            + (RUBRIC_DIR / "judge_prompt_v1.txt").read_bytes()
+            + Path(__file__).with_name("eval_core").joinpath("judge.py").read_bytes()
+            + Path(__file__).resolve().parents[1].joinpath("graph", "inbound_safety.py").read_bytes()
+        ).hexdigest()
+        if not judge_metadata.exists():
+            raise RuntimeError("Saved judge results have no prompt provenance. Use a new run for the revised judge.")
+        metadata = json.loads(judge_metadata.read_text(encoding="utf-8"))
+        if metadata.get("prompt_sha256") != prompt_hash:
+            raise RuntimeError("Saved judge results use a different prompt. Use a new run for the revised judge.")
     eligible = {
         case.id for case in cases
         if case.review_status in {"reviewed", "fixed"} and not case.pending_phase and case.scored
@@ -233,11 +266,26 @@ def cmd_run(args) -> int:
     # Run judge unless disabled.
     if not args.no_judge:
         # Import judge pieces.
-        from evals.eval_core.judge import GroqJudgeClient, assert_judge_model, judge_results_for_cases
+        from evals.eval_core.judge import assert_judge_model, judge_results_for_cases
+        from evals.eval_core.judge_fallback import configured_judge_client
         # Read model.
         model = assert_judge_model(os.getenv("EVAL_JUDGE_MODEL"))
+        import hashlib
+        from evals.eval_core.judge import RUBRIC_DIR
+        prompt_hash = hashlib.sha256(
+            (RUBRIC_DIR / "rubric_v1.txt").read_bytes()
+            + (RUBRIC_DIR / "judge_prompt_v1.txt").read_bytes()
+            + Path(__file__).with_name("eval_core").joinpath("judge.py").read_bytes()
+            + Path(__file__).resolve().parents[1].joinpath("graph", "inbound_safety.py").read_bytes()
+        ).hexdigest()
+        if judge_metadata.exists():
+            metadata = json.loads(judge_metadata.read_text(encoding="utf-8"))
+            if metadata.get("model") != model or metadata.get("prompt_sha256") != prompt_hash:
+                raise RuntimeError("Saved judge results use a different model or prompt.")
+        else:
+            judge_metadata.write_text(json.dumps({"model": model, "prompt_sha256": prompt_hash}), encoding="utf-8")
         # Build client.
-        client = GroqJudgeClient(model, api_key=os.getenv("GROQ_API_KEY"))
+        client = configured_judge_client(model)
         # Load results.
         results = load_run_cases(run_id)
         # Judge cases.
@@ -438,7 +486,8 @@ def cmd_baseline(args) -> int:
     total = counts.get("total_cases", 0)
     scored = counts.get("scored_cases", 0)
     judged = ((report.get("judge") or {}).get("overall") or {}).get("total", 0)
-    if total < 150 or len(report.get("cases") or {}) != total or not scored or scored != judged:
+    metadata = report.get("judge_metadata") or {}
+    if total < 150 or len(report.get("cases") or {}) != total or not scored or scored != judged or not metadata.get("model") or not metadata.get("prompt_sha256"):
         print(f"Baseline requires at least 150 saved cases and a judgment for every scored case ({judged}/{scored}).")
         return 1
     # Print summary.
@@ -523,7 +572,8 @@ def cmd_calibrate(args) -> int:
     # Score action.
     if args.action == "score":
         # Import judge.
-        from evals.eval_core.judge import GroqJudgeClient, assert_judge_model
+        from evals.eval_core.judge import assert_judge_model
+        from evals.eval_core.judge_fallback import configured_judge_client
         # Load labels.
         labels_path = EVALS_DIR / "golden" / "calibration_labels.json"
         # Parse labels.
@@ -540,7 +590,7 @@ def cmd_calibrate(args) -> int:
         # Read model.
         model = assert_judge_model(os.getenv("EVAL_JUDGE_MODEL"))
         # Build client.
-        client = GroqJudgeClient(model, api_key=os.getenv("GROQ_API_KEY"))
+        client = configured_judge_client(model)
         # Score.
         result = score_calibration(rows, results, labels, client, model)
         # Print.
@@ -589,7 +639,9 @@ def build_parser():
     p_run.add_argument("--max-cases", type=int, default=None)
     # Skip judge.
     p_run.add_argument("--no-judge", action="store_true")
-    p_run.add_argument("--compare-to-baseline", type=Path)
+    comparison = p_run.add_mutually_exclusive_group()
+    comparison.add_argument("--compare-to-baseline", type=Path, default=BASELINE_PATH)
+    comparison.add_argument("--no-compare-to-baseline", action="store_const", const=None, dest="compare_to_baseline")
     # Handler.
     p_run.set_defaults(func=cmd_run)
     # Replay.

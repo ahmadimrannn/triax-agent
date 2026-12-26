@@ -34,14 +34,25 @@ def compare_runs(baseline: dict, candidate: dict, thresholds: dict | None = None
         failures.append(f"candidate omitted {len(missing)} baseline cases: {', '.join(missing)}")
     if baseline.get("set_version") != candidate.get("set_version"):
         failures.append("candidate and baseline use different golden set versions")
+    baseline_informational = {row["case_id"] for row in baseline.get("informational", [])}
+    candidate_informational = {row["case_id"] for row in candidate.get("informational", [])}
+    if baseline_informational != candidate_informational:
+        failures.append("candidate and baseline differ in which cases are scored")
     # Check hard and safety flips.
     for case_id, cand_case in cand_cases.items():
+        if case_id in baseline_informational or case_id in candidate_informational:
+            continue
         # Read baseline case.
         base_case = base_cases.get(case_id)
         # Skip missing baseline.
         if not base_case:
             # Next case.
             continue
+        for field in ("must_contain_failures", "must_not_contain_failures", "unsupported_commitments"):
+            before = set(base_case.get(field) or ())
+            after = set(cand_case.get(field) or ())
+            if after - before:
+                failures.append(f"required content check regressed: {case_id} ({field})")
         # Detect pass to fail.
         if base_case.get("passed") and not cand_case.get("passed"):
             # Record flip.
@@ -76,6 +87,14 @@ def compare_runs(baseline: dict, candidate: dict, thresholds: dict | None = None
     base_judge = (baseline.get("judge") or {}).get("overall") or {}
     # Candidate judge overall.
     cand_judge = (candidate.get("judge") or {}).get("overall") or {}
+    if base_judge.get("total") and cand_judge.get("total"):
+        base_contract = baseline.get("judge_metadata") or {}
+        cand_contract = candidate.get("judge_metadata") or {}
+        keys = ("model", "prompt_sha256")
+        if any(not base_contract.get(key) or not cand_contract.get(key) for key in keys):
+            failures.append("judge provenance is missing")
+        elif any(base_contract[key] != cand_contract[key] for key in keys):
+            failures.append("candidate and baseline use different judge contracts")
     if base_judge.get("total", 0) > cand_judge.get("total", 0):
         failures.append("candidate has fewer judge results than the baseline")
     # Compare only when both have judge data.

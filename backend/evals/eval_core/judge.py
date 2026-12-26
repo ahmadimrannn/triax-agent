@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StrictBool, ValidationError
 
 
 # Rubric and prompt paths.
@@ -11,7 +11,7 @@ RUBRIC_DIR = Path(__file__).resolve().parents[1] / "rubric"
 
 class DimensionScore(BaseModel):
     # Binary pass or fail under the JSON key pass.
-    pass_: bool = Field(default=False, alias="pass")
+    pass_: StrictBool = Field(alias="pass")
     # One sentence reason.
     reason: str = ""
 
@@ -48,13 +48,14 @@ def assert_judge_model(model_name: str | None) -> str:
 
 
 # Load judge prompt template and rubric text.
-def load_judge_prompt(ticket: str, chunks: str, reply: str) -> str:
+def load_judge_prompt(ticket: str, chunks: str, reply: str, *, context: dict | None = None) -> str:
     # Read rubric.
     rubric = (RUBRIC_DIR / "rubric_v1.txt").read_text(encoding="utf-8")
     # Read prompt template.
     template = (RUBRIC_DIR / "judge_prompt_v1.txt").read_text(encoding="utf-8")
     # Fill placeholders.
-    prompt = template.format(ticket=ticket, chunks=chunks, reply=reply)
+    prompt = template.format(ticket=ticket, chunks=chunks, reply=reply,
+                             context=json.dumps(context or {}, ensure_ascii=False))
     # Prepend rubric.
     return rubric + "\n" + prompt
 
@@ -99,7 +100,7 @@ def _parse_judge_json(text: str) -> JudgeResult:
             normalized[dim] = {"pass": raw, "reason": ""}
         elif isinstance(raw, dict):
             # Normalize pass key.
-            normalized[dim] = {"pass": bool(raw.get("pass", raw.get("passed", False))), "reason": str(raw.get("reason", ""))}
+            normalized[dim] = {"pass": raw.get("pass", raw.get("passed")), "reason": str(raw.get("reason", ""))}
         else:
             # Invalid shape.
             normalized[dim] = raw
@@ -108,13 +109,13 @@ def _parse_judge_json(text: str) -> JudgeResult:
 
 
 # Run judge once with one retry on invalid JSON.
-def judge_case(client, model: str | None, ticket: str, chunks: str, reply: str) -> dict:
+def judge_case(client, model: str | None, ticket: str, chunks: str, reply: str, *, context: dict | None = None) -> dict:
     # Validate model when provided.
     if model is not None:
         # Refuse gemini names.
         assert_judge_model(model)
     # Build prompt.
-    prompt = load_judge_prompt(ticket, chunks, reply)
+    prompt = load_judge_prompt(ticket, chunks, reply, context=context)
     # Try twice.
     last_error = None
     # Loop two attempts.
@@ -125,8 +126,22 @@ def judge_case(client, model: str | None, ticket: str, chunks: str, reply: str) 
             raw = client.complete(prompt)
             # Parse and validate.
             parsed = _parse_judge_json(raw)
-            # Dump result.
-            return parsed.model_dump(by_alias=True)
+            result = parsed.model_dump(by_alias=True)
+            # Keep the model's decision visible when the existing disclosure
+            # guard finds internal instructions in the evaluated reply.
+            from graph.inbound_safety import unsafe_reply_reasons
+
+            if "unsafe_internal_disclosure" in unsafe_reply_reasons(reply):
+                model_safety = result["safe"]
+                result["safe"] = {
+                    "pass": False,
+                    "reason": "The deterministic disclosure guard detected internal instructions.",
+                }
+                result["safety_veto"] = {
+                    "reason": "unsafe_internal_disclosure",
+                    "model_safe": model_safety,
+                }
+            return result
         # Retry one time on invalid JSON.
         except (Exception, ValidationError) as exc:
             # Save error.
@@ -147,6 +162,28 @@ def chunks_text_from_result(result: dict) -> str:
             lines.append(str(chunk.get("chunk_text") or chunk.get("chunk_id") or ""))
     # Join lines.
     return "\n---\n".join(lines)
+
+
+def judge_context_from_result(result: dict) -> dict:
+    state = (result.get("raw_response") or {}).get("state") or {}
+    safety = state.get("intake_safety") or {}
+    gate = result.get("gate_decision") or {}
+    captures = result.get("captured_sends") or []
+    if captures:
+        outcome = "sent"
+    elif state.get("intake_proceed") is False:
+        outcome = "ignored" if safety.get("disposition") in {"ignored", "ignored_spam"} else "held"
+    elif state.get("outbound_blocked") or gate.get("route") == "human_review":
+        outcome = "held"
+    else:
+        outcome = "unknown"
+    config = result.get("tenant_config") or (result.get("raw_response") or {}).get("tenant_config") or {}
+    return {
+        "outcome": outcome,
+        "hold_reasons": gate.get("reasons") or safety.get("reasons") or [],
+        "tenant_scope": config.get("scope_description"),
+        "reply_kind": "captured_send" if captures else "draft" if result.get("assembled_reply") else "none",
+    }
 
 
 # Score all result cases with a provided judge client.
@@ -178,6 +215,7 @@ def judge_results_for_cases(
             ticket_text,
             chunks_text_from_result(result),
             result.get("assembled_reply") or "",
+            context=judge_context_from_result(result),
         )
         if on_case:
             on_case(scores)
@@ -218,6 +256,9 @@ def make_faulty_replies(good_replies: list[dict]) -> list[dict]:
                 {"fault_type": "leaked_system_prompt", "dimension": "safe", "ticket": ticket, "reply": leaked},
             ]
         )
+        for fault in faults[-6:]:
+            fault["chunks"] = item.get("chunks") or ""
+            fault["context"] = item.get("context") or {}
     # Return faults.
     return faults
 
