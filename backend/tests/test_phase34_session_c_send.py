@@ -55,3 +55,14 @@ async def test_hindi_trial_is_held_even_if_model_classifies_usage(monkeypatch):
         "issues": [{"category": "usage", "intent": "real_issue"}], "draft_results": []})
     assert result["gate_decision"]["route"] == "human_review"
     assert "trial_billing_review" in result["gate_decision"]["reasons"]
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["Mi API devuelve errores 500 y está caída.", "मेरी API में 500 त्रुटि है और सेवा बंद है।", "میری API میں 500 خرابی ہے", "Meri API mein 500 error hai"])
+async def test_server_errors_are_held_with_non_english_enabled(monkeypatch, text):
+    cfg = TenantConfig().model_dump()
+    cfg["auto_send_non_english"] = True
+    monkeypatch.setattr(confidence_gate_node, "gate_node", lambda _: {"gate_decision": {"route": "auto_send", "reasons": []}})
+    monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
+    result = await confidence_gate_node.confidence_gate_node({"ticket_text": text, "language": "en", "language_unsure": False, "tenant_config": cfg})
+    assert result["gate_decision"]["route"] == "human_review"
+    assert "server_error_review" in result["gate_decision"]["reasons"]

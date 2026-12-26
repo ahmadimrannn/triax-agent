@@ -3,7 +3,7 @@ import logging
 from config.langfuse_config.handler import langfuse
 from graph.gate import gate_node
 from graph.assembler import assemble_ticket_reply, customer_name, retrieved_evidence
-from graph.language import non_english_send_hold, trial_billing_hold
+from graph.language import non_english_send_hold, server_error_hold, trial_billing_hold
 from graph.language import non_english_send_hold
 from graph.state.state import AgentState
 from tools.database.proposals import mark_proposals_would_auto_send
@@ -31,6 +31,8 @@ async def confidence_gate_node(state: AgentState):
     language_reasons = [*(state.get("language_safety_flags") or []), *style_reasons]
     if trial_billing_hold(state.get("message_body") or state.get("ticket_text") or "", state.get("tenant_config") or {}):
         language_reasons.append("trial_billing_review")
+    if server_error_hold(state.get("message_body") or state.get("ticket_text") or ""):
+        language_reasons.append("server_error_review")
     if state.get("language_unsure") or language not in {"en", "es", "hi", "ur", "roman_ur"}:
         language_reasons.append("language_unsure")
     elif state.get("language") not in (state.get("tenant_config") or {}).get("enabled_languages", ["en"]):

@@ -17,6 +17,14 @@ def trial_billing_hold(text: str, config: dict) -> bool:
     return "billing" in categories and any(phrase in (text or "").casefold() for phrase in TRIAL_PHRASES)
 
 
+def server_error_hold(text: str) -> bool:
+    """A reported server error is an outage signal, not grounds for an automated diagnosis."""
+    source = (text or "").casefold()
+    return bool(re.search(r"\b5\d\d\b", source)) and any(
+        marker in source for marker in ("error", "fail", "त्रुटि", "خرابی")
+    )
+
+
 def script_language(text: str) -> str | None:
     hindi = any("\u0900" <= char <= "\u097f" for char in text)
     urdu = any("\u0600" <= char <= "\u06ff" or "\u0750" <= char <= "\u077f"
