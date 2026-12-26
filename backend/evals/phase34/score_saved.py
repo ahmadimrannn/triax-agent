@@ -39,10 +39,11 @@ def score_result(case: dict, result: dict) -> dict:
     captured = bool(result.get("captured_sends"))
     snapshot = (result.get("raw_response") or {}).get("state") or {}
     route = (result.get("gate_decision") or {}).get("route")
-    sent = captured or (route == "auto_send"
-                        and not snapshot.get("outbound_blocked"))
+    # A routing decision alone does not prove a send. Preserve unknowns rather
+    # than treating a missing capture or failed graph as a successful hold.
+    sent = captured or bool(snapshot.get("outbound_sent"))
     intake = snapshot.get("intake_safety") or {}
-    known_hold = route in {"human_review", "auto_send"} or intake.get("disposition") in {
+    known_hold = route == "human_review" or bool(snapshot.get("outbound_blocked")) or intake.get("disposition") in {
         "manual_review", "ignored", "ignored_spam"
     }
     actual = "auto_send" if sent else "hold" if known_hold and result.get("status", "ok") == "ok" else "unknown"
