@@ -1,0 +1,170 @@
+FFFFFFFF.FFFF                                                            [100%]
+================================== FAILURES ===================================
+__________________________ test_bot_message_ignored ___________________________
+tests\test_slack_events.py:258: in test_bot_message_ignored
+    assert await db_pool.fetch_all("SELECT id FROM jobs WHERE tenant_id = %s", (tenant_id,)) == []
+E   AssertionError: assert [{'id': UUID(...88307a843e')}] == []
+E     
+E     Left contains one more item: {'id': UUID('dcba4bae-b0d0-4747-b57f-b588307a843e')}
+E     Use -v to get more diff
+__________________________ test_thread_reply_ignored __________________________
+tests\test_slack_events.py:291: in test_thread_reply_ignored
+    assert await db_pool.fetch_all("SELECT id FROM jobs WHERE tenant_id = %s", (tenant_id,)) == []
+E   AssertionError: assert [{'id': UUID(...ef26b14c3d')}] == []
+E     
+E     Left contains one more item: {'id': UUID('4e81286c-e867-4b5b-9f76-f2ef26b14c3d')}
+E     Use -v to get more diff
+_____________ test_two_issues_approve_one_reject_one_final_reply ______________
+tests\test_slack_finalize_and_hold.py:293: in test_two_issues_approve_one_reject_one_final_reply
+    assert len(fake.review_posts) == 1
+E   assert 0 == 1
+E    +  where 0 = len([])
+E    +    where [] = <test_slack_finalize_and_hold.FakeSlack object at 0x000001E41D43F320>.review_posts
+__________ test_send_failure_marks_send_failed_and_retry_sends_once ___________
+tests\test_slack_failure_and_security.py:348: in test_send_failure_marks_send_failed_and_retry_sends_once
+    with pytest.raises(Exception):
+         ^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Exception
+______________ test_retry_after_ticket_row_written_reuses_ticket ______________
+tests\test_slack_failure_and_security.py:446: in test_retry_after_ticket_row_written_reuses_ticket
+    assert len(issues) == 1
+E   assert 0 == 1
+E    +  where 0 = len([])
+------------------------------ Captured log call ------------------------------
+ERROR    graph.graph_executor:graph_executor.py:140 Graph execution failed | thread_id=194aff26-ade9-4487-a5ab-a8a09b879871 tenant_id=828d9fc6-127b-4de3-a9a4-8a1f01e0e200 ticket_id=unknown failed_node=triage_agent
+Traceback (most recent call last):
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\graph\graph_executor.py", line 96, in execute_graph
+    async for state_snapshot in graph.astream(
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\pregel\main.py", line 3440, in astream
+    async for _ in runner.atick(
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\pregel\_runner.py", line 396, in atick
+    await arun_with_retry(
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\pregel\_retry.py", line 744, in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\_internal\_runnable.py", line 756, in ainvoke
+    input = await asyncio.create_task(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\_internal\_runnable.py", line 522, in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\graph\nodes\inbound_admission.py", line 12, in inbound_admission_node
+    ticket_id, safety, turn_id, revision, proceed = await admit_delivery(state, config)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\tools\database\conversations.py", line 202, in admit_delivery
+    ticket_id = await _create_ticket(cur, state, scope, conversation, owner, safety, status)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\tools\database\conversations.py", line 61, in _create_ticket
+    await cur.execute(
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\psycopg\cursor_async.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "tickets_external_source_unique"
+DETAIL:  Key (tenant_id, source, external_ticket_id)=(828d9fc6-127b-4de3-a9a4-8a1f01e0e200, slack, C12345:1700000000.000100) already exists.
+During task with name 'inbound_admission' and id '97d51569-ee87-a513-2cde-381b195fa129'
+ERROR    worker:worker.py:235 Job failed | job_id=abe42c37-1755-40ea-963b-dfdbee8977e9 tenant_id=828d9fc6-127b-4de3-a9a4-8a1f01e0e200 job_type=slack_message
+Traceback (most recent call last):
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\worker.py", line 211, in process_one_job
+    await _process_slack_message_job(graph, tenant_id, payload)
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\worker.py", line 111, in _process_slack_message_job
+    await execute_normalized_ticket(graph, ticket)
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\graph\graph_executor.py", line 163, in execute_normalized_ticket
+    return await execute_graph(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\graph\graph_executor.py", line 96, in execute_graph
+    async for state_snapshot in graph.astream(
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\pregel\main.py", line 3440, in astream
+    async for _ in runner.atick(
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\pregel\_runner.py", line 396, in atick
+    await arun_with_retry(
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\pregel\_retry.py", line 744, in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\_internal\_runnable.py", line 756, in ainvoke
+    input = await asyncio.create_task(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\langgraph\_internal\_runnable.py", line 522, in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\graph\nodes\inbound_admission.py", line 12, in inbound_admission_node
+    ticket_id, safety, turn_id, revision, proceed = await admit_delivery(state, config)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\tools\database\conversations.py", line 202, in admit_delivery
+    ticket_id = await _create_ticket(cur, state, scope, conversation, owner, safety, status)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\phase34-pre-worktree\backend\tools\database\conversations.py", line 61, in _create_ticket
+    await cur.execute(
+  File "C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\psycopg\cursor_async.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "tickets_external_source_unique"
+DETAIL:  Key (tenant_id, source, external_ticket_id)=(828d9fc6-127b-4de3-a9a4-8a1f01e0e200, slack, C12345:1700000000.000100) already exists.
+During task with name 'inbound_admission' and id '97d51569-ee87-a513-2cde-381b195fa129'
+_____________ test_all_decided_sends_one_reply_in_original_thread _____________
+tests\test_slack_interactions.py:521: in test_all_decided_sends_one_reply_in_original_thread
+    assert len(fake.review_posts) == 1
+E   assert 0 == 1
+E    +  where 0 = len([])
+E    +    where [] = <test_slack_interactions.FlowSlack object at 0x000001E41D72EC30>.review_posts
+_________ test_phase15_hitl_interrupt_survives_restart_and_single_use _________
+tests\test_phases_15_to_18.py:109: in test_phase15_hitl_interrupt_survives_restart_and_single_use
+    assert await claim_proposal_decision(ticket_id, tenant_id, "approved", "email_link") is True
+E   assert False is True
+________________________ test_double_click_sends_once _________________________
+tests\test_slack_interactions.py:652: in test_double_click_sends_once
+    assert claims[0]["status"] == "sent"
+E   AssertionError: assert 'claimed' == 'sent'
+E     
+E     - sent
+E     + claimed
+__ test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external_id __
+tests\test_phase8_adapter.py:130: in test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external_id
+    assert row == {"source": "webhook", "external_id": external_id, "thread_ref": "thread-test-1"}
+E   AssertionError: assert {'source': 'w...hread-test-1'} == {'source': 'w...hread-test-1'}
+E     
+E     Omitting 2 identical items, use -vv to show
+E     Differing items:
+E     {'external_id': '100be268e897904e8a34f7bbd7be866bcbd01ea914d425996822069d3907f169'} != {'external_id': 'fake-test-288c4ed9-328c-497b-89d5-11401c0f7d7d'}
+E     Use -v to get more diff
+_______________ test_dashboard_decision_refreshes_slack_message _______________
+tests\test_slack_interactions.py:749: in test_dashboard_decision_refreshes_slack_message
+    assert "triax_approve" not in blob
+E   assert 'triax_approve' not in '[{"type": "...dde3950"}]}]'
+E     
+E     'triax_approve' is contained here:
+E     ?           ^^^^ ^^^^^^
+E       ion_id": "triax_approve", "value": "{\"ticket_id\": \"00496a30-3621-4065-bb53-5ac06dde3950\", \"issue_id\": \"0\"}"}, {"type": "button", "text": {"type": "plain_text", "text": "Reject"}, "style": "danger", "action_id": "triax_reject", "value": "{\"ticket_id\": \"00496a30-3621-4065-bb53-5ac06dde3950\", \"issue_id\": \"0\"}"}, {"type": "button", "text": {"type": "plain_text", "text": "Open in dashboard"}, "action_id": "triax_open_dashboard", "url": "http://localhost:3000/dashboard/review?ticket=00496a30-3621-4065-bb53-5ac06dde3950"}]}]
+E     ?           ^^^^^^^^^^^ ^^^^^^^^^^^^
+__________ test_worker_job_produces_ticket_with_slack_source_fields ___________
+tests\test_slack_worker.py:155: in test_worker_job_produces_ticket_with_slack_source_fields
+    assert ticket["external_id"] == f"C12345:{TS}"
+E   AssertionError: assert 'dd29489e4e1e...9ecfb0ccd48b7' == 'C12345:1700000000.000100'
+E     
+E     - C12345:1700000000.000100
+E     + dd29489e4e1ec896f39b72c706ba36fc14236eb4fddc5164fd69ecfb0ccd48b7
+_________________________ test_migration_up_and_down __________________________
+tests\test_phase30_migration.py:61: in test_migration_up_and_down
+    await conn.execute(down_sql, prepare=False)
+..\..\Lib\site-packages\psycopg\connection_async.py:333: in execute
+    raise ex.with_traceback(None)
+E   psycopg.errors.DependentObjectsStillExist: cannot drop column reviewer_note of table proposals because other objects depend on it
+E   DETAIL:  view active_ticket_proposals depends on column reviewer_note of table proposals
+E   HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+============================== warnings summary ===============================
+..\..\Lib\site-packages\starlette\testclient.py:53
+  C:\Users\user\OneDrive\Desktop\triax-agent\backend\.venv\Lib\site-packages\starlette\testclient.py:53: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_slack_events.py::test_bot_message_ignored - AssertionError:...
+FAILED tests/test_slack_events.py::test_thread_reply_ignored - AssertionError...
+FAILED tests/test_slack_finalize_and_hold.py::test_two_issues_approve_one_reject_one_final_reply
+FAILED tests/test_slack_failure_and_security.py::test_send_failure_marks_send_failed_and_retry_sends_once
+FAILED tests/test_slack_failure_and_security.py::test_retry_after_ticket_row_written_reuses_ticket
+FAILED tests/test_slack_interactions.py::test_all_decided_sends_one_reply_in_original_thread
+FAILED tests/test_phases_15_to_18.py::test_phase15_hitl_interrupt_survives_restart_and_single_use
+FAILED tests/test_slack_interactions.py::test_double_click_sends_once - Asser...
+FAILED tests/test_phase8_adapter.py::test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external_id
+FAILED tests/test_slack_interactions.py::test_dashboard_decision_refreshes_slack_message
+FAILED tests/test_slack_worker.py::test_worker_job_produces_ticket_with_slack_source_fields
+FAILED tests/test_phase30_migration.py::test_migration_up_and_down - psycopg....
+12 failed, 1 passed, 1 warning in 329.55s (0:05:29)
