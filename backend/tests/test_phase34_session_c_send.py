@@ -43,3 +43,15 @@ async def test_operator_retry_checks_original_message_script(monkeypatch):
 
 def test_short_devanagari_overrides_prior_english():
     assert select_language("नमस्ते", "en", False, "en") == ("hi", True)
+
+@pytest.mark.asyncio
+async def test_hindi_trial_is_held_even_if_model_classifies_usage(monkeypatch):
+    cfg = TenantConfig().model_dump()
+    cfg["enabled_languages"].append("hi")
+    cfg["auto_send_non_english"] = True
+    monkeypatch.setattr(confidence_gate_node, "gate_node", lambda _: {"gate_decision": {"route": "auto_send", "reasons": [], "ticket_score": 0.17859807078247725}})
+    monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
+    result = await confidence_gate_node.confidence_gate_node({"ticket_text": HINDI, "language": "hi", "language_unsure": False, "tenant_config": cfg,
+        "issues": [{"category": "usage", "intent": "real_issue"}], "draft_results": []})
+    assert result["gate_decision"]["route"] == "human_review"
+    assert "trial_billing_review" in result["gate_decision"]["reasons"]

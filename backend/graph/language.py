@@ -6,6 +6,16 @@ import unicodedata
 LANGUAGES = frozenset({"en", "es", "hi", "ur", "roman_ur"})
 LATIN_LANGUAGES = frozenset({"en", "es", "roman_ur"})
 
+# Trial questions can affect billing; do not depend only on model category labels.
+TRIAL_PHRASES = ("free trial", "trial period", "prueba gratuita", "prueba gratis",
+                 "मुफ्त परीक्षण", "मुफ़्त परीक्षण", "निःशुल्क परीक्षण",
+                 "مفت ٹرائل", "آزمائشی مدت", "muft trial")
+
+
+def trial_billing_hold(text: str, config: dict) -> bool:
+    categories = config.get("never_auto_send_categories", ["billing", "security"])
+    return "billing" in categories and any(phrase in (text or "").casefold() for phrase in TRIAL_PHRASES)
+
 
 def script_language(text: str) -> str | None:
     hindi = any("\u0900" <= char <= "\u097f" for char in text)
