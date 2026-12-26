@@ -1,0 +1,78 @@
+{
+  "case_id": "phase34_en_2",
+  "ticket": "What happens after an HTTP 429 API limit error?",
+  "guides": {
+    "formal": {
+      "config": {
+        "tone": "professional",
+        "formality": "formal",
+        "max_reply_words": 90,
+        "banned_words": [],
+        "language_styles": {
+          "en": {
+            "greeting": "Dear customer,",
+            "greeting_no_name": "Dear customer,",
+            "sign_off": "Sincerely,\nSupport Team",
+            "sign_off_no_name": "Sincerely,\nSupport Team",
+            "required_lines": [
+              "We are here to help."
+            ]
+          }
+        }
+      },
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "When a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. You should retry after the number of seconds specified in that header.",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "reply": "Dear customer,\n\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. You should retry after the number of seconds specified in that header.\n\nWe are here to help.\n\nSincerely,\nSupport Team",
+      "word_count": 38,
+      "violations": [],
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": [],
+      "body_word_count": 28,
+      "body_contractions": []
+    },
+    "casual": {
+      "config": {
+        "tone": "friendly",
+        "formality": "casual",
+        "max_reply_words": 50,
+        "banned_words": [],
+        "language_styles": {
+          "en": {
+            "greeting": "Hey there!",
+            "greeting_no_name": "Hey there!",
+            "sign_off": "Cheers,\nSupport Team",
+            "sign_off_no_name": "Cheers,\nSupport Team",
+            "required_lines": [
+              "Thanks for reaching out."
+            ]
+          }
+        }
+      },
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "When a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. You can retry after the number of seconds in that header.",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "reply": "Hey there!\n\nWhen a client exceeds the per-minute limit, the API returns HTTP 429 with a Retry-After header. You can retry after the number of seconds in that header.\n\nThanks for reaching out.\n\nCheers,\nSupport Team",
+      "word_count": 36,
+      "violations": [],
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": [],
+      "body_word_count": 27,
+      "body_contractions": []
+    }
+  }
+}
