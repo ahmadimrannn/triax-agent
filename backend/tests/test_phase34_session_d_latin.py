@@ -26,3 +26,14 @@ def test_english_messages_untouched(text):
 def test_repeated_marker_does_not_reach_threshold():
     assert not latin_language_conflict('hola hola hola', 'en')
     assert not latin_language_conflict('hola mujhe', 'en')
+
+@pytest.mark.asyncio
+async def test_mislabeled_spanish_is_blocked_at_send_boundary():
+    from graph.assembler import message_fingerprint
+    from graph.nodes.auto_send import auto_send_node
+    reply = 'Hi there,\n\nPlease review the account.\n\nBest regards,\nSupport Team'
+    state = {'ticket_text': 'Hola necesito ayuda con mi cuenta', 'language': 'en',
+             'tenant_config': {}, 'final_reply_text': reply,
+             'gate_decision': {'route': 'auto_send', 'reasons': [], 'draft_hash': message_fingerprint(reply)}}
+    result = await auto_send_node(state)
+    assert result == {'outbound_blocked': 'language_unsure', 'outbound_sent': False}
