@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 
 from graph.inbound_automation import classify_inbound
 from graph.inbound_safety import MAX_TICKET_TEXT, PREVIEW_CHARS, normalize_sender
+from graph.language import select_language
 from tools import db_pool
 from tools.database.inbound_safety import _bounded, _key, _reserve_admission, reserve_send_attempt
 
@@ -254,17 +255,31 @@ async def admit_delivery(state, config):
                  state.get("subject"), owner or sender, Jsonb(safety), ticket_id, tenant_id),
             )
 
+        message_body = (state.get("message_body") or state["ticket_text"])[:MAX_TICKET_TEXT]
+        prior_language = None
+        if direction == "inbound" and role == "customer":
+            await cur.execute(
+                """SELECT detected_language FROM conversation_messages
+                   WHERE ticket_id = %s AND tenant_id = %s AND direction = 'inbound'
+                     AND sender_role = 'customer' AND sender_key = %s AND language_confident
+                     AND admission->>'disposition' = 'continue'
+                   ORDER BY recorded_at DESC, id DESC LIMIT 1""",
+                (ticket_id, tenant_id, sender or None),
+            )
+            previous = await cur.fetchone()
+            prior_language = previous["detected_language"] if previous else None
+        language, confident = select_language(message_body, None, True, prior_language)
         await cur.execute(
             """INSERT INTO conversation_messages (
                    id, ticket_id, turn_id, tenant_id, direction, sender_role, sender, subject, body,
                    source_scope, channel_id, provider_message_id, message_reference, sender_key,
-                   provider_timestamp, recorded_at, admission
-               ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   provider_timestamp, recorded_at, admission, detected_language, language_confident
+               ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                ON CONFLICT DO NOTHING""",
             (message_id, ticket_id, turn_id, tenant_id, direction, role, state.get("sender"),
-             state.get("subject"), (state.get("message_body") or state["ticket_text"])[:MAX_TICKET_TEXT],
+             state.get("subject"), message_body,
              scope, channel or None, provider_id, _bounded(signal.get("message_ref")), sender or None,
-             state.get("provider_timestamp"), now, Jsonb(safety)),
+             state.get("provider_timestamp"), now, Jsonb(safety), language, confident),
         )
         return ticket_id, safety, turn_id, revision, proceed
 

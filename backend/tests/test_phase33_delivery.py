@@ -81,6 +81,45 @@ def state_from(ticket):
     return state
 
 
+@pytest.mark.asyncio
+async def test_message_and_script_detection_commit_together(conversation_db):
+    conn, tenant = conversation_db
+    ticket = gmail(tenant, "hindi-message").model_copy(update={"body": "मेरा खाता काम नहीं करता"})
+    admitted = await admit_delivery(state_from(ticket), TenantConfig())
+    row = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE ticket_id = %s",
+                       (admitted[0],)).fetchone()
+    assert row == {"detected_language": "hi", "language_confident": True}
+
+
+@pytest.mark.asyncio
+async def test_failed_message_insert_rolls_back_ticket_and_detection(conversation_db):
+    conn, tenant = conversation_db
+    conn.execute("""CREATE FUNCTION reject_phase34_message() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN RAISE EXCEPTION 'test insert failure'; END $$""")
+    conn.execute("""CREATE TRIGGER reject_phase34_message BEFORE INSERT ON conversation_messages
+                    FOR EACH ROW EXECUTE FUNCTION reject_phase34_message()""")
+    ticket = gmail(tenant, "failure-message").model_copy(update={"body": "मेरा खाता काम नहीं करता"})
+    with pytest.raises(psycopg.errors.RaiseException, match="test insert failure"):
+        await admit_delivery(state_from(ticket), TenantConfig())
+    assert conn.execute("SELECT count(*) AS n FROM tickets").fetchone()["n"] == 0
+    assert conn.execute("SELECT count(*) AS n FROM conversation_messages").fetchone()["n"] == 0
+
+
+@pytest.mark.asyncio
+async def test_new_confident_message_does_not_inherit_old_null_language(conversation_db):
+    conn, tenant = conversation_db
+    first = gmail(tenant, "old-language").model_copy(update={"body": "Please help with this account"})
+    original = await admit_delivery(state_from(first), TenantConfig())
+    old = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE ticket_id=%s",
+                       (original[0],)).fetchone()
+    assert old == {"detected_language": None, "language_confident": False}
+    followup = gmail(tenant, "new-language").model_copy(update={"body": "मेरा खाता काम नहीं करता"})
+    await admit_delivery(state_from(followup), TenantConfig())
+    row = conn.execute("""SELECT detected_language, language_confident FROM conversation_messages
+                          WHERE provider_message_id = 'new-language'""").fetchone()
+    assert row == {"detected_language": "hi", "language_confident": True}
+
+
 def gmail(tenant, ident, *, account="mailbox-a", thread="shared", own=False, sent_at=None):
     return GmailAdapter(tenant).parse_inbound({
         "id": ident, "threadId": thread, "snippet": "How do I open my account?",

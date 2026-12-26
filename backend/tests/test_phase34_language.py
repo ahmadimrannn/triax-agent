@@ -26,3 +26,4 @@ def test_invalid_latin_model_language_is_unsure(language):
 def test_model_uncertainty_and_mixed_scripts_hold():
     assert select_language("please help with my account", "en", True) == (None, False)
     assert select_language("मेरा اکاؤنٹ काम نہیں करता", "en", False) == (None, False)
+    assert select_language("こんにちは", "en", False, "en") == (None, False)

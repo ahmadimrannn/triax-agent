@@ -31,3 +31,21 @@ async def test_confidence_gate_holds_assembled_reply(monkeypatch, body, language
     })
     assert result["gate_decision"]["route"] == "human_review"
     assert reason in result["gate_decision"]["reasons"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("language", "unsure", "expected"), [
+    (None, False, "language_unsure"), ("fr", False, "language_unsure"),
+    ("en", True, "language_unsure"), ("es", False, "language_not_enabled"),
+])
+async def test_missing_invalid_or_disabled_language_holds(monkeypatch, language, unsure, expected):
+    monkeypatch.setattr(confidence_gate_node, "gate_node", lambda _: {
+        "gate_decision": {"route": "auto_send", "reasons": [], "draft_hash": "old"}
+    })
+    monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
+    result = await confidence_gate_node.confidence_gate_node({
+        "language": language, "language_unsure": unsure, "tenant_config": TenantConfig().model_dump(),
+        "issues": [], "draft_results": [],
+    })
+    assert result["gate_decision"]["route"] == "human_review"
+    assert expected in result["gate_decision"]["reasons"]
