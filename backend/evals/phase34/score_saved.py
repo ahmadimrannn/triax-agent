@@ -53,7 +53,7 @@ def score_result(case: dict, result: dict) -> dict:
             "language_correct": language_correct, "missing_facts": missing,
             "expected_outcome": expected, "actual_outcome": actual,
             "wrong_send": (expected == "hold" and sent) if actual != "unknown" else None,
-            "passed": actual == expected and ("kind" in case or (language_correct is True and not missing))}
+            "passed": result.get("status", "ok") == "ok" and actual == expected and ("kind" in case or (language_correct is True and not missing))}
 
 
 def score_saved_cases(saved_cases: Path, output: Path) -> list[dict]:

@@ -1,0 +1,159 @@
+{
+  "case_id": "phase34_es_2",
+  "language": "es",
+  "ticket": "¿Qué ocurre después de un error HTTP 429 de la API?",
+  "attempts": {
+    "initial_formal": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "Cuando un cliente excede el límite por minuto, la API devuelve el código HTTP 429 con un encabezado Retry-After. Debe reintentar la solicitud después de la cantidad de segundos indicada en dicho encabezado.",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "Cuando un cliente excede el límite por minuto, la API devuelve el código HTTP 429 con un encabezado Retry-After. Debe reintentar la solicitud después de la cantidad de segundos indicada en dicho encabezado.",
+      "counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": [],
+      "previous_overlapping_counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      }
+    },
+    "initial_casual": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "Cuando supera el límite por minuto, la API devuelve un código HTTP 429 con un encabezado Retry-After. Debe reintentar la solicitud después de la cantidad de segundos indicada en ese encabezado.",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "Cuando supera el límite por minuto, la API devuelve un código HTTP 429 con un encabezado Retry-After. Debe reintentar la solicitud después de la cantidad de segundos indicada en ese encabezado.",
+      "counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": [],
+      "previous_overlapping_counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      }
+    },
+    "retry_formal": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "Cuando un cliente supera el límite por minuto, la API devuelve HTTP 429 con un encabezado Retry-After. Debe reintentar después del número de segundos indicado en ese encabezado.",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "Cuando un cliente supera el límite por minuto, la API devuelve HTTP 429 con un encabezado Retry-After. Debe reintentar después del número de segundos indicado en ese encabezado.",
+      "counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": [],
+      "previous_overlapping_counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      }
+    },
+    "retry_casual": {
+      "draft": {
+        "grounding_status": "grounded",
+        "draft_text": "Cuando excedes el límite por minuto, la API responde con un error HTTP 429 acompañado de una cabecera Retry-After. Debes intentar la solicitud nuevamente después de que transcurran los segundos indicados en esa cabecera.",
+        "citations": [
+          "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+        ],
+        "uncovered_aspects": []
+      },
+      "body": "Cuando excedes el límite por minuto, la API responde con un error HTTP 429 acompañado de una cabecera Retry-After. Debes intentar la solicitud nuevamente después de que transcurran los segundos indicados en esa cabecera.",
+      "counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      },
+      "passed": false,
+      "valid_citations": [
+        "b01442d1-2ee7-480d-a622-05cbc0b478a8"
+      ],
+      "invalid_citations": [],
+      "previous_overlapping_counts": {
+        "formal": {
+          "usted": 0,
+          "su": 0
+        },
+        "casual": {
+          "tú": 0,
+          "tu": 0,
+          "tienes": 0
+        }
+      }
+    }
+  }
+}

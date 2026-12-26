@@ -24,3 +24,8 @@ def test_explicit_formality_prompts_use_requested_pronouns(language, formal, cas
     assert formal in formal_prompt and casual in casual_prompt
     assert 'reply body address the customer' in formal_prompt
     assert 'reply body address the customer' in casual_prompt
+
+def test_overlapping_urdu_forms_are_not_double_counted():
+    counts = measure('آپ کا کھاتہ اور آپ کا پیغام', 'ur')
+    assert counts['formal']['آپ کا'] == 2
+    assert counts['formal']['آپ'] == 0

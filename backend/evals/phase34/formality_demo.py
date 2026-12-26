@@ -20,7 +20,10 @@ def measure(body: str, language: str) -> dict[str, dict[str, int]]:
     body = unicodedata.normalize('NFKC', body or '').casefold()
     result={}
     for label, forms in FORMS[language].items():
-        result[label]={form:len(re.findall(r'(?<!\w)'+re.escape(form)+r'(?!\w)', body)) for form in forms}
+        ordered = sorted(forms, key=len, reverse=True)
+        pattern = r'(?<!\w)(?:' + '|'.join(re.escape(form) for form in ordered) + r')(?!\w)'
+        occurrences = re.findall(pattern, body)
+        result[label] = {form: occurrences.count(form) for form in forms}
     return result
 
 
