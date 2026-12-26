@@ -35,6 +35,8 @@ def fake_nodes(distance=0.15, grounding="grounded", category="usage", break_draf
         return {
             "ticket_id": "T-1",
             "tenant_name": "Northstar Labs",
+            "language": "en",
+            "language_unsure": False,
             "issues": [{"category": category, "urgency": "low", "summary": "s"}],
         }
 

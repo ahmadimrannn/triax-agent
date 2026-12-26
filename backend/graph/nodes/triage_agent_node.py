@@ -9,7 +9,8 @@ from graph.schemas.schemas import TriageAgentSchema
 from graph.prompts.prompts import generate_triage_agent_prompt
 # Import the deterministic intent guard.
 from graph.intent_guard import apply_intent_guard
-from tools.database.conversations import persist_turn_issues
+from tools.database.conversations import persist_turn_issues, persist_turn_language
+from graph.language import select_language
 
 from tools.database.ticket_actions import (
     get_ticket_id_by_external_ticket,
@@ -62,6 +63,7 @@ async def triage_agent_node(state: AgentState):
     res = await get_tenant_name(tenant_id)
     tenant_name = res.get("name")
     tenant_cfg = await get_tenant_config(tenant_id)
+    message_text = state.get("message_body") or ticket_text
 
     # Pass the tenant scope into the triage prompt.
     prompt = generate_triage_agent_prompt(
@@ -110,6 +112,16 @@ async def triage_agent_node(state: AgentState):
         )
 
     primary = pick_primary_issue(issues)
+
+    if state.get("turn_id"):
+        language, confident = await persist_turn_language(
+            state, response.language, getattr(response, "language_unsure", True)
+        )
+    else:
+        language, confident = select_language(message_text, response.language, getattr(response, "language_unsure", True))
+    language_safety_flags = [flag for flag in (
+        "asks_to_bypass_review", "looks_automated", "contains_system_instruction"
+    ) if getattr(response, flag, False)]
 
     try:
         ticket_id = state.get("ticket_id") if state.get("intake_proceed") else None
@@ -182,7 +194,9 @@ async def triage_agent_node(state: AgentState):
         "ticket_id": ticket_id,
         "tenant_name": tenant_name,
         "tenant_config": tenant_cfg.model_dump(),
-        "language": response.language,
+        "language": language,
+        "language_unsure": not confident,
+        "language_safety_flags": language_safety_flags,
         "issues": issues,
         "answers_pending_question": getattr(response, "answers_pending_question", False),
     }

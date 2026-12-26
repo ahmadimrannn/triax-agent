@@ -13,6 +13,17 @@ logger = logging.getLogger(__name__)
 async def confidence_gate_node(state: AgentState):
     result = gate_node(state)
     decision = result["gate_decision"]
+    language_reasons = list(state.get("language_safety_flags") or [])
+    if state.get("language_unsure"):
+        language_reasons.append("language_unsure")
+    elif state.get("language") not in (state.get("tenant_config") or {}).get("enabled_languages", ["en"]):
+        language_reasons.append("language_not_enabled")
+    elif state.get("language") != "en":
+        language_reasons.append("non_english_review_only")
+    if language_reasons:
+        decision = {**decision, "route": "human_review",
+                    "reasons": [*decision.get("reasons", []), *language_reasons]}
+        result = {"gate_decision": decision}
     if state.get("pending_question") and not state.get("answers_pending_question"):
         decision = {
             **decision, "route": "human_review", "reasons": [*decision.get("reasons", []), "clarification_not_answered"],

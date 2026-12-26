@@ -332,6 +332,44 @@ async def load_continuation(ticket_id, tenant_id, turn_id, revision):
     )
 
 
+async def persist_turn_language(state, model_language, model_unsure):
+    """Read the prior language and update only the active trigger message."""
+    from graph.language import select_language
+
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute(
+            """SELECT v.trigger_message_id, m.body, m.recorded_at
+               FROM tickets t JOIN conversation_turns v ON v.id = t.active_turn_id
+               JOIN conversation_messages m ON m.id = v.trigger_message_id
+                    AND m.ticket_id = t.id AND m.tenant_id = t.tenant_id
+               WHERE t.id = %s AND t.tenant_id = %s AND v.id = %s AND v.revision = %s
+               FOR UPDATE OF t""",
+            (state["ticket_id"], state["tenant_id"], state["turn_id"], state["turn_revision"]),
+        )
+        current = await cur.fetchone()
+        if not current:
+            raise RuntimeError("Cannot detect language for a superseded turn")
+        await cur.execute(
+            """SELECT m.detected_language FROM conversation_messages m
+               JOIN tickets t ON t.id = m.ticket_id AND t.tenant_id = m.tenant_id
+               WHERE m.ticket_id = %s AND m.tenant_id = %s AND m.direction = 'inbound'
+                 AND m.sender_role = 'customer' AND m.sender_key = t.safety_sender
+                 AND m.admission->>'disposition' = 'continue' AND m.language_confident
+                 AND m.id <> %s AND m.recorded_at < %s
+               ORDER BY m.recorded_at DESC, m.id DESC LIMIT 1""",
+            (state["ticket_id"], state["tenant_id"], current["trigger_message_id"], current["recorded_at"]),
+        )
+        previous = await cur.fetchone()
+        language, confident = select_language(current["body"] or "", model_language, model_unsure,
+                                               previous["detected_language"] if previous else None)
+        await cur.execute(
+            """UPDATE conversation_messages SET detected_language = %s, language_confident = %s
+               WHERE id = %s AND ticket_id = %s AND tenant_id = %s""",
+            (language, confident, current["trigger_message_id"], state["ticket_id"], state["tenant_id"]),
+        )
+        return language, confident
+
+
 async def persist_turn_issues(state, primary, issues):
     ticket_id, tenant_id = state["ticket_id"], state["tenant_id"]
     turn_id, revision = state["turn_id"], state["turn_revision"]

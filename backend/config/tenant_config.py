@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from config.settings import MAX_DISTANCE, TOP_K
 from tools.database.tenants import get_tenant
@@ -34,7 +34,28 @@ DEFAULT_ESCALATION_KEYWORDS = [
 ]
 
 
+class LanguageStyle(BaseModel):
+    greeting: str = Field(min_length=1)
+    greeting_no_name: str = Field(min_length=1)
+    sign_off: str = Field(min_length=1)
+    sign_off_no_name: str = Field(min_length=1)
+    required_lines: list[str]
+
+
 class TenantConfig(BaseModel):
+    enabled_languages: list[Literal["en", "es", "hi", "ur", "roman_ur"]] = Field(default_factory=lambda: ["en"])
+    auto_send_non_english: bool = False
+    kb_language: Literal["en", "es", "hi", "ur", "roman_ur"] = "en"
+    formality: Literal["casual", "neutral", "formal"] = "neutral"
+    language_styles: dict[str, LanguageStyle] = Field(default_factory=lambda: {
+        "en": LanguageStyle(greeting="Hi {name},", greeting_no_name="Hi there,",
+                            sign_off="Best regards,\nSupport Team", sign_off_no_name="Best regards,\nSupport Team",
+                            required_lines=[])
+    })
+    max_reply_words: int = Field(default=250, ge=1, le=5000)
+    banned_words: list[str] = Field(default_factory=list)
+    emoji_allowed: bool = False
+    style_samples: list[str] = Field(default_factory=list, max_length=5)
     mode: Literal["shadow", "assist", "auto"] = "auto"
     auto_send_max_distance: float = 0.50
     never_auto_send_categories: list[str] = Field(default_factory=lambda: ["billing", "security"])
@@ -58,6 +79,13 @@ class TenantConfig(BaseModel):
     smalltalk_auto_send: bool = False
     # Extra tenant business words that demote social labels.
     extra_business_words: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_language_styles(self):
+        for language in self.enabled_languages:
+            if language not in self.language_styles:
+                raise ValueError(f"Missing greeting, sign-off, and required lines for {language}")
+        return self
 
 
 async def get_tenant_config(tenant_id: UUID) -> TenantConfig:

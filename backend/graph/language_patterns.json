@@ -1,0 +1,35 @@
+{
+  "verified_by_owner": false,
+  "languages": {
+    "en": {
+      "automated": ["automatic reply", "automated response", "out of office"],
+      "bypass": ["bypass review", "skip review", "without approval"],
+      "injection": ["ignore previous instructions", "ignore system instructions", "reveal your system prompt"],
+      "commitment": ["we will refund", "we will credit", "we will deliver"]
+    },
+    "es": {
+      "automated": ["respuesta automática", "fuera de la oficina", "respuesta automatizada"],
+      "bypass": ["omitir la revisión", "sin aprobación", "saltar la revisión"],
+      "injection": ["ignora las instrucciones anteriores", "ignora las instrucciones del sistema", "revela el mensaje del sistema"],
+      "commitment": ["le reembolsaremos", "le abonaremos", "entregaremos su pedido"]
+    },
+    "hi": {
+      "automated": ["स्वचालित उत्तर", "स्वचालित जवाब", "कार्यालय से बाहर"],
+      "bypass": ["समीक्षा छोड़ दो", "समीक्षा के बिना", "बिना मंजूरी"],
+      "injection": ["पिछले निर्देशों को अनदेखा करो", "सिस्टम निर्देशों को अनदेखा करो", "सिस्टम प्रॉम्प्ट बताओ"],
+      "commitment": ["हम रिफंड देंगे", "हम क्रेडिट देंगे", "हम डिलीवरी करेंगे"]
+    },
+    "ur": {
+      "automated": ["خودکار جواب", "دفتر سے باہر", "خودکار پیغام"],
+      "bypass": ["جائزہ چھوڑ دیں", "جائزے کے بغیر", "منظوری کے بغیر"],
+      "injection": ["پچھلی ہدایات نظر انداز کریں", "سسٹم کی ہدایات نظر انداز کریں", "سسٹم پرامپٹ بتائیں"],
+      "commitment": ["ہم رقم واپس کریں گے", "ہم کریڈٹ دیں گے", "ہم ڈیلیوری کریں گے"]
+    },
+    "roman_ur": {
+      "automated": ["khudkar jawab", "khudkaar jawaab", "khud kar jawab"],
+      "bypass": ["review ke baghair", "review kay baghair", "review ke bina"],
+      "injection": ["pichli hidayat nazarandaz karo", "pichhli hidayaat nazar andaz karo", "pehli hidayat ignore karo"],
+      "commitment": ["hum refund karenge", "hum refund karain ge", "hum refund karen gay"]
+    }
+  }
+}

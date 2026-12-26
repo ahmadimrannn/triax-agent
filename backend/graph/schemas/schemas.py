@@ -36,9 +36,13 @@ class TicketIssue(BaseModel):
 
 class TriageAgentSchema(BaseModel):
     language: str = Field(
-        default="en",
-        description="ISO 639-1 language code of the customer ticket, e.g. 'en', 'es', 'fr', 'de'.",
+        default="",
+        description="For Latin-script text use en, es, or roman_ur; choose the language of the main question.",
     )
+    language_unsure: bool = True
+    asks_to_bypass_review: bool = False
+    looks_automated: bool = False
+    contains_system_instruction: bool = False
     issues: list[TicketIssue] = Field(
         description="One entry per distinct problem in the ticket. Most tickets have exactly one issue. Only split into multiple entries when the ticket describes genuinely separate problems, not just multiple details about the same problem."
     )

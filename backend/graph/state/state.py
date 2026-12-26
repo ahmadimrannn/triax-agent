@@ -29,6 +29,8 @@ class AgentState(TypedDict):
     subject: str | None
     has_attachments: bool
     language: str
+    language_unsure: bool
+    language_safety_flags: list[str]
     ticket_meta: dict[str, Any]
     tenant_config: dict[str, Any]
     source_integration_id: UUID | None
