@@ -182,6 +182,8 @@ async def run_tenant_regression_eval(
     tenant_id: UUID,
     candidate_config: TenantConfig,
     trigger_type: str = "config_update",
+    *,
+    snapshot_evaluator=None,
 ) -> dict[str, Any]:
     """
     Compare candidate_config against the tenant's current baseline config
@@ -189,8 +191,9 @@ async def run_tenant_regression_eval(
     correct count regresses below baseline.
     """
     baseline_cfg = await get_tenant_config(tenant_id)
-    baseline = await _evaluate_config_snapshot(tenant_id, baseline_cfg)
-    candidate = await _evaluate_config_snapshot(tenant_id, candidate_config)
+    evaluate = snapshot_evaluator or _evaluate_config_snapshot
+    baseline = await evaluate(tenant_id, baseline_cfg)
+    candidate = await evaluate(tenant_id, candidate_config)
     style_results = score_style_regression(candidate_config.model_dump())
     candidate["details"] = [*candidate["details"], *style_results]
 

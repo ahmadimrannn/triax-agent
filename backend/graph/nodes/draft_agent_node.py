@@ -891,6 +891,22 @@ async def draft_agent_node(state: AgentState):
         issue_summary = issue["summary"]
         # Default intent for old callers.
         intent = str(issue.get("intent") or "real_issue")
+        language = state.get("language")
+        allowed = (state.get("tenant_config") or {}).get("enabled_languages", ["en"])
+        if state.get("language_unsure") or language not in {"en", "es", "hi", "ur", "roman_ur"} or language not in allowed:
+            reason = "language_unsure" if state.get("language_unsure") or language not in {"en", "es", "hi", "ur", "roman_ur"} else "language_not_enabled"
+            result = await _store_draft_result(
+                tenant_id=tenant_id, ticket_id=ticket_id, issue_id=issue_id, category=category, urgency=urgency,
+                draft_text="Could you tell us which language you prefer for our reply?",
+                grounding_status="insufficient_evidence", citations=[], uncovered_aspects=[],
+                retrieved_chunk_ids=[], retrieved_distances={},
+                reviewer_note={"reason_code": reason, "suggested_action": "Confirm the customer's preferred language."},
+                intent=intent, **_proposal_scope(state),
+            )
+            if intent == "unclear":
+                result["required_field"] = "language_preference"
+            draft_results.append(result)
+            continue
         # Normalize the issue dict for dispatch.
         working_issue = {**issue, "intent": intent}
         formatted_chunks = retrieved_results.get(issue_id, [])

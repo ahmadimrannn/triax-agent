@@ -4,6 +4,8 @@ from pathlib import Path
 from evals.phase34.cases import language_cases, safety_cases
 from evals.phase34.score_saved import score_result, score_saved_cases
 from evals.phase34.run_cases import graph_cases
+from evals.phase34.render_graph_results import render
+from evals.phase34.replay_previews import replay
 from evals.eval_core.loader import load_cases
 
 
@@ -66,3 +68,17 @@ def test_scorer_marks_missing_results_unknown(tmp_path):
     scores = score_saved_cases(tmp_path / "missing", tmp_path / "scores")
     assert len(scores) == 76
     assert all(row["status"] == "missing" and row["wrong_send"] is None for row in scores)
+    assert "| es | 0/12 | 0/0 | 12/12 |" in render(scores)
+
+
+def test_preview_replay_preserves_original_and_does_not_change_sent_records():
+    record = {"status": "ok", "assembled_reply": "English wrapper", "captured_sends": [],
+              "guarded_issues": [{"intent": "real_issue"}],
+              "draft_results": [{"issue_id": "0", "draft_text": "آپ کی مدد حاضر ہے۔"}],
+              "raw_response": {"state": {"language": "ur", "tenant_config": {"language_styles": {
+                  "ur": {"greeting_no_name": "سلام،", "sign_off_no_name": "شکریہ،", "required_lines": []}
+              }}}}}
+    result = replay(record)
+    assert result["original_assembled_reply"] == "English wrapper"
+    assert result["assembled_reply"].startswith("سلام،")
+    assert replay({**record, "captured_sends": [{"text": "sent"}]})["assembled_reply"] == "English wrapper"

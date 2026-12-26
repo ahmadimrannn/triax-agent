@@ -109,7 +109,7 @@ def model_double(monkeypatch):
 
     async def triage(_runnable, _prompt, **_kwargs):
         calls.append("triage")
-        return TriageAgentSchema(issues=[
+        return TriageAgentSchema(language="en", language_unsure=False, issues=[
             TicketIssue(category="other", urgency="low", summary="Greeting", intent="smalltalk",
                         smalltalk_kind="greeting", is_angry="severe-sentiment-control" in _prompt)
         ])
@@ -347,6 +347,7 @@ async def test_review_finalizer_does_not_mark_a_blocked_reply_sent(monkeypatch):
     ]))
     monkeypatch.setattr(review, "get_issue_decisions", AsyncMock(return_value={"0": {"decision": "approved"}}))
     monkeypatch.setattr(review, "get_tenant_config", AsyncMock(return_value=TenantConfig()))
+    monkeypatch.setattr(review, "_review_language", AsyncMock(return_value="en"))
     monkeypatch.setattr(review, "fetch_one", AsyncMock(return_value={"sender": "person@example.test"}))
     monkeypatch.setattr(review, "try_claim_ticket_send", AsyncMock(return_value=True))
     monkeypatch.setattr(review, "get_ticket_thread_id", AsyncMock(return_value="checkpoint"))

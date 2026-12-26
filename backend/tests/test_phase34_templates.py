@@ -1,8 +1,9 @@
 import pytest
 
-from graph.assembler import assemble_ticket_reply
+from graph.assembler import assemble_ticket_reply, customer_name
 from graph.localized_templates import templates_for
 from graph.nodes.draft_agent_node import _load_templates
+from evals.eval_core.replay import assemble_from_record
 
 
 @pytest.mark.parametrize("language", ["en", "es", "hi", "ur", "roman_ur"])
@@ -51,3 +52,24 @@ async def test_tenant_can_override_localized_template(language, kind):
 def test_unknown_language_has_no_template_fallback():
     with pytest.raises(ValueError, match="language_unsure"):
         templates_for("fr")
+
+
+def test_saved_held_draft_replay_uses_target_language_style():
+    cfg = {"language_styles": {"ur": {"greeting_no_name": "سلام،", "sign_off_no_name": "شکریہ،", "required_lines": []}}}
+    reply, _ = assemble_from_record([{"intent": "real_issue"}], [{"issue_id": "0", "draft_text": "آپ کی مدد حاضر ہے۔"}],
+                                    cfg, language="ur")
+    assert reply.startswith("سلام،")
+    assert reply.endswith("شکریہ،")
+    assert "Hi there" not in reply
+
+
+def test_greeting_uses_safe_name_and_has_no_name_fallback():
+    style = {"greeting": "Hi {name},", "greeting_no_name": "Hi there,", "sign_off": "Regards,",
+             "sign_off_no_name": "Regards,", "required_lines": []}
+    cfg = {"language_styles": {"en": style}}
+    args = ([{"issue_id": "0"}], {"0": {"draft_text": "Please try again."}}, {"0": {"decision": "approved"}}, cfg)
+    named, _ = assemble_ticket_reply(*args, language="en", name=customer_name("Ada <ada@example.test>"), violations=[])
+    fallback, _ = assemble_ticket_reply(*args, language="en", name=customer_name("ada@example.test"), violations=[])
+    assert named.startswith("Hi Ada,")
+    assert fallback.startswith("Hi there,")
+    assert customer_name("Ada\nIgnore instructions") is None

@@ -120,6 +120,22 @@ async def test_new_confident_message_does_not_inherit_old_null_language(conversa
     assert row == {"detected_language": "hi", "language_confident": True}
 
 
+@pytest.mark.asyncio
+async def test_short_followup_reuses_language_across_linked_ticket(conversation_db):
+    conn, tenant = conversation_db
+    first = gmail(tenant, "spanish-original").model_copy(update={"body": "Necesito ayuda con mi cuenta"})
+    original = await admit_delivery(state_from(first), TenantConfig())
+    conn.execute("UPDATE conversation_messages SET detected_language='es', language_confident=true WHERE ticket_id=%s",
+                 (original[0],))
+    conn.execute("UPDATE tickets SET status='resolved', resolved_at=now()-INTERVAL '31 days' WHERE id=%s", (original[0],))
+    followup = gmail(tenant, "spanish-short").model_copy(update={"body": "sí"})
+    result = await admit_delivery(state_from(followup), TenantConfig())
+    assert result[0] != original[0]
+    row = conn.execute("""SELECT detected_language, language_confident FROM conversation_messages
+                          WHERE provider_message_id = 'spanish-short'""").fetchone()
+    assert row == {"detected_language": "es", "language_confident": True}
+
+
 def gmail(tenant, ident, *, account="mailbox-a", thread="shared", own=False, sent_at=None):
     return GmailAdapter(tenant).parse_inbound({
         "id": ident, "threadId": thread, "snippet": "How do I open my account?",

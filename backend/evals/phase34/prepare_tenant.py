@@ -1,6 +1,8 @@
 """Clone the eval KB into a new Phase 34 tenant without provider calls."""
 
 import os
+import argparse
+import re
 
 from psycopg.types.json import Jsonb
 
@@ -23,6 +25,12 @@ def evaluation_config():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--slug", default="eval-phase34-20261226")
+    parser.add_argument("--ban-word")
+    args = parser.parse_args()
+    if not re.fullmatch(r"eval-phase34-[a-zA-Z0-9_-]+", args.slug):
+        parser.error("slug must start with eval-phase34-")
     from evals.eval_core.env import assert_eval_db_isolation, load_eval_env
     load_eval_env()
     if os.getenv("EVAL_MODE") != "1":
@@ -30,8 +38,10 @@ def main():
     print(f"Eval database host: {assert_eval_db_isolation()}")
     import psycopg
 
-    slug = "eval-phase34-20261226"
+    slug = args.slug
     cfg = evaluation_config()
+    if args.ban_word:
+        cfg["banned_words"] = [args.ban_word]
     with psycopg.connect(os.environ["EVAL_DATABASE_URL"]) as conn:
         if conn.execute("SELECT 1 FROM tenants WHERE slug = %s", (slug,)).fetchone():
             raise RuntimeError("Phase 34 tenant already exists; inspect it rather than overwriting it")

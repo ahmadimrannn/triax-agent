@@ -237,7 +237,7 @@ async def test_two_issues_approve_one_reject_one_final_reply(monkeypatch):
         fake_client = fake.client()
 
         chunk_id = str(uuid.uuid4())
-        triage_resp = TriageAgentSchema(
+        triage_resp = TriageAgentSchema(language="en", language_unsure=False,
             issues=[
                 TicketIssue(category="integration", urgency="medium", summary="Webhook returns 401"),
                 TicketIssue(category="billing", urgency="high", summary="Charged twice for November"),

@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from graph.gate import draft_fingerprint
+from graph.assembler import message_fingerprint
 from graph.nodes.auto_send import auto_send_node
 from graph.nodes.human_review import human_review_node
 from integrations.gmail.adapter import GmailAdapter
@@ -50,6 +50,7 @@ async def test_phase11_gmail_send_reply_headers_and_outbound_log():
         )
 
         draft_results = [{"issue_id": "0", "draft_text": "Per-minute limits apply separately."}]
+        final_reply = "Hi there,\n\nPer-minute limits apply separately.\n\nBest regards,\nSupport Team"
         state = {
             "tenant_id": tenant_id,
             "ticket_id": ticket_id,
@@ -61,12 +62,14 @@ async def test_phase11_gmail_send_reply_headers_and_outbound_log():
             "ticket_text": "How do rate limits work?",
             "ticket_meta": {"message_id_header": "<orig-123@mail.example.com>", "references_header": ""},
             "draft_results": draft_results,
+            "language": "en",
+            "final_reply_text": final_reply,
             "gate_decision": {
                 "route": "auto_send",
                 "reasons": [],
                 "ticket_score": 0.2,
                 "threshold": 0.5,
-                "draft_hash": draft_fingerprint(draft_results),
+                "draft_hash": message_fingerprint(final_reply),
             },
         }
 
@@ -81,10 +84,11 @@ async def test_phase11_gmail_send_reply_headers_and_outbound_log():
 
         mock_service.users.return_value.messages.return_value.send.side_effect = fake_send
 
-        with patch("integrations.gmail.adapter.get_gmail_service", new=AsyncMock(return_value=(mock_service, {}))):
+        with (patch("integrations.gmail.adapter.get_gmail_service", new=AsyncMock(return_value=(mock_service, {}))),
+              patch("graph.nodes.auto_send.reserve_outbound", new=AsyncMock(return_value=None))):
             res = await auto_send_node(state)
 
-        assert "auto_send" in res["auto_send_reason"]
+        assert res["outbound_sent"]
         assert len(sent_calls) == 1
         assert sent_calls[0]["threadId"] == "thr-gmail-99"
         raw_mime = base64.urlsafe_b64decode(sent_calls[0]["raw"] + "==").decode("utf-8", errors="replace")
@@ -258,7 +262,9 @@ async def test_phase13_slack_auto_send_and_human_review_notify(monkeypatch):
         )
 
         drafts = [{"issue_id": "0", "draft_text": "Here is your answer."}]
-        with patch("integrations.slack.adapter.get_slack_client", return_value=fake_client):
+        final_reply = "Hi there,\n\nHere is your answer.\n\nBest regards,\nSupport Team"
+        with (patch("integrations.slack.adapter.get_slack_client", return_value=fake_client),
+              patch("graph.nodes.auto_send.reserve_outbound", new=AsyncMock(return_value=None))):
             await auto_send_node(
                 {
                     "tenant_id": tenant_id,
@@ -273,16 +279,18 @@ async def test_phase13_slack_auto_send_and_human_review_notify(monkeypatch):
                     "ticket_text": "Question",
                     "ticket_meta": {"channel_id": "C_SUP"},
                     "draft_results": drafts,
+                    "language": "en",
+                    "final_reply_text": final_reply,
                     "gate_decision": {
                         "route": "auto_send",
                         "reasons": [],
                         "ticket_score": 0.2,
                         "threshold": 0.5,
-                        "draft_hash": draft_fingerprint(drafts),
+                        "draft_hash": message_fingerprint(final_reply),
                     },
                 }
             )
-        assert posted[-1] == {"channel": "C_SUP", "text": "Here is your answer.", "thread_ts": "1700000000.000100"}
+        assert posted[-1] == {"channel": "C_SUP", "text": final_reply, "thread_ts": "1700000000.000100"}
         logs = await get_outbound_logs(ticket_id, tenant_id)
         assert len(logs) == 1
 

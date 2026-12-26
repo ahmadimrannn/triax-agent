@@ -412,7 +412,7 @@ async def test_retry_after_ticket_row_written_reuses_ticket():
     try:
         job = await _job_row(tenant_id, integration_id, team_id, attempts=2)
         chunk_id = str(uuid.uuid4())
-        triage_resp = TriageAgentSchema(
+        triage_resp = TriageAgentSchema(language="en", language_unsure=False,
             issues=[TicketIssue(category="integration", urgency="medium", summary="Webhook 401")]
         )
         draft_resp = DraftedAgentResolution(

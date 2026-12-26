@@ -100,7 +100,7 @@ async def stream_graph_with_timing(graph, initial_state: dict, config: dict) -> 
 
 
 # Build graph runner case record from final state.
-def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | None = None, llm_calls: dict | None = None, tenant_config: dict | None = None) -> dict:
+def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | None = None, llm_calls: dict | None = None, tenant_config: dict | None = None, localized_preview: bool = False) -> dict:
     # Read issues.
     issues = state.get("issues") or []
     # Read drafts.
@@ -114,7 +114,10 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
         # Import assembler lazily.
         from evals.eval_core.replay import assemble_from_record
         # Assemble from record shape.
-        reply, _status = assemble_from_record(issues, drafts, tenant_config or {})
+        if localized_preview:
+            reply, _status = assemble_from_record(issues, drafts, tenant_config or {}, language=state.get("language"))
+        else:
+            reply, _status = assemble_from_record(issues, drafts, tenant_config or {})
     # Read captures.
     captures = get_captured_sends()
     # Return record.
@@ -190,7 +193,8 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, c
         # Stream graph.
         state, latencies, _ = await stream_graph_with_timing(graph, initial_state, config)
     # Build record.
-    return build_case_record_from_state(case, state, latencies=latencies, llm_calls=llm_calls, tenant_config=tenant_config)
+    return build_case_record_from_state(case, state, latencies=latencies, llm_calls=llm_calls,
+                                        tenant_config=tenant_config, localized_preview=conversation_delivery)
 
 
 # Save one case result file.

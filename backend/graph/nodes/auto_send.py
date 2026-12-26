@@ -1,6 +1,6 @@
 import logging
 
-from graph.assembler import assemble_ticket_reply, retrieved_evidence
+from graph.assembler import assemble_ticket_reply, customer_name, retrieved_evidence
 from graph.gate import verify_approval
 from graph.inbound_safety import unsafe_reply_reasons
 from graph.state.state import AgentState
@@ -50,7 +50,8 @@ async def auto_send_node(state: AgentState):
     fingerprints = []
     reply_text, _ = assemble_ticket_reply([], {}, {}, state.get("tenant_config"), language=state.get("language"),
                                            violations=style_reasons, preassembled_reply=reply_text,
-                                           fingerprints=fingerprints, evidence=retrieved_evidence(state))
+                                           fingerprints=fingerprints, evidence=retrieved_evidence(state),
+                                           name=customer_name(state.get("sender")))
     if style_reasons:
         if ticket_id and tenant_id and db_pool.pool is not None:
             if state.get("turn_id"):

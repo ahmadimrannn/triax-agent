@@ -120,7 +120,7 @@ async def confirm_delivery(ticket_id, tenant_id, turn_id, provider_message_id, r
 
 
 async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
-    from graph.assembler import assemble_ticket_reply
+    from graph.assembler import assemble_ticket_reply, customer_name
     claim = await find_unconfirmed_delivery(ticket_id, tenant_id, turn_id)
     route = claim["delivery_route"] if claim else {}
     source = route.get("source")
@@ -134,7 +134,7 @@ async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
     evidence = await read_evidence_chunks(tenant_id, route.get("evidence_chunk_ids") or [])
     assemble_ticket_reply([], {}, {}, cfg.model_dump(), language=route.get("language"),
                           violations=style_reasons, preassembled_reply=claim["final_message"], fingerprints=fingerprints,
-                          evidence=evidence)
+                          evidence=evidence, name=customer_name(route.get("sender")))
     if style_reasons:
         return {"sent": False, "reason": style_reasons[0]}
     if claim.get("final_hash") != fingerprints[0]:

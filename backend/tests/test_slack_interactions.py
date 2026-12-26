@@ -476,7 +476,7 @@ async def test_all_decided_sends_one_reply_in_original_thread(monkeypatch):
         fake_client = fake.client()
 
         chunk_id = str(uuid.uuid4())
-        triage_resp = TriageAgentSchema(
+        triage_resp = TriageAgentSchema(language="en", language_unsure=False,
             issues=[TicketIssue(category="billing", urgency="high", summary="Duplicate charge on invoice")]
         )
         draft_resp = DraftedAgentResolution(

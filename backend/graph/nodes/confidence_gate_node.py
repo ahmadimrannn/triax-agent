@@ -2,7 +2,7 @@ import logging
 
 from config.langfuse_config.handler import langfuse
 from graph.gate import gate_node
-from graph.assembler import assemble_ticket_reply, retrieved_evidence
+from graph.assembler import assemble_ticket_reply, customer_name, retrieved_evidence
 from graph.state.state import AgentState
 from tools.database.proposals import mark_proposals_would_auto_send
 from tools.database.inbound_safety import record_safety_hold
@@ -23,7 +23,7 @@ async def confidence_gate_node(state: AgentState):
         decisions = {str(i): {"decision": "approved"} for i in range(len(issues))}
         assembled, _ = assemble_ticket_reply(issues, proposals, decisions, state.get("tenant_config"),
                                              language=language, violations=style_reasons, fingerprints=fingerprints,
-                                             evidence=retrieved_evidence(state))
+                                             evidence=retrieved_evidence(state), name=customer_name(state.get("sender")))
     result = gate_node(state)
     decision = result["gate_decision"]
     language_reasons = [*(state.get("language_safety_flags") or []), *style_reasons]

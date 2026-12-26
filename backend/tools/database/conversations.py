@@ -35,6 +35,32 @@ async def read_evidence_chunks(tenant_id, chunk_ids):
     return "\n".join(str(row.get("chunk_text") or "") for row in rows)
 
 
+async def _prior_confident_language(cur, ticket_id, tenant_id, sender, *, before=None, exclude=None):
+    await cur.execute(
+        """WITH RECURSIVE ancestry AS (
+             SELECT id, previous_ticket_id, safety_sender, safety_source_scope, safety_conversation, ARRAY[id] AS seen
+             FROM tickets WHERE id = %s AND tenant_id = %s
+             UNION ALL
+             SELECT p.id, p.previous_ticket_id, p.safety_sender, p.safety_source_scope, p.safety_conversation,
+                    a.seen || p.id
+             FROM tickets p JOIN ancestry a ON p.id = a.previous_ticket_id
+             WHERE p.tenant_id = %s AND p.id <> ALL(a.seen)
+               AND p.safety_sender IS NOT DISTINCT FROM a.safety_sender
+               AND p.safety_source_scope IS NOT DISTINCT FROM a.safety_source_scope
+               AND p.safety_conversation IS NOT DISTINCT FROM a.safety_conversation
+           )
+           SELECT m.detected_language FROM conversation_messages m JOIN ancestry a ON a.id = m.ticket_id
+           WHERE m.tenant_id = %s AND m.direction = 'inbound' AND m.sender_role = 'customer'
+             AND m.sender_key = %s AND m.language_confident AND m.admission->>'disposition' = 'continue'
+             AND (%s::timestamptz IS NULL OR m.recorded_at < %s)
+             AND (%s::uuid IS NULL OR m.id <> %s)
+           ORDER BY m.recorded_at DESC, m.id DESC LIMIT 1""",
+        (ticket_id, tenant_id, tenant_id, tenant_id, sender, before, before, exclude, exclude),
+    )
+    row = await cur.fetchone()
+    return row["detected_language"] if row else None
+
+
 async def _delivery_conversation(cur, tenant_id, scope, signal):
     native = _bounded(signal.get("native_thread"))
     if native:
@@ -275,16 +301,7 @@ async def admit_delivery(state, config):
         message_body = (state.get("message_body") or state["ticket_text"])[:MAX_TICKET_TEXT]
         prior_language = None
         if direction == "inbound" and role == "customer":
-            await cur.execute(
-                """SELECT detected_language FROM conversation_messages
-                   WHERE ticket_id = %s AND tenant_id = %s AND direction = 'inbound'
-                     AND sender_role = 'customer' AND sender_key = %s AND language_confident
-                     AND admission->>'disposition' = 'continue'
-                   ORDER BY recorded_at DESC, id DESC LIMIT 1""",
-                (ticket_id, tenant_id, sender or None),
-            )
-            previous = await cur.fetchone()
-            prior_language = previous["detected_language"] if previous else None
+            prior_language = await _prior_confident_language(cur, ticket_id, tenant_id, sender or None)
         language, confident = select_language(message_body, None, True, prior_language)
         await cur.execute(
             """INSERT INTO conversation_messages (
@@ -370,7 +387,8 @@ async def persist_turn_language(state, model_language, model_unsure):
 
     async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
         await cur.execute(
-            """SELECT v.trigger_message_id, m.body, m.recorded_at
+            """SELECT v.trigger_message_id, m.body, m.recorded_at, m.sender_key,
+                      m.detected_language, m.language_confident
                FROM tickets t JOIN conversation_turns v ON v.id = t.active_turn_id
                JOIN conversation_messages m ON m.id = v.trigger_message_id
                     AND m.ticket_id = t.id AND m.tenant_id = t.tenant_id
@@ -381,19 +399,12 @@ async def persist_turn_language(state, model_language, model_unsure):
         current = await cur.fetchone()
         if not current:
             raise RuntimeError("Cannot detect language for a superseded turn")
-        await cur.execute(
-            """SELECT m.detected_language FROM conversation_messages m
-               JOIN tickets t ON t.id = m.ticket_id AND t.tenant_id = m.tenant_id
-               WHERE m.ticket_id = %s AND m.tenant_id = %s AND m.direction = 'inbound'
-                 AND m.sender_role = 'customer' AND m.sender_key = t.safety_sender
-                 AND m.admission->>'disposition' = 'continue' AND m.language_confident
-                 AND m.id <> %s AND m.recorded_at < %s
-               ORDER BY m.recorded_at DESC, m.id DESC LIMIT 1""",
-            (state["ticket_id"], state["tenant_id"], current["trigger_message_id"], current["recorded_at"]),
-        )
-        previous = await cur.fetchone()
+        previous = await _prior_confident_language(cur, state["ticket_id"], state["tenant_id"], current["sender_key"],
+                                                    before=current["recorded_at"], exclude=current["trigger_message_id"])
+        if current["language_confident"] and len((current["body"] or "").split()) < 4:
+            previous = current["detected_language"]
         language, confident = select_language(current["body"] or "", model_language, model_unsure,
-                                               previous["detected_language"] if previous else None)
+                                               previous)
         await cur.execute(
             """UPDATE conversation_messages SET detected_language = %s, language_confident = %s
                WHERE id = %s AND ticket_id = %s AND tenant_id = %s""",

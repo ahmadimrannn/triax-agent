@@ -1,5 +1,7 @@
 import hashlib
 import re
+import unicodedata
+from email.utils import parseaddr
 from typing import Any
 from graph.style_checks import style_violations
 from graph.localized_templates import templates_for
@@ -22,6 +24,20 @@ def retrieved_evidence(state: dict) -> str:
     return "\n".join(str(chunk.get("chunk_text") or "")
                      for chunks in (state.get("retrieved_results") or {}).values()
                      for chunk in chunks or [])
+
+
+def customer_name(sender: str | None) -> str | None:
+    if not sender or any(unicodedata.category(char).startswith("C") for char in sender):
+        return None
+    display, _address = parseaddr(sender)
+    name = display if "@" in sender else sender
+    name = " ".join((name or "").split())
+    if not name or len(name) > 64 or any(
+        unicodedata.category(char)[0] not in {"L", "M"} and char not in " '-."
+        for char in name
+    ):
+        return None
+    return name
 
 
 def strip_greeting_and_signoff(text: str) -> str:
@@ -54,7 +70,8 @@ def commitment_reasons(reply: str, language: str, cfg: dict[str, Any], evidence:
     return []
 
 
-def validate_assembled_reply(reply: str, language: str | None, cfg: dict[str, Any], evidence: str = "") -> list[str]:
+def validate_assembled_reply(reply: str, language: str | None, cfg: dict[str, Any], evidence: str = "",
+                             name: str | None = None) -> list[str]:
     if language not in {"en", "es", "hi", "ur", "roman_ur"}:
         return ["language_unsure"]
     styles = cfg.get("language_styles") or {}
@@ -62,6 +79,13 @@ def validate_assembled_reply(reply: str, language: str | None, cfg: dict[str, An
         style = styles.get(language) or {}
         greeting = (style.get("greeting_no_name") or "").strip()
         sign_off = (style.get("sign_off_no_name") or "").strip()
+        if name:
+            named_greeting = (style.get("greeting") or "").replace("{name}", name).strip()
+            named_sign_off = (style.get("sign_off") or "").replace("{name}", name).strip()
+            if named_greeting and reply.startswith(named_greeting):
+                greeting = named_greeting
+            if named_sign_off and reply.rstrip().endswith(named_sign_off):
+                sign_off = named_sign_off
     else:
         greeting = (cfg.get("greeting") or "Hi there,").strip()
         sign_off = (cfg.get("sign_off") or "Best regards,\nSupport Team").strip()
@@ -85,6 +109,7 @@ def assemble_ticket_reply(
     preassembled_reply: str | None = None,
     fingerprints: list[str] | None = None,
     evidence: str = "",
+    name: str | None = None,
 ) -> tuple[str | None, str]:
     """
     Assemble one customer reply from per-issue decisions without any LLM call.
@@ -95,7 +120,7 @@ def assemble_ticket_reply(
     """
     cfg = tenant_config or {}
     if preassembled_reply is not None:
-        problems = validate_assembled_reply(preassembled_reply, language, cfg, evidence)
+        problems = validate_assembled_reply(preassembled_reply, language, cfg, evidence, name)
         if violations is not None:
             violations.extend(problems)
         if not problems and fingerprints is not None:
@@ -107,6 +132,9 @@ def assemble_ticket_reply(
         language_style = (cfg.get("language_styles") or {}).get(language) or {}
         greeting = (language_style.get("greeting_no_name") or "").strip()
         sign_off = (language_style.get("sign_off_no_name") or "").strip()
+        if name:
+            greeting = (language_style.get("greeting") or greeting).replace("{name}", name).strip()
+            sign_off = (language_style.get("sign_off") or sign_off).replace("{name}", name).strip()
     rejected_tpl = (cfg.get("rejected_issue_line") or DEFAULT_REJECTED_LINE).strip()
     if language:
         overrides = (cfg.get("language_template_overrides") or {}).get(language) or {}

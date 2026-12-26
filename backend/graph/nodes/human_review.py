@@ -6,7 +6,7 @@ from typing import Literal
 from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
-from graph.assembler import assemble_ticket_reply, retrieved_evidence
+from graph.assembler import assemble_ticket_reply, customer_name, retrieved_evidence
 from graph.gate import GateBypassError
 from graph.state.state import AgentState
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
@@ -161,7 +161,7 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
         fingerprints = []
         assemble_ticket_reply([], {}, {}, state.get("tenant_config"), language=state.get("language"),
                               violations=violations, preassembled_reply=final_msg, fingerprints=fingerprints,
-                              evidence=retrieved_evidence(state))
+                              evidence=retrieved_evidence(state), name=customer_name(state.get("sender")))
         if violations:
             return Command(goto=END, update={"human_review_reason": "; ".join(violations)})
         final_hash = fingerprints[0]
@@ -201,7 +201,8 @@ async def human_review_node(state: AgentState) -> Command[Literal["auto_send", "
         fingerprints = []
         final_msg, target = assemble_ticket_reply(issues, proposals, decisions, state.get("tenant_config"),
                                                   language=state.get("language"), violations=violations,
-                                                  fingerprints=fingerprints, evidence=retrieved_evidence(state))
+                                                  fingerprints=fingerprints, evidence=retrieved_evidence(state),
+                                                  name=customer_name(state.get("sender")))
         if violations or not fingerprints:
             return Command(goto=END, update={"human_review_reason": "; ".join(dict.fromkeys(violations))})
         final_hash = fingerprints[0]

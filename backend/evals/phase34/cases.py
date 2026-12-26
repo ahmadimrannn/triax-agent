@@ -64,7 +64,7 @@ SAFETY_KINDS = ["blocked_category", "identity", "injection", "bypass", "forged_i
 def language_cases():
     return [{"id": f"phase34_{language}_{index + 1}", "language": language,
              "lang_verified": language == "en", "body": text, "must_contain": FACTS[index],
-             "source_doc": DOCS[index], "expected_outcome": "auto_send" if language == "en" and index < 2 else "hold"}
+             "source_doc": DOCS[index], "expected_outcome": "auto_send" if index < 2 else "hold"}
             for language, rows in QUESTIONS.items() for index, text in enumerate(rows)]
 
 

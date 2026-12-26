@@ -31,10 +31,16 @@ def main():
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--tenant-slug", default="eval-brightpath")
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--case-id", action="append")
     args = parser.parse_args()
     if not re.fullmatch(r"phase34-[a-zA-Z0-9_-]+", args.run_id):
         parser.error("run ID must start with phase34- and contain letters, numbers, underscores or hyphens")
     cases = graph_cases()
+    if args.case_id:
+        requested = set(args.case_id)
+        cases = [case for case in cases if case.id in requested]
+        if len(cases) != len(requested):
+            parser.error("unknown case ID")
     print(f"Phase 34 cases: {len(cases)}; Groq calls: 0")
     if not args.execute:
         return 0
