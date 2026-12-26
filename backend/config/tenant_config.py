@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from config.settings import MAX_DISTANCE, TOP_K
 from tools.database.tenants import get_tenant
@@ -40,6 +40,13 @@ class LanguageStyle(BaseModel):
     sign_off: str = Field(min_length=1)
     sign_off_no_name: str = Field(min_length=1)
     required_lines: list[str]
+
+    @field_validator("greeting", "greeting_no_name", "sign_off", "sign_off_no_name")
+    @classmethod
+    def require_visible_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Greeting and sign-off text cannot be blank")
+        return value
 
 
 class TenantConfig(BaseModel):

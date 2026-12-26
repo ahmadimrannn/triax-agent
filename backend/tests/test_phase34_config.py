@@ -16,6 +16,11 @@ def test_enabling_language_requires_complete_style():
         TenantConfig(enabled_languages=["en", "es"])
     with pytest.raises(ValidationError):
         TenantConfig(enabled_languages=["es"], language_styles={"es": {"greeting": "Hola"}})
+    with pytest.raises(ValidationError):
+        TenantConfig(enabled_languages=["es"], language_styles={"es": {
+            "greeting": " ", "greeting_no_name": "Hola", "sign_off": "Saludos",
+            "sign_off_no_name": "Saludos", "required_lines": [],
+        }})
     config = TenantConfig(enabled_languages=["es"], language_styles={"es": {
         "greeting": "Hola {name}", "greeting_no_name": "Hola", "sign_off": "Saludos {name}",
         "sign_off_no_name": "Saludos", "required_lines": [],

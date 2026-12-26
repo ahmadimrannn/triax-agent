@@ -160,6 +160,7 @@ async def _load_templates(state: AgentState) -> dict:
         except Exception:
             # Log at debug level.
             logger.debug("Template lookup failed; using defaults", exc_info=True)
+    templates.update({key: value for key, value in overrides.items() if isinstance(value, str) and value.strip()})
     # Return a copy of defaults.
     return templates
 
@@ -710,7 +711,8 @@ async def _draft_unclear_issue(
     # Read common fields.
     category = issue["category"]
     urgency = issue["urgency"]
-    if state.get("language") in {"es", "hi", "ur", "roman_ur"}:
+    override = ((state.get("tenant_config") or {}).get("language_template_overrides") or {}).get(state.get("language")) or {}
+    if state.get("language") in {"es", "hi", "ur", "roman_ur"} or override.get("clarifying_question"):
         text = _render_template_or_default(templates, "clarifying_question", values)
         result = await _store_draft_result(
             tenant_id=tenant_id, ticket_id=ticket_id, issue_id=issue_id, category=category, urgency=urgency,

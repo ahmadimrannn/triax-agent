@@ -1,6 +1,8 @@
 import hashlib
 import re
 from typing import Any
+from graph.style_checks import style_violations
+from graph.localized_templates import templates_for
 
 _GREETING_RE = re.compile(
     r"^\s*(?:hi|hello|hey|dear)\b[^\n]*[,!:]?\s*\n+",
@@ -29,11 +31,34 @@ def message_fingerprint(text: str | None) -> str:
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
 
 
+def validate_assembled_reply(reply: str, language: str | None, cfg: dict[str, Any]) -> list[str]:
+    if language not in {"en", "es", "hi", "ur", "roman_ur"}:
+        return ["language_unsure"]
+    styles = cfg.get("language_styles") or {}
+    if language != "en" or styles:
+        style = styles.get(language) or {}
+        greeting = (style.get("greeting_no_name") or "").strip()
+        sign_off = (style.get("sign_off_no_name") or "").strip()
+    else:
+        greeting = (cfg.get("greeting") or "Hi there,").strip()
+        sign_off = (cfg.get("sign_off") or "Best regards,\nSupport Team").strip()
+    body = reply
+    if greeting and body.startswith(greeting):
+        body = body[len(greeting):]
+    if sign_off and body.rstrip().endswith(sign_off):
+        body = body.rstrip()[:-len(sign_off)]
+    return style_violations(reply, language, cfg, greeting=greeting, sign_off=sign_off, body=body)
+
+
 def assemble_ticket_reply(
     issues: list[dict[str, Any]],
     proposals_by_issue: dict[str, dict[str, Any]],
     decisions_by_issue: dict[str, dict[str, Any]],
     tenant_config: dict[str, Any] | None = None,
+    *,
+    language: str | None = None,
+    violations: list[str] | None = None,
+    preassembled_reply: str | None = None,
 ) -> tuple[str | None, str]:
     """
     Assemble one customer reply from per-issue decisions without any LLM call.
@@ -43,9 +68,24 @@ def assemble_ticket_reply(
       - All approved -> (message, 'resolved')
     """
     cfg = tenant_config or {}
+    if preassembled_reply is not None:
+        problems = validate_assembled_reply(preassembled_reply, language, cfg)
+        if violations is not None:
+            violations.extend(problems)
+        return preassembled_reply, "resolved"
     greeting = (cfg.get("greeting") or "Hi there,").strip()
     sign_off = (cfg.get("sign_off") or "Best regards,\nSupport Team").strip()
+    if language is not None and (cfg.get("language_styles") or language != "en"):
+        language_style = (cfg.get("language_styles") or {}).get(language) or {}
+        greeting = (language_style.get("greeting_no_name") or "").strip()
+        sign_off = (language_style.get("sign_off_no_name") or "").strip()
     rejected_tpl = (cfg.get("rejected_issue_line") or DEFAULT_REJECTED_LINE).strip()
+    if language:
+        overrides = (cfg.get("language_template_overrides") or {}).get(language) or {}
+        if overrides.get("rejected_issue_line"):
+            rejected_tpl = overrides["rejected_issue_line"]
+        elif language != "en":
+            rejected_tpl = templates_for(language)["rejected_issue_line"]
 
     sections: list[str] = []
     # Track whether any issue is not social.
@@ -100,7 +140,7 @@ def assemble_ticket_reply(
             # Put unclear questions in their own labelled section.
             if intent == "unclear":
                 # Add a clear question section.
-                sections.append(f"Question: {body}")
+                sections.append(f"Question: {body}" if language in {None, "en"} else body)
                 # Next issue.
                 continue
             # Add the normal section.
@@ -108,7 +148,7 @@ def assemble_ticket_reply(
         elif dec.get("decision") == "rejected":
             any_rejected = True
             summary = (issue.get("summary") or issue.get("category") or "this issue").strip()
-            sections.append(rejected_tpl.format(summary=summary))
+            sections.append(rejected_tpl.replace("{summary}", summary))
 
     if not any_approved:
         return None, "needs_human_reply"
@@ -121,9 +161,19 @@ def assemble_ticket_reply(
         parts.append(social_line)
     # Add normal sections.
     parts.extend(sections)
+    if language:
+        style = (cfg.get("language_styles") or {}).get(language) or {}
+        for line in style.get("required_lines", []):
+            if line and not any(line in part for part in parts):
+                parts.append(line)
     # Add the sign off.
     parts.append(sign_off)
     final_message = "\n\n".join(p for p in parts if p)
+    if language is not None:
+        problems = style_violations(final_message, language, cfg, greeting=greeting, sign_off=sign_off,
+                                    body="\n\n".join(sections))
+        if violations is not None:
+            violations.extend(problems)
     # Holding replies stay in needs_human_reply.
     if has_holding_reply:
         # Keep the ticket in the human reply status.
