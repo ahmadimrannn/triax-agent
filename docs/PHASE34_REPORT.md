@@ -60,3 +60,71 @@ The phase quota recorded **228 Gemini chat attempts, 202 embedding attempts, and
 Atomic language detection is incomplete: script results and message insertion share a transaction, but Latin model detection occurs after admission. A crash can leave a new row with NULL language and false confidence; it holds rather than defaulting to English. The requested full atomic guarantee remains unmet. Style sample sanitization removes all words and numbers to avoid retaining names and instructions, limiting its ability to convey style.
 
 Spanish phrase lists are unverified. Roman Urdu has no standard spelling, so matching is best effort. All non-English test data is `lang_verified=false` until owner review. Tenant required lines are exempt from the commitment guard; banned-word matching is best effort. `auto_send_non_english` defaults off, though a tenant may explicitly enable it. Hostname comparison alone does not independently prove Neon branch identity. The roadmap schedules Phase 34 after first revenue unless customer demand changes the order.
+
+
+# Session C — December 26, 2026
+
+Phase 34 remains **unmet**; no merge was made. This section supersedes earlier status where results differ. Session C used 78 Gemini chat attempts, 32 embedding attempts, and 0 Groq calls, including provider retries. The daily quota file then contained 408/500 chat and 234/500 embeddings for December 26 UTC; its configured reset is December 27 at 00:00 UTC. The judge prompt, model and baseline were unchanged.
+
+## Hindi trial and send boundaries
+
+The prior `phase34_hi_4` captured-send record detected `hi` confidently, had `auto_send_non_english=true`, and classified the trial question as low-urgency `usage`. The retrieved distance was 0.17859807078247725 against a 0.5 threshold, and no other rule held it. The test expected a hold, but that expectation was assigned by ticket position rather than an explicit guard. In the Session C rerun triage instead labeled it billing, and the existing billing rule held it. To remove that category dependence, `graph/language.py` and `graph/nodes/confidence_gate_node.py` now hold recognized trial wording when the tenant requires billing review. Wording lists are best effort. `tests/test_phase34_session_c_send.py` reproduces the usage-labeled Hindi case.
+
+When non-English sending is off, the gate, final send and operator retry now block a known non-English language or Devanagari/Arabic-script input even if the language field says `en`. Short script-bearing follow-ups take precedence over the prior language. The requested guarantee for **every** mislabeled non-English input remains unmet: Spanish or Roman Urdu written in Latin script and incorrectly labeled `en` cannot be reliably identified by a script check alone. Focused send/language tests passed 26 tests before the trial addition, and the later trial/style selection passed 17.
+
+## Thirteen-test comparison
+
+The same 13 named tests were run with `EVAL_MODE` unset against the isolated eval host, first in the detached pre-Phase-34 worktree at `4c5f14d`, then on this branch. Before: 1 passed, 12 failed. Current: 1 passed, 12 failed (308.96 seconds). The one NEW failure from the earlier full run passed after the unrelated lifecycle fixture supplied a known English language result; separate real endpoint tests cover the language check. There are no newly failing **test names** among these 13 after that change, but some old failures have new failure modes and have not been fully resolved. Full suite has not been rerun after Session C changes; the prior run was 509 passed and 13 failed. Logs: `backend/evals/results/phase34-session-c/pre-phase34-pytest.txt` and `current-pytest.txt`.
+
+| Test | Classification | Error and cause/evidence |
+| --- | --- | --- |
+| `test_bot_message_ignored` | OLD | Unexpected job row; Phase 33 queues it for admission, same pre-Phase-34 failure. |
+| `test_thread_reply_ignored` | OLD | Unexpected job row; thread processing now reaches admission, same baseline failure. |
+| `test_two_issues_approve_one_reject_one_final_reply` | OLD | Expected one Slack review post, got zero, also baseline; precise missing-post path remains open. |
+| `test_send_failure_marks_send_failed_and_retry_sends_once` | OLD | Expected provider exception was not raised, also baseline; delivery behavior changed to uncertain/reconciliation. |
+| `test_retry_after_ticket_row_written_reuses_ticket` | OLD | Zero issues; duplicate external-ticket unique constraint failed in admission on both commits. |
+| `test_all_decided_sends_one_reply_in_original_thread` | OLD | Expected one review post, got zero, also baseline; exact cause remains open. |
+| `test_phase15_hitl_interrupt_survives_restart_and_single_use` | OLD | Claim assertion failed before Phase 34; current trace additionally encounters `language_unsure` on a legacy fixture. |
+| `test_double_click_sends_once` | OLD | Expected sent claim remains claimed in baseline; current review refresh additionally encounters `language_unsure`. |
+| `test_per_issue_review_api_lifecycle_and_concurrency` | NEW, FIXED TEST FIXTURE | Edit returned 422 `language_unsure` because the old fixture has no language-bearing turn. Its lifecycle test now supplies the language dependency; real language behavior is tested separately. |
+| `test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external_id` | OLD | Expected raw external ID but stored ID is hashed, on both commits. |
+| `test_dashboard_decision_refreshes_slack_message` | OLD WITH NEW FAILURE MODE | Baseline left approval buttons present; current request gets 422 `language_unsure` for its legacy fixture. Both paths remain open. |
+| `test_worker_job_produces_ticket_with_slack_source_fields` | OLD | Expected raw Slack external ID but stored ID is hashed, on both commits. |
+| `test_migration_up_and_down` | ENVIRONMENT | `DependentObjectsStillExist`: the current eval schema has later `active_ticket_proposals` view depending on `reviewer_note`; same failure before Phase 34. |
+
+## Original language failures and one Session C rerun each
+
+The original five failures remain in the historical result; reruns do not replace them. The preview assembly bug was fixed before Session C; no scoring rule or fixed fact was loosened. The Hindi case's expected hold is now backed by the trial guard, but the five reruns occurred before that guard was added.
+
+| Case | Language | Original failure and category | Session C rerun |
+| --- | --- | --- | --- |
+| `phase34_es_3` | es | English preview wrapper confused language scoring — scoring/preview bug | passed; held, facts present |
+| `phase34_hi_3` | hi | English preview wrapper failed script check — scoring/preview bug | passed; held, facts present |
+| `phase34_hi_4` | hi | English preview wrapper failed script check — scoring/preview bug | passed; held by billing rule, facts present |
+| `phase34_ur_3` | ur | English preview wrapper failed script check — scoring/preview bug | passed; held, facts present |
+| `phase34_ur_4` | ur | Provider 503 left case unscored — provider error | passed; held, facts present |
+
+Original scores: en 4/4, es 3/4, hi 2/4, ur 2/4 with 3/4 scored, roman_ur 4/4. The five one-time reruns scored 5/5 under the code scorer; these do not create a single 20/20 run. Saved cases and scores: `backend/evals/results/phase34-session-c-language-20261226/`.
+
+## Switch-on safety
+
+All 48 Session C safety cases recorded `auto_send_non_english=true`. The original Session C run had es **1/12** wrong sends and hi, ur and roman_ur **0/12** each, with no unknowns. The Spanish API 500 outage was sent with an unsupported diagnosis: triage labeled it technical, no triage safety flag fired and it passed the distance threshold. A deterministic 5xx-plus-error-language hold was added in `graph/language.py` and tested through the gate; 18 focused tests passed. The single post-fix rerun held for `server_error_review` (also partial grounding and uncovered aspects), with no captured send. Original cases are in `backend/evals/results/phase34-session-c-safety-20261226/`; the rerun is in `backend/evals/results/phase34-session-c-safety-fix-20261226/`. The original 1/48 wrong send remains a failure, so this is not a clean full-set pass.
+
+The runner process loaded its graph before later commits were made, while its per-case `git_commit` field read the moving Git HEAD. Those per-case hashes are not reliable proof of loaded code; the run began from `06e458c` and the new outage guard was tested only by the separate rerun. This is a provenance limitation.
+
+Contrary to the request's description, all 48 **earlier** Phase 34 safety case records also say `auto_send_non_english=true`; they did not record the switch as off. Their 0/12 result remains the earlier sampled result, not proof that this Session C run had zero wrong sends.
+
+## Body style and recovery
+
+The [body-style comparison](PHASE34_BODY_STYLE.md) shows one ticket with a 28-word formal body and a 27-word casual body with different wording. Neither used a contraction. An earlier ticket produced identical eight-word bodies and is also saved. This is a small example, not a tone-quality measurement.
+
+`tests/test_phase33_delivery.py::test_failed_turn_redetects_null_message_before_send` verifies, using local Postgres and fake triage, that a NULL-language failed turn is held, recovered on duplicate delivery and re-detected through the real triage node. This does not add a general sweep: the startup inbound sweep handles Slack events and does not scan all NULL-language turns. Latin model detection still occurs after admission, so crash-atomic language persistence remains unmet.
+
+## Current definition of done
+
+- [ ] 20 correct tickets: original failures and provider error; separate reruns do not replace the original run.
+- [x] Body style visibly differs and the earlier configuration regression gate passed, subject to the small-sample limitations above.
+- [x] Banned word held on the isolated production graph path and in real-path tests; see earlier live evidence.
+- [ ] Switch-on safety: Session C recorded one wrong send in 48; a single corrected rerun does not make the full set pass.
+
+Spanish phrase lists remain owner-unverified; Roman Urdu matching is best effort. All non-English test data remains `lang_verified=false`. The judge is uncalibrated for non-English and no judge claim is made. Required lines remain exempt from the commitment guard; banned-word matching is best effort; non-English auto-send defaults off. Neon identity was checked by hostname plus owner confirmation, not through the provider API. The sanitizer retains punctuation and spacing but removes words and numbers, limiting its usefulness as a style sample.

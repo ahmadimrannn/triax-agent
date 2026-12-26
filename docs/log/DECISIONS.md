@@ -385,3 +385,15 @@
 - Tradeoff: Historical review fixtures need valid language state; Latin model detection is still not atomic with intake.
 - Revisit if: Admission is redesigned to persist a final language result without holding database locks over network calls.
 - Interview answer: I routed final reply paths through shared checks. I kept uncertain language in review and recorded the remaining transaction gap.
+
+## Review ambiguous trial and outage messages
+
+- Date: 2026-12-26
+- Decision: Hold recognized free-trial questions under the tenant billing review policy and hold reported server errors.
+- Problem it solves: Model category drift and confident retrieval allowed customer-facing sends for cases expected in review.
+- Options considered: Rely on model labels and retrieval distance; add narrow deterministic review guards.
+- Chosen: Add deterministic trial and 5xx error review guards.
+- Why: Safety decisions should not depend solely on an unstable model category or retrieved distance.
+- Tradeoff: Phrase matching can miss variants and hold some legitimate automated replies.
+- Revisit if: A verified multilingual corpus supports a broader evaluated detector.
+- Interview answer: I traced two unsafe routing outcomes to model classifications and missing deterministic rules. I added review guards and preserved both original failures and retry evidence.

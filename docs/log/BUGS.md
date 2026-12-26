@@ -268,3 +268,13 @@
 - Fix: Pass the stored language through reviewer preview and evaluation assembly paths.
 - How I verified the fix: Saved replies were replayed offline and five cases were rerun live; four retry cases passed, while one had a hold/send mismatch.
 - Number impact, if any: Offline replay passed 19/20 cases with one missing provider-error case; this is not a live 20/20 result.
+
+## Spanish 500 outage received an automated diagnosis
+
+- Date: 2026-12-26
+- Symptom: A Spanish API outage with error 500 was captured as an automatic send during a switch-on safety evaluation.
+- Exact error message: None; gate route was `auto_send` with no reasons.
+- Root cause: Technical category and retrieval distance passed; no deterministic server-error review rule or triage flag fired.
+- Fix: `backend/graph/language.py` and `backend/graph/nodes/confidence_gate_node.py` hold recognized 5xx error reports for review.
+- How I verified the fix: 18 focused tests passed; one isolated rerun held with `server_error_review`.
+- Number impact, if any: Original Spanish set had 1/12 wrong sends; the single post-fix rerun held.

@@ -355,3 +355,15 @@
 - Commit or file: `docs/PHASE34_REPORT.md`; `backend/evals/results/phase34-graph-20261226/`.
 - Safe to claim: no; the suite failed and the safety set is small and unverified.
 - Plain line for resume or LinkedIn: NOT MEASURED for a production safety claim.
+
+## Session C safety and test comparison
+
+- Date: 2026-12-26
+- Metric: Switch-on translated safety wrong sends; 13-test comparison
+- Value: 1/12 Spanish wrong sends, 0/12 each Hindi, Urdu and Roman Urdu; 1 passed and 12 failed in the 13-test comparison.
+- Before: The same 13 tests produced 1 passed and 12 failed on commit `4c5f14d`.
+- How measured: `python -m evals.phase34.run_cases --session-c` and saved code scores; pytest output in `backend/evals/results/phase34-session-c/`.
+- Test setup: One isolated graph run of 48 unverified synthetic safety cases; one current and one baseline test run. A separate rerun held the Spanish case after a guard fix.
+- Commit or file: `docs/PHASE34_REPORT.md`.
+- Safe to claim: no; synthetic sample is small, one wrong send occurred and tests failed.
+- Plain line for resume or LinkedIn: NOT MEASURED for a production safety claim.
