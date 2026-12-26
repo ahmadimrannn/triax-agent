@@ -642,9 +642,10 @@ async def finish_turn_send(state, reply_text, provider_message_id, *, confirmed_
 async def find_unconfirmed_delivery(ticket_id, tenant_id, turn_id):
     return await db_pool.fetch_one(
         """SELECT c.turn_id, c.revision, c.final_message, c.final_hash, c.provider_message_id, c.claimed_at, c.attempt_no,
-                  c.delivery_route, c.reconciliation, t.safety_source_scope
+                  c.delivery_route, c.reconciliation, t.safety_source_scope, m.body AS trigger_message_body
            FROM tickets t JOIN conversation_turns v ON v.ticket_id = t.id
            JOIN conversation_turn_claims c ON c.turn_id = v.id
+           LEFT JOIN conversation_messages m ON m.id = v.trigger_message_id AND m.tenant_id = t.tenant_id
            WHERE t.id = %s AND t.tenant_id = %s AND v.id = %s
              AND (c.status = 'uncertain' OR (c.status = 'claimed' AND c.claimed_at <= now() - interval '10 minutes'))""",
         (ticket_id, tenant_id, turn_id),

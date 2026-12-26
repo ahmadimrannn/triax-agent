@@ -24,7 +24,7 @@ async def test_auto_send_rechecks_banned_word_before_claim(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_operator_retry_rechecks_before_reservation(monkeypatch):
-    claim = {"final_message": "Hi there,\n\nWe guarantee the result.\n\nBest regards,\nSupport Team",
+    claim = {"trigger_message_body": "A question in English", "final_message": "Hi there,\n\nWe guarantee the result.\n\nBest regards,\nSupport Team",
              "delivery_route": {"source": "gmail", "external_id": "msg", "sender": "a@example.test",
                                 "language": "en"}}
     monkeypatch.setattr(delivery_reconciliation, "find_unconfirmed_delivery", AsyncMock(return_value=claim))
@@ -45,3 +45,4 @@ async def test_auto_send_holds_missing_required_line_before_claim():
              "gate_decision": {"route": "auto_send", "reasons": [], "draft_hash": message_fingerprint(reply)}}
     result = await auto_send.auto_send_node(state)
     assert result["outbound_blocked"] == "missing_required_line"
+
