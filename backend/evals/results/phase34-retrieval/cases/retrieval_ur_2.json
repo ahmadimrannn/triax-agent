@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_ur_2",
+  "language": "ur",
+  "question": "API میں HTTP 429 کی خرابی کے بعد کیا ہوتا ہے؟",
+  "doc": "api_rate_limits",
+  "required_chunk_text": [
+    "429",
+    "Retry-After"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2912152409553528,
+    "top5": [
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.2912152409553528,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.2912152409553528,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.3392290872105681,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.3392290872105681,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "173a10b8-7a18-41de-9c65-9da481d6e74a",
+        "distance": 0.3884746299355738,
+        "document": "webhook_failures"
+      }
+    ]
+  },
+  "summary": "The customer is asking what happens after an HTTP 429 error occurs in the API.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.3021104099882088,
+    "top5": [
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.3021104099882088,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.3021104099882088,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "bdccb22b-1ef5-4dcc-ab73-009bf77524c9",
+        "distance": 0.3733164143532052,
+        "document": "webhook_retry_rules"
+      },
+      {
+        "chunk_id": "34ee914c-5cc6-427d-9c7d-2c93fc932b2c",
+        "distance": 0.3738070575960899,
+        "document": "webhook_retry_rules"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.3784500626400181,
+        "document": "usage_limits"
+      }
+    ]
+  }
+}

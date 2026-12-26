@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_roman_ur_4",
+  "language": "roman_ur",
+  "question": "Growth ka free trial kitne din ka hai?",
+  "doc": "trial_policy",
+  "required_chunk_text": [
+    "14 day",
+    "Growth"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.23822573537307157,
+    "top5": [
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.23822573537307157,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.23822573537307157,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.41822438457302447,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.4184216856956482,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.4184216856956482,
+        "document": "api_rate_limits"
+      }
+    ]
+  },
+  "summary": "The customer is asking about the duration of the free trial for the Growth plan.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.1790386896466034,
+    "top5": [
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.1790386896466034,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.1790386896466034,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.3403201306057042,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.3403201306057042,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "841d2275-8644-4b40-95f5-770be1963c82",
+        "distance": 0.3604994249939233,
+        "document": "plans_pricing"
+      }
+    ]
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_en_9",
+  "language": "en",
+  "question": "When is a deleted workspace permanently purged?",
+  "doc": "data_retention",
+  "required_chunk_text": [
+    "30 days",
+    "purged"
+  ],
+  "lang_verified": true,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.210577655784275,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.210577655784275,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.21143078804016113,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.33222786572311236,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.33265554904937744,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.3647572208868626,
+        "document": "trial_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking when a deleted workspace is permanently purged.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.2200289034877887,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.2200289034877887,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.22094307008215963,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.3295209004761104,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.3297775784068575,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.3725337012132228,
+        "document": "data_export_steps"
+      }
+    ]
+  }
+}

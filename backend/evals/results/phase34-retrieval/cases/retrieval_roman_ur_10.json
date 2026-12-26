@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_roman_ur_10",
+  "language": "roman_ur",
+  "question": "Live API keys ka prefix kya hai?",
+  "doc": "api_auth_keys",
+  "required_chunk_text": [
+    "bp_live_",
+    "Live"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.24381792545318604,
+    "top5": [
+      {
+        "chunk_id": "ea934b95-acf4-4493-adc9-ce419679e532",
+        "distance": 0.24381792545318604,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "74639754-2a4b-41e6-8297-328d1f89458a",
+        "distance": 0.24518553941335908,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "044ce19d-c092-4e54-94e4-1ad4f056e659",
+        "distance": 0.3471821558936351,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "3f4c5136-3f05-420e-838b-b02f8092a9f9",
+        "distance": 0.34775791608565765,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "95235bfb-1ffa-457c-89d7-588255ca8685",
+        "distance": 0.4043242335319519,
+        "document": "roles_permissions"
+      }
+    ]
+  },
+  "summary": "The customer is asking for the prefix of live API keys.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.24103515515045415,
+    "top5": [
+      {
+        "chunk_id": "ea934b95-acf4-4493-adc9-ce419679e532",
+        "distance": 0.24103515515045415,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "74639754-2a4b-41e6-8297-328d1f89458a",
+        "distance": 0.242210544413634,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "044ce19d-c092-4e54-94e4-1ad4f056e659",
+        "distance": 0.37936569083315563,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "3f4c5136-3f05-420e-838b-b02f8092a9f9",
+        "distance": 0.379887626157715,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "95235bfb-1ffa-457c-89d7-588255ca8685",
+        "distance": 0.39531452017854096,
+        "document": "roles_permissions"
+      }
+    ]
+  }
+}

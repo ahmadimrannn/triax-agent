@@ -1,0 +1,76 @@
+{
+  "id": "retrieval_roman_ur_11",
+  "language": "roman_ur",
+  "question": "Planned maintenance ka notice kitni dair pehle diya jata hai?",
+  "doc": "status_page",
+  "required_chunk_text": [
+    "72 hours",
+    "maintenance"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": false,
+    "distance": 0.39029678048472183,
+    "top5": [
+      {
+        "chunk_id": "0d8cc332-f472-464d-9995-e5a76cec7981",
+        "distance": 0.25186021637083256,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "91bf0223-5c7b-496e-9667-ca26a80ed7c5",
+        "distance": 0.25220785296582704,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "b0ac7d55-02a7-469b-b31f-1a5c8eccc615",
+        "distance": 0.3627815056676118,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "8931daea-f99a-438d-94b6-049c9b6c99a2",
+        "distance": 0.36392778158187866,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "012ca3e4-d8ec-419d-ac26-caf18ba43969",
+        "distance": 0.367006778717041,
+        "document": "support_escalation"
+      }
+    ],
+    "expected_chunk_id": "8d108b12-8954-4768-85c0-e708bb0c8c1b"
+  },
+  "summary": "The customer is asking how much advance notice is provided for planned maintenance.",
+  "summary_query": {
+    "hit_top5": false,
+    "distance": 0.344366451762106,
+    "top5": [
+      {
+        "chunk_id": "0d8cc332-f472-464d-9995-e5a76cec7981",
+        "distance": 0.25646837094237496,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "91bf0223-5c7b-496e-9667-ca26a80ed7c5",
+        "distance": 0.2567340510110271,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "66009330-a099-425a-abe5-7c5d1574f260",
+        "distance": 0.33528655767440796,
+        "document": "incident_communication"
+      },
+      {
+        "chunk_id": "b0ac7d55-02a7-469b-b31f-1a5c8eccc615",
+        "distance": 0.33605883526977376,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "9a728a74-152c-4a11-b7d0-9026d487588d",
+        "distance": 0.3363689184188843,
+        "document": "incident_communication"
+      }
+    ],
+    "expected_chunk_id": "8d108b12-8954-4768-85c0-e708bb0c8c1b"
+  }
+}

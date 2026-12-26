@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_es_7",
+  "language": "es",
+  "question": "¿Quién puede gestionar la facturación del espacio de trabajo?",
+  "doc": "roles_permissions",
+  "required_chunk_text": [
+    "Owners",
+    "billing"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.3685011487305838,
+    "top5": [
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.3685011487305838,
+        "document": "roles_permissions"
+      },
+      {
+        "chunk_id": "95235bfb-1ffa-457c-89d7-588255ca8685",
+        "distance": 0.3685316663105278,
+        "document": "roles_permissions"
+      },
+      {
+        "chunk_id": "66509282-c5d7-45d6-bf57-ad6481cd4c8b",
+        "distance": 0.3711732063746336,
+        "document": "invoice_billing_rules"
+      },
+      {
+        "chunk_id": "e4e1a885-f333-48a0-a08e-4e1f14fb3b94",
+        "distance": 0.37202257263862215,
+        "document": "invoice_billing_rules"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.439717132994615,
+        "document": "cancellation_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking who has permission to manage the billing for the workspace.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.2894557290944879,
+    "top5": [
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.2894557290944879,
+        "document": "roles_permissions"
+      },
+      {
+        "chunk_id": "95235bfb-1ffa-457c-89d7-588255ca8685",
+        "distance": 0.28959109125084104,
+        "document": "roles_permissions"
+      },
+      {
+        "chunk_id": "66509282-c5d7-45d6-bf57-ad6481cd4c8b",
+        "distance": 0.34831011429221426,
+        "document": "invoice_billing_rules"
+      },
+      {
+        "chunk_id": "e4e1a885-f333-48a0-a08e-4e1f14fb3b94",
+        "distance": 0.3486886634250278,
+        "document": "invoice_billing_rules"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.38013847947945956,
+        "document": "cancellation_policy"
+      }
+    ]
+  }
+}

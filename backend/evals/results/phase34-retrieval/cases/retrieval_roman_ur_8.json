@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_roman_ur_8",
+  "language": "roman_ur",
+  "question": "Growth ke audit logs kitni dair rakhe jate hain?",
+  "doc": "audit_logs",
+  "required_chunk_text": [
+    "90 days",
+    "Growth"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.24647914586774522,
+    "top5": [
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.24647914586774522,
+        "document": "audit_logs"
+      },
+      {
+        "chunk_id": "933a1bc5-edf6-4657-812a-0920f369d3cb",
+        "distance": 0.24818966532318754,
+        "document": "audit_logs"
+      },
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.292616184885754,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.293626070022583,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.39052305789360553,
+        "document": "trial_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking how long audit logs are retained for the Growth plan.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.20005283356657633,
+    "top5": [
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.20005283356657633,
+        "document": "audit_logs"
+      },
+      {
+        "chunk_id": "933a1bc5-edf6-4657-812a-0920f369d3cb",
+        "distance": 0.20172866603477646,
+        "document": "audit_logs"
+      },
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.22594414221241632,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.2263513111786195,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.34931437364987894,
+        "document": "trial_policy"
+      }
+    ]
+  }
+}

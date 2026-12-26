@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_ur_5",
+  "language": "ur",
+  "question": "ناکام webhook ڈیلیوری کتنی بار دوبارہ بھیجی جاتی ہے؟",
+  "doc": "webhook_retry_rules",
+  "required_chunk_text": [
+    "6 times",
+    "exponential backoff"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.19083077852909291,
+    "top5": [
+      {
+        "chunk_id": "bdccb22b-1ef5-4dcc-ab73-009bf77524c9",
+        "distance": 0.19083077852909291,
+        "document": "webhook_retry_rules"
+      },
+      {
+        "chunk_id": "34ee914c-5cc6-427d-9c7d-2c93fc932b2c",
+        "distance": 0.19206804037094116,
+        "document": "webhook_retry_rules"
+      },
+      {
+        "chunk_id": "5c3349ef-1aa1-412b-ac84-0acce8660296",
+        "distance": 0.20479947328567505,
+        "document": "webhook_failures"
+      },
+      {
+        "chunk_id": "d5ee7dba-fd85-493f-8523-bd634e7f8f11",
+        "distance": 0.20489862023574978,
+        "document": "webhook_failures"
+      },
+      {
+        "chunk_id": "b0606bd9-32ed-4d71-a8e3-872a54a974dd",
+        "distance": 0.36493025035081694,
+        "document": "notifications_alerts"
+      }
+    ]
+  },
+  "summary": "The customer is asking how many times a failed webhook delivery is retried.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.16975129662461708,
+    "top5": [
+      {
+        "chunk_id": "bdccb22b-1ef5-4dcc-ab73-009bf77524c9",
+        "distance": 0.16975129662461708,
+        "document": "webhook_retry_rules"
+      },
+      {
+        "chunk_id": "34ee914c-5cc6-427d-9c7d-2c93fc932b2c",
+        "distance": 0.17125576734542847,
+        "document": "webhook_retry_rules"
+      },
+      {
+        "chunk_id": "d5ee7dba-fd85-493f-8523-bd634e7f8f11",
+        "distance": 0.2113053454524635,
+        "document": "webhook_failures"
+      },
+      {
+        "chunk_id": "5c3349ef-1aa1-412b-ac84-0acce8660296",
+        "distance": 0.21156418323516846,
+        "document": "webhook_failures"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.37939226627349854,
+        "document": "api_rate_limits"
+      }
+    ]
+  }
+}

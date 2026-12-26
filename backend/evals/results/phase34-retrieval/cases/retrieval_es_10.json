@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_es_10",
+  "language": "es",
+  "question": "¿Qué prefijo tienen las claves API de producción?",
+  "doc": "api_auth_keys",
+  "required_chunk_text": [
+    "bp_live_",
+    "Live"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2749052047729492,
+    "top5": [
+      {
+        "chunk_id": "ea934b95-acf4-4493-adc9-ce419679e532",
+        "distance": 0.2749052047729492,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "74639754-2a4b-41e6-8297-328d1f89458a",
+        "distance": 0.2758709027844116,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "3f4c5136-3f05-420e-838b-b02f8092a9f9",
+        "distance": 0.3402695459207754,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "044ce19d-c092-4e54-94e4-1ad4f056e659",
+        "distance": 0.3402768975743832,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "b4de34de-cf01-4ab6-bff1-f9ded751eec0",
+        "distance": 0.4430336688140818,
+        "document": "security_sso"
+      }
+    ]
+  },
+  "summary": "The customer is asking about the prefix used for production API keys.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.27278900146484375,
+    "top5": [
+      {
+        "chunk_id": "ea934b95-acf4-4493-adc9-ce419679e532",
+        "distance": 0.27278900146484375,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "74639754-2a4b-41e6-8297-328d1f89458a",
+        "distance": 0.2740378216482494,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "044ce19d-c092-4e54-94e4-1ad4f056e659",
+        "distance": 0.3806372923228679,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "3f4c5136-3f05-420e-838b-b02f8092a9f9",
+        "distance": 0.380961042075188,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.4304773807525635,
+        "document": "roles_permissions"
+      }
+    ]
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_ur_6",
+  "language": "ur",
+  "question": "ایکسپورٹ کا ڈاؤن لوڈ لنک کتنی دیر کارآمد رہتا ہے؟",
+  "doc": "data_export_steps",
+  "required_chunk_text": [
+    "24 hours",
+    "download link"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.25059583790252526,
+    "top5": [
+      {
+        "chunk_id": "bde4cced-26f8-47c5-a0ca-ec3eb92a6c7d",
+        "distance": 0.25059583790252526,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "cffbac08-ca3f-4427-92e8-d85196cc2174",
+        "distance": 0.25171384965520616,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.3576714609665549,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.359216790175938,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.40348981660482974,
+        "document": "audit_logs"
+      }
+    ]
+  },
+  "summary": "The customer is asking how long an export download link remains valid.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.227076915154088,
+    "top5": [
+      {
+        "chunk_id": "bde4cced-26f8-47c5-a0ca-ec3eb92a6c7d",
+        "distance": 0.227076915154088,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "cffbac08-ca3f-4427-92e8-d85196cc2174",
+        "distance": 0.22837946499524875,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.35899694913607527,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.35946552036599844,
+        "document": "data_export_steps"
+      },
+      {
+        "chunk_id": "a081a26d-d282-4c6d-990a-be22d4a8751e",
+        "distance": 0.3759192676447938,
+        "document": "audit_logs"
+      }
+    ]
+  }
+}

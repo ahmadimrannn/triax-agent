@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_en_10",
+  "language": "en",
+  "question": "What prefix do live API keys use?",
+  "doc": "api_auth_keys",
+  "required_chunk_text": [
+    "bp_live_",
+    "Live"
+  ],
+  "lang_verified": true,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2165242900535873,
+    "top5": [
+      {
+        "chunk_id": "ea934b95-acf4-4493-adc9-ce419679e532",
+        "distance": 0.2165242900535873,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "74639754-2a4b-41e6-8297-328d1f89458a",
+        "distance": 0.21725723537716446,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "044ce19d-c092-4e54-94e4-1ad4f056e659",
+        "distance": 0.32510880604709846,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "3f4c5136-3f05-420e-838b-b02f8092a9f9",
+        "distance": 0.3252646528105514,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.3833848605522585,
+        "document": "roles_permissions"
+      }
+    ]
+  },
+  "summary": "The customer is asking what prefix live API keys use.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.23859715461730957,
+    "top5": [
+      {
+        "chunk_id": "ea934b95-acf4-4493-adc9-ce419679e532",
+        "distance": 0.23859715461730957,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "74639754-2a4b-41e6-8297-328d1f89458a",
+        "distance": 0.2397534108308892,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "044ce19d-c092-4e54-94e4-1ad4f056e659",
+        "distance": 0.36045664791374976,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "3f4c5136-3f05-420e-838b-b02f8092a9f9",
+        "distance": 0.36074278833695583,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.3921396732330322,
+        "document": "roles_permissions"
+      }
+    ]
+  }
+}

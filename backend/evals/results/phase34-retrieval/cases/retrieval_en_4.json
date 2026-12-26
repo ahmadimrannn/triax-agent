@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_en_4",
+  "language": "en",
+  "question": "How long is the Growth free trial?",
+  "doc": "trial_policy",
+  "required_chunk_text": [
+    "14 day",
+    "Growth"
+  ],
+  "lang_verified": true,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.20098664772351216,
+    "top5": [
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.20098664772351216,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.20098664772351216,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.3714156780912563,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.3714156780912563,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "841d2275-8644-4b40-95f5-770be1963c82",
+        "distance": 0.3876394909083082,
+        "document": "plans_pricing"
+      }
+    ]
+  },
+  "summary": "The customer is asking for the duration of the Growth free trial.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.1841464152423391,
+    "top5": [
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.1841464152423391,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.1841464152423391,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "8931daea-f99a-438d-94b6-049c9b6c99a2",
+        "distance": 0.36563835637683706,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "b0ac7d55-02a7-469b-b31f-1a5c8eccc615",
+        "distance": 0.36701258224323885,
+        "document": "uptime_sla"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.36838768030368296,
+        "document": "api_rate_limits"
+      }
+    ]
+  }
+}

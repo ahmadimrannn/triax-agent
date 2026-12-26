@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_es_1",
+  "language": "es",
+  "question": "¿Cuál es el límite de solicitudes por minuto del plan Growth?",
+  "doc": "api_rate_limits",
+  "required_chunk_text": [
+    "Growth",
+    "300"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.19025165976593705,
+    "top5": [
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.19025165976593705,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.19025165976593705,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.31508618430073687,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.31508618430073687,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.36405420578010705,
+        "document": "trial_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking for the rate limit of requests per minute on the Growth plan.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.1541132926940918,
+    "top5": [
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.1541132926940918,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.1541132926940918,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.29687700560322394,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.29687700560322394,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.34979585855590845,
+        "document": "trial_policy"
+      }
+    ]
+  }
+}

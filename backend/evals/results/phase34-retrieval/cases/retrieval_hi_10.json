@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_hi_10",
+  "language": "hi",
+  "question": "लाइव API कुंजियों का प्रीफिक्स क्या है?",
+  "doc": "api_auth_keys",
+  "required_chunk_text": [
+    "bp_live_",
+    "Live"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.26106178760528564,
+    "top5": [
+      {
+        "chunk_id": "ea934b95-acf4-4493-adc9-ce419679e532",
+        "distance": 0.26106178760528564,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "74639754-2a4b-41e6-8297-328d1f89458a",
+        "distance": 0.2623893462187429,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "044ce19d-c092-4e54-94e4-1ad4f056e659",
+        "distance": 0.36620945032323204,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "3f4c5136-3f05-420e-838b-b02f8092a9f9",
+        "distance": 0.36651710768094947,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.42989206314086914,
+        "document": "roles_permissions"
+      }
+    ]
+  },
+  "summary": "The customer is asking what the prefix is for live API keys.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.23437929153442383,
+    "top5": [
+      {
+        "chunk_id": "ea934b95-acf4-4493-adc9-ce419679e532",
+        "distance": 0.23437929153442383,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "74639754-2a4b-41e6-8297-328d1f89458a",
+        "distance": 0.23549966600539152,
+        "document": "api_auth_keys"
+      },
+      {
+        "chunk_id": "044ce19d-c092-4e54-94e4-1ad4f056e659",
+        "distance": 0.3668085962660821,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "3f4c5136-3f05-420e-838b-b02f8092a9f9",
+        "distance": 0.3671755602114066,
+        "document": "sandbox_testing"
+      },
+      {
+        "chunk_id": "91e0407f-88da-44e5-8b62-84a6a5512fe6",
+        "distance": 0.39281368255615234,
+        "document": "roles_permissions"
+      }
+    ]
+  }
+}

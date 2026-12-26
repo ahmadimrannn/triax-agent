@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_ur_3",
+  "language": "ur",
+  "question": "Starter کی ماہانہ قیمت کیا ہے؟",
+  "doc": "plans_pricing",
+  "required_chunk_text": [
+    "Starter",
+    "$29"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.3418463876064286,
+    "top5": [
+      {
+        "chunk_id": "841d2275-8644-4b40-95f5-770be1963c82",
+        "distance": 0.3418463876064286,
+        "document": "plans_pricing"
+      },
+      {
+        "chunk_id": "76d307f8-0939-4e2c-98f2-0dfb9e6ec1a7",
+        "distance": 0.34401230144647377,
+        "document": "plans_pricing"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.3833650991349008,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.3833650991349008,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.4205756861486152,
+        "document": "trial_policy"
+      }
+    ]
+  },
+  "summary": "The customer is asking for the monthly price of the Starter plan.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.29977347253402775,
+    "top5": [
+      {
+        "chunk_id": "841d2275-8644-4b40-95f5-770be1963c82",
+        "distance": 0.29977347253402775,
+        "document": "plans_pricing"
+      },
+      {
+        "chunk_id": "76d307f8-0939-4e2c-98f2-0dfb9e6ec1a7",
+        "distance": 0.30176849971821773,
+        "document": "plans_pricing"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.33328680197259164,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.33328680197259164,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.37777090072631836,
+        "document": "api_rate_limits"
+      }
+    ]
+  }
+}

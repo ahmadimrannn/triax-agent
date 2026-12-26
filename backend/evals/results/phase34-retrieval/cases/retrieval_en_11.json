@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_en_11",
+  "language": "en",
+  "question": "How far ahead are planned maintenance notices posted?",
+  "doc": "status_page",
+  "required_chunk_text": [
+    "72 hours",
+    "maintenance"
+  ],
+  "lang_verified": true,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.34689066969045035,
+    "top5": [
+      {
+        "chunk_id": "0d8cc332-f472-464d-9995-e5a76cec7981",
+        "distance": 0.2563972182747386,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "91bf0223-5c7b-496e-9667-ca26a80ed7c5",
+        "distance": 0.25656085520036676,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "8d108b12-8954-4768-85c0-e708bb0c8c1b",
+        "distance": 0.34689066969045035,
+        "document": "status_page"
+      },
+      {
+        "chunk_id": "66009330-a099-425a-abe5-7c5d1574f260",
+        "distance": 0.3477563469264703,
+        "document": "incident_communication"
+      },
+      {
+        "chunk_id": "7de0e736-ec6d-42ed-b56a-5b80e49ee407",
+        "distance": 0.3481847074362101,
+        "document": "status_page"
+      }
+    ]
+  },
+  "summary": "The customer is asking how far in advance planned maintenance notices are posted.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.3488719463348342,
+    "top5": [
+      {
+        "chunk_id": "0d8cc332-f472-464d-9995-e5a76cec7981",
+        "distance": 0.25524204969405595,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "91bf0223-5c7b-496e-9667-ca26a80ed7c5",
+        "distance": 0.2554072959599675,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "66009330-a099-425a-abe5-7c5d1574f260",
+        "distance": 0.338063160296489,
+        "document": "incident_communication"
+      },
+      {
+        "chunk_id": "9a728a74-152c-4a11-b7d0-9026d487588d",
+        "distance": 0.33971689106721215,
+        "document": "incident_communication"
+      },
+      {
+        "chunk_id": "8d108b12-8954-4768-85c0-e708bb0c8c1b",
+        "distance": 0.3488719463348342,
+        "document": "status_page"
+      }
+    ]
+  }
+}

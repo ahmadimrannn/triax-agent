@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_ur_4",
+  "language": "ur",
+  "question": "Growth کا مفت ٹرائل کتنے دن کا ہے؟",
+  "doc": "trial_policy",
+  "required_chunk_text": [
+    "14 day",
+    "Growth"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2190987235039089,
+    "top5": [
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.2190987235039089,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.2190987235039089,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.4114716543521427,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.41277968883514404,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.4132150411605835,
+        "document": "api_rate_limits"
+      }
+    ]
+  },
+  "summary": "The customer is asking about the duration of the free trial for Growth.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.19032201738125099,
+    "top5": [
+      {
+        "chunk_id": "390f9f02-079f-49e1-8301-7b4ebd15bf6d",
+        "distance": 0.19032201738125099,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "56f3a76d-d1df-4b87-9e7b-048ade12e1e9",
+        "distance": 0.19032201738125099,
+        "document": "trial_policy"
+      },
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.3693687915802002,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.3693687915802002,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.37344525735917333,
+        "document": "cancellation_policy"
+      }
+    ]
+  }
+}

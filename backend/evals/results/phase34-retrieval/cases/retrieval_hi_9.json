@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_hi_9",
+  "language": "hi",
+  "question": "हटाया गया वर्कस्पेस हमेशा के लिए कब मिटाया जाता है?",
+  "doc": "data_retention",
+  "required_chunk_text": [
+    "30 days",
+    "purged"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.2769380592387256,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.2769380592387256,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.27804229986415374,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.34682949464495894,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.347895303494017,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "217a973f-e315-44f5-9f8b-47970dba0edc",
+        "distance": 0.37301341456094783,
+        "document": "data_export_steps"
+      }
+    ]
+  },
+  "summary": "The user is asking how long it takes for a deleted workspace to be permanently erased.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.23586159073068702,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.23586159073068702,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.23688626289367676,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.3075505265653712,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.30763494968414307,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.34486601784425996,
+        "document": "data_export_steps"
+      }
+    ]
+  }
+}

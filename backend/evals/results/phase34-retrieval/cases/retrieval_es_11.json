@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_es_11",
+  "language": "es",
+  "question": "¿Con cuánta antelación se publican los avisos de mantenimiento?",
+  "doc": "status_page",
+  "required_chunk_text": [
+    "72 hours",
+    "maintenance"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.40632077493195284,
+    "top5": [
+      {
+        "chunk_id": "0d8cc332-f472-464d-9995-e5a76cec7981",
+        "distance": 0.2907040292444234,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "91bf0223-5c7b-496e-9667-ca26a80ed7c5",
+        "distance": 0.29143092904779067,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "66009330-a099-425a-abe5-7c5d1574f260",
+        "distance": 0.3946315050125122,
+        "document": "incident_communication"
+      },
+      {
+        "chunk_id": "9a728a74-152c-4a11-b7d0-9026d487588d",
+        "distance": 0.39524054527282715,
+        "document": "incident_communication"
+      },
+      {
+        "chunk_id": "8d108b12-8954-4768-85c0-e708bb0c8c1b",
+        "distance": 0.40632077493195284,
+        "document": "status_page"
+      }
+    ]
+  },
+  "summary": "The customer is asking how far in advance maintenance notices are published.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.34494847163097275,
+    "top5": [
+      {
+        "chunk_id": "0d8cc332-f472-464d-9995-e5a76cec7981",
+        "distance": 0.25800471824449733,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "91bf0223-5c7b-496e-9667-ca26a80ed7c5",
+        "distance": 0.25872142664917863,
+        "document": "maintenance_windows"
+      },
+      {
+        "chunk_id": "8d108b12-8954-4768-85c0-e708bb0c8c1b",
+        "distance": 0.34494847163097275,
+        "document": "status_page"
+      },
+      {
+        "chunk_id": "7de0e736-ec6d-42ed-b56a-5b80e49ee407",
+        "distance": 0.34501328245002993,
+        "document": "status_page"
+      },
+      {
+        "chunk_id": "66009330-a099-425a-abe5-7c5d1574f260",
+        "distance": 0.3494796559059514,
+        "document": "incident_communication"
+      }
+    ]
+  }
+}

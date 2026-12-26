@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_roman_ur_1",
+  "language": "roman_ur",
+  "question": "Growth plan ki per minute API limit kya hai?",
+  "doc": "api_rate_limits",
+  "required_chunk_text": [
+    "Growth",
+    "300"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.17296350002288818,
+    "top5": [
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.17296350002288818,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.17296350002288818,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.2564615385669925,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.2564615385669925,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "841d2275-8644-4b40-95f5-770be1963c82",
+        "distance": 0.343823274601892,
+        "document": "plans_pricing"
+      }
+    ]
+  },
+  "summary": "The customer is asking about the per minute API limit for the Growth plan.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.1797016370118626,
+    "top5": [
+      {
+        "chunk_id": "bf0c14d5-115f-4825-9bfd-d36251c081a3",
+        "distance": 0.1797016370118626,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "cc265ddb-4d1f-49b9-9dc4-da39ab511a5e",
+        "distance": 0.1797016370118626,
+        "document": "api_rate_limits"
+      },
+      {
+        "chunk_id": "72985a09-6efe-453f-a304-b0e6d1683753",
+        "distance": 0.2768868157464396,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "738566e7-6304-4c66-b318-d7c745db05de",
+        "distance": 0.2768868157464396,
+        "document": "usage_limits"
+      },
+      {
+        "chunk_id": "841d2275-8644-4b40-95f5-770be1963c82",
+        "distance": 0.36275045427685426,
+        "document": "plans_pricing"
+      }
+    ]
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "id": "retrieval_ur_9",
+  "language": "ur",
+  "question": "حذف شدہ ورک اسپیس مستقل طور پر کب ختم ہوتا ہے؟",
+  "doc": "data_retention",
+  "required_chunk_text": [
+    "30 days",
+    "purged"
+  ],
+  "lang_verified": false,
+  "native": {
+    "hit_top5": true,
+    "distance": 0.29612132024401916,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.29612132024401916,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.2975514176426578,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.34359639883039517,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.3451426809856033,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.3987814725534725,
+        "document": "data_export_steps"
+      }
+    ]
+  },
+  "summary": "The customer is asking when a deleted workspace is permanently deleted.",
+  "summary_query": {
+    "hit_top5": true,
+    "distance": 0.24342784207198986,
+    "top5": [
+      {
+        "chunk_id": "c6b1a2ca-2143-43be-848e-b1f004e83d16",
+        "distance": 0.24342784207198986,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "b8be1548-4d0d-41b6-8acb-af4cddefda5c",
+        "distance": 0.24432239664561706,
+        "document": "data_retention"
+      },
+      {
+        "chunk_id": "d5871ad9-bd61-4fe7-b950-0faa7ce80728",
+        "distance": 0.3191561496006292,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "950b2874-b9ff-4b6d-bbf6-da68add3676f",
+        "distance": 0.31921591150997475,
+        "document": "cancellation_policy"
+      },
+      {
+        "chunk_id": "e1fc5e77-63a5-44af-8f43-8f794fe9bd41",
+        "distance": 0.3656059125426956,
+        "document": "data_export_steps"
+      }
+    ]
+  }
+}
