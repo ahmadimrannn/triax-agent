@@ -25,6 +25,25 @@ export interface CustomerSummary {
   emails: string[];
 }
 
+export interface ConnectorSettings {
+  name: string;
+  kind: "rest" | "sql";
+  config: Record<string, unknown>;
+  allowed_fields: string[];
+  enabled: boolean;
+}
+
+export interface ConnectorInfo extends ConnectorSettings {
+  id: string;
+  calls: number;
+  successes: number;
+  p95_ms: number | null;
+  last_call: string | null;
+  last_error: string | null;
+  circuit_state: string;
+  healthy: boolean;
+}
+
 export interface CustomerDetail {
   customer: Omit<CustomerSummary, "emails">;
   identifiers: { type: string; system: string; value: string }[];
@@ -72,6 +91,14 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const apiClient = {
   me: () => apiFetch<AdminProfile>("/auth/me"),
+
+  listConnectors: () => apiFetch<{ connectors: ConnectorInfo[]; outbound_ip: string | null }>("/dashboard/connectors"),
+  createConnector: (settings: ConnectorSettings) => apiFetch<{ id: string }>("/dashboard/connectors", { method: "POST", body: JSON.stringify(settings) }),
+  updateConnector: (id: string, settings: ConnectorSettings) => apiFetch<{ id: string }>(`/dashboard/connectors/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(settings) }),
+  saveConnectorCredentials: (id: string, credentials: Record<string, string>) => apiFetch<{ ok: boolean }>(`/dashboard/connectors/${encodeURIComponent(id)}/credentials`, { method: "PUT", body: JSON.stringify({ credentials }) }),
+  testConnector: (id: string, ticketId: string) => apiFetch<{ connector_context: Record<string, unknown>; connector_holds: string[] }>(`/dashboard/connectors/${encodeURIComponent(id)}/test/${encodeURIComponent(ticketId)}`, { method: "POST" }),
+  suggestConnectorSchema: (id: string, ticketId: string, schema: string, table: string) => apiFetch<{ connector_context: Record<string, unknown>; connector_holds: string[] }>(`/dashboard/connectors/${encodeURIComponent(id)}/schema/${encodeURIComponent(ticketId)}?${new URLSearchParams({ schema, table })}`, { method: "POST" }),
+  rotateConnectorCredentials: () => apiFetch<{ ok: boolean }>("/dashboard/connectors/rotate", { method: "POST" }),
 
   listCustomers: (query = "") => apiFetch<{ customers: CustomerSummary[] }>(`/dashboard/customers?q=${encodeURIComponent(query)}`),
   getCustomer: (id: string) => apiFetch<CustomerDetail>(`/dashboard/customers/${encodeURIComponent(id)}`),

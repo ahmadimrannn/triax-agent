@@ -3,7 +3,7 @@
 import argparse
 import os
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import psycopg
 from dotenv import dotenv_values
@@ -22,6 +22,10 @@ def main():
     app, test = urlsplit(app_url or ""), urlsplit(test_url or "")
     if not app.hostname or not test.hostname or app.hostname.casefold() == test.hostname.casefold():
         raise RuntimeError("A separate test database host is required")
+    if any(part.scheme not in {"postgres", "postgresql"} or "," in part.netloc or
+           any(key.lower() in {"host", "hostaddr", "service", "options"} for key in parse_qs(part.query, keep_blank_values=True))
+           for part in (app, test)):
+        raise RuntimeError("Database URL contains an unsafe connection override")
     if not args.apply:
         print("Test target checks passed; no migration applied")
         return

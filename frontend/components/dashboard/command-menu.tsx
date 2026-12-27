@@ -33,6 +33,7 @@ const COMMANDS = [
   { label: "Regression Evals", href: "/dashboard/evals", icon: CheckCircle2, group: "Navigate" },
   { label: "Automation Rules", href: "/dashboard/automation", icon: Sliders, group: "Configure" },
   { label: "Channels", href: "/dashboard/channels", icon: Plug, group: "Configure" },
+  { label: "Data connectors", href: "/dashboard/connectors", icon: Plug, group: "Configure" },
   { label: "Workspace Settings", href: "/dashboard/settings", icon: Settings, group: "Configure" },
 ];
 

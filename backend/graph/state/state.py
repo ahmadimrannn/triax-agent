@@ -24,6 +24,8 @@ class AgentState(TypedDict):
     identity_level: str
     identity_source: str | None
     identity_reason: str
+    connector_context: dict[str, Any]
+    connector_holds: list[str]
     ticket_text: str
     thread_id: str
     source: str | None
