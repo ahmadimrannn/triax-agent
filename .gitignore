@@ -16,7 +16,8 @@ backend/evals/results/
 frontend/AGENTS.md
 frontend/README.md
 frontend/components/README.md
-audit-screenshots/*
 
 .commandcode/*
 AGENTS.md
+tools/demo_postgres/README.md
+tools/reference_order_api/README.md
