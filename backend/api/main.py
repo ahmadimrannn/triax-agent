@@ -39,8 +39,10 @@ from tools.database.token_usage import get_tenant_token_rollup, get_ticket_token
 
 from api.dashboard_routes import router as dashboard_router
 from api.customer_routes import router as customer_router
+from api.connector_routes import router as connector_router
 from api.slack_routes import router as slack_router
 from config.slack_config import validate_slack_config
+from connectors.network import _private_hosts_allowed, allow_insecure_sql
 from graph.gate import normalize_uncovered_aspects
 from graph.graph_executor import execute_graph, execute_normalized_ticket, resume_graph
 from services.review_service import ReviewDecisionError, decide_turn_from_link
@@ -64,6 +66,8 @@ from utils.extract_text import extract_text
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _private_hosts_allowed()
+    allow_insecure_sql()
     validate_slack_config()
     await init_db_pool()
     app.state.graph = build_graph()
@@ -102,6 +106,7 @@ app.add_middleware(
 )
 app.include_router(dashboard_router)
 app.include_router(customer_router)
+app.include_router(connector_router)
 app.include_router(slack_router)
 
 

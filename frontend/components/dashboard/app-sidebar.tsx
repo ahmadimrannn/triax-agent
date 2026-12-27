@@ -75,6 +75,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/dashboard/automation", label: "Automation rules", icon: Sliders },
       { href: "/dashboard/channels", label: "Channels", icon: Plug },
+      { href: "/dashboard/connectors", label: "Data connectors", icon: Plug },
       { href: "/dashboard/settings", label: "Settings", icon: Settings },
     ],
   },

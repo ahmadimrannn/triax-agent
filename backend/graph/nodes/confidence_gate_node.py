@@ -27,6 +27,13 @@ async def confidence_gate_node(state: AgentState):
                                              evidence=retrieved_evidence(state), name=customer_name(state.get("sender")))
     result = gate_node(state)
     decision = result["gate_decision"]
+    connector_reasons = list(state.get("connector_holds") or [])
+    if state.get("connector_context"):
+        # Fact verification is a later phase, so connector-informed replies require review.
+        connector_reasons.append("connector_facts_require_review")
+    if connector_reasons:
+        decision = {**decision, "route": "human_review", "reasons": [*decision.get("reasons", []), *connector_reasons]}
+        result = {"gate_decision": decision}
     if state.get("identity_level") != "verified":
         decision = {**decision, "route": "human_review", "reasons": [*decision.get("reasons", []), "identity_unverified"]}
         result = {"gate_decision": decision}

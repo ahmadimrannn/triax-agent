@@ -1,4 +1,7 @@
 python-dotenv
+cryptography
+aiohttp
+aiomysql
 
 psycopg[binary,pool]
 pgvector

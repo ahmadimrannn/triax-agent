@@ -30,6 +30,7 @@ const LABELS: Record<string, string> = {
   evals: "Evals",
   automation: "Automation Rules",
   channels: "Channels",
+  connectors: "Data connectors",
   settings: "Settings",
   integrations: "Integrations",
   team: "Team",
