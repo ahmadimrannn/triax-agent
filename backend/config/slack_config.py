@@ -16,6 +16,7 @@ SLACK_BOT_SCOPES = [
     "groups:read",
     "chat:write",
     "users:read",
+    "users:read.email",
 ]
 
 REQUIRED_SLACK_ENV_VARS = [

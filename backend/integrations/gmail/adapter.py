@@ -128,8 +128,15 @@ class GmailAdapter(ChannelAdapter):
         return False, None
 
     def parse_inbound(self, raw: dict[str, Any]) -> NormalizedTicket:
+        from dataclasses import asdict, replace
+        from identity.channel_facts import gmail_facts
+
         payload = raw.get("payload") or {}
         headers = _headers_map(raw)
+        identity = gmail_facts(payload.get("headers") or [])
+        # Require an operator to validate Gmail header provenance first.
+        if os.getenv("TRIAX_TRUST_GMAIL_AUTH_RESULTS") != "1":
+            identity = replace(identity, proof_source=None)
 
         plain_parts: list[str] = []
         _collect_parts(payload, "text/plain", plain_parts)
@@ -187,6 +194,7 @@ class GmailAdapter(ChannelAdapter):
             safety_context={
                 "native_thread": raw.get("threadId"), "flags": flags,
                 "account": raw.get("_triax_gmail_account"),
+                "identity_facts": asdict(identity),
                 **({"excluded_reason": reason} if own else {}),
             },
         )

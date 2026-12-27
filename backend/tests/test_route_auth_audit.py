@@ -30,6 +30,7 @@ PUBLIC_ROUTES = {
     ("POST", "/webhooks/slack/interactions"),  # signature-verified Slack Interactivity webhook
     ("GET", "/integrations/slack/callback"),   # protected by signed, single-use OAuth state
     ("POST", "/webhooks/email/inbound/{tenant_slug}"),
+    ("POST", "/webhooks/customer/{tenant_slug}"),  # tenant-specific signed webhook
 }
 
 AUTH_DEPS = {get_current_admin, require_superadmin, get_process_ticket_auth}

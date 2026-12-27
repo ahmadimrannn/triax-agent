@@ -37,7 +37,9 @@ def test_email_forward_adapter_html_and_signature():
 async def test_mock_context_provider_and_action_tool():
     tid = uuid.uuid4()
     ticket_id = uuid.uuid4()
-    ctx = await MockCustomerContextProvider().get_context(tid, "user@acme.com")
+    ctx = await MockCustomerContextProvider().get_context({
+        "tenant_id": tid, "customer_id": uuid.uuid4(), "identity_level": "verified"
+    })
     assert ctx["plan"] == "Growth"
 
     action = await MockRefundActionTool().propose(tid, ticket_id, {"amount_usd": 49})

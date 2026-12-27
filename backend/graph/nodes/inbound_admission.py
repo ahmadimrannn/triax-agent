@@ -41,4 +41,6 @@ async def inbound_admission_node(state):
 
 
 def route_after_admission(state):
+    if not state["intake_proceed"] and (state.get("intake_safety") or {}).get("disposition") == "manual_review":
+        return "manual_identity"
     return "triage" if state["intake_proceed"] else "stop"

@@ -8,6 +8,7 @@ from graph.nodes.confidence_gate_node import confidence_gate_node
 from graph.nodes.auto_send import auto_send_node
 from graph.nodes.human_review import human_review_node
 from graph.nodes.inbound_admission import inbound_admission_node, route_after_admission
+from graph.nodes.identity_node import identity_node
 
 from graph.router.router import route_after_gate
 from tools import db_pool
@@ -22,6 +23,8 @@ def build_graph():
     builder = StateGraph(AgentState)
 
     builder.add_node("inbound_admission", inbound_admission_node)
+    builder.add_node("identity", identity_node)
+    builder.add_node("manual_identity", identity_node)
     builder.add_node("triage_agent", triage_agent_node)
     builder.add_node("retrieval_node", retrieval_node)
     builder.add_node("draft_agent", draft_agent_node)
@@ -31,8 +34,10 @@ def build_graph():
 
     builder.add_edge(START, "inbound_admission")
     builder.add_conditional_edges(
-        "inbound_admission", route_after_admission, {"triage": "triage_agent", "stop": END}
+        "inbound_admission", route_after_admission, {"triage": "identity", "manual_identity": "manual_identity", "stop": END}
     )
+    builder.add_edge("identity", "triage_agent")
+    builder.add_edge("manual_identity", END)
     builder.add_edge("triage_agent", "retrieval_node")
     builder.add_edge("retrieval_node", "draft_agent")
     builder.add_edge("draft_agent", "confidence_gate")
