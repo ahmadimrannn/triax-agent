@@ -34,6 +34,7 @@ from tools.database.slack import (
     update_slack_integration_settings,
     upsert_slack_integration,
 )
+from tools import db_pool
 from utils.auth import AuthenticatedAdmin, get_current_admin
 
 logger = logging.getLogger(__name__)
@@ -273,12 +274,27 @@ async def slack_status(admin: AuthenticatedAdmin = Depends(get_current_admin)):
             "review_channel_id": None,
             "approver_slack_user_ids": [],
             "health": None,
+            "email_scope_reconnect_required": False,
         }
 
     meta = row.get("metadata") or {}
     status = row.get("status")
     connected = status == "active"
     health = row.get("last_error") or ("ok" if connected else status)
+    scopes = row.get("scopes") or []
+    if connected and "users:read.email" not in scopes:
+        try:
+            current_scopes = await get_slack_client().granted_scopes(row["id"])
+            if current_scopes is not None:
+                changed = sorted(scopes) != current_scopes
+                scopes = current_scopes
+                if changed:
+                    await db_pool.execute(
+                        "UPDATE integrations SET scopes = %s WHERE id = %s AND tenant_id = %s AND provider = 'slack'",
+                        (scopes, row["id"], admin.tenant_id),
+                    )
+        except Exception:
+            logger.warning("Unable to refresh Slack scopes for integration %s", row["id"])
     return {
         "connected": connected,
         "status": status,
@@ -288,6 +304,7 @@ async def slack_status(admin: AuthenticatedAdmin = Depends(get_current_admin)):
         "review_channel_id": meta.get("review_channel_id"),
         "approver_slack_user_ids": list(meta.get("approver_slack_user_ids") or []),
         "health": health,
+        "email_scope_reconnect_required": "users:read.email" not in scopes,
     }
 
 

@@ -55,6 +55,8 @@ async def _process_slack_message_job(graph, tenant_id: UUID, payload: dict) -> N
     client = get_slack_client()
     sender_display_name = slack_user_id
     internal_author = False
+    identity_email = ""
+    identity_team_ok = bool(payload.get("team_id")) and payload.get("team_id") == integration.get("external_account_id")
     try:
         user = await client.users_info(integration_id, slack_user_id)
         internal_author = (
@@ -63,6 +65,7 @@ async def _process_slack_message_job(graph, tenant_id: UUID, payload: dict) -> N
             and not user.get("is_stranger")
         )
         profile = user.get("profile") or {}
+        identity_email = str(profile.get("email") or "")
         display = (
             profile.get("display_name")
             or profile.get("real_name")
@@ -108,6 +111,11 @@ async def _process_slack_message_job(graph, tenant_id: UUID, payload: dict) -> N
         excluded_reason=payload.get("excluded_reason"),
         internal_author=internal_author,
     )
+    ticket.safety_context["identity_facts"] = {
+        "identifier_type": "slack_id", "value": f"{payload.get('team_id')}:{slack_user_id}" if payload.get("team_id") and slack_user_id else "",
+        "proof_source": "slack_signed" if identity_team_ok else None,
+        "email": identity_email,
+    }
     await execute_normalized_ticket(graph, ticket)
 
 
@@ -197,6 +205,17 @@ async def process_one_job(graph, job: dict) -> None:
             raw = payload["raw"]
             adapter = get_adapter(source, tenant_id)
             ticket = adapter.parse_inbound(raw)
+            await execute_normalized_ticket(graph, ticket)
+        elif job_type == "webhook_signed":
+            adapter = get_adapter("webhook", tenant_id)
+            raw = payload["raw"]
+            ticket = adapter.parse_inbound(raw)
+            # A signed sender cannot choose a server-side callback URL.
+            ticket.metadata.pop("callback_url", None)
+            ticket.safety_context["identity_facts"] = {
+                "identifier_type": "external_id", "value": str(raw.get("customer_id") or ""),
+                "system": str(payload["system"]), "proof_source": "webhook_signed",
+            }
             await execute_normalized_ticket(graph, ticket)
         elif job_type == "process_ticket":
             await execute_graph(

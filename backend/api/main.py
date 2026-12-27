@@ -30,6 +30,7 @@ from tools.database.inbound_events import (
     record_inbound_event,
 )
 from tools.database.integrations import get_slack_tenant_by_team_id, ticket_exists
+from tools.database.integrations import get_integration
 from tools.database.jobs import enqueue_job
 from tools.database.outbound_log import get_outbound_logs
 from tools.database.proposals import claim_proposal_decision, get_ticket_thread_id
@@ -37,6 +38,7 @@ from tools.database.tenants import create_tenant, get_tenant, list_tenants, upda
 from tools.database.token_usage import get_tenant_token_rollup, get_ticket_token_usage
 
 from api.dashboard_routes import router as dashboard_router
+from api.customer_routes import router as customer_router
 from api.slack_routes import router as slack_router
 from config.slack_config import validate_slack_config
 from graph.gate import normalize_uncovered_aspects
@@ -45,6 +47,7 @@ from services.review_service import ReviewDecisionError, decide_turn_from_link
 from graph.graph_builder import build_graph
 from integrations.email_forward.adapter import EmailForwardAdapter
 from integrations.slack.adapter import SlackAdapter
+from integrations.webhook import WebhookAdapter
 from utils.approval_tokens import verify_approval_token
 from utils.auth import (
     AuthenticatedAdmin,
@@ -98,6 +101,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(dashboard_router)
+app.include_router(customer_router)
 app.include_router(slack_router)
 
 
@@ -346,6 +350,46 @@ async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: U
     except Exception as exc:
         logger.exception("Email forward processing failed | external_id=%s", ticket.external_id)
         await mark_inbound_event_failed(event_row_id, tenant_id, f"{type(exc).__name__}: {exc}")
+
+
+@app.post("/webhooks/customer/{tenant_slug}")
+async def customer_inbound_webhook(tenant_slug: str, request: Request):
+    """Verify a tenant webhook and queue its signed customer ID."""
+    tenant = await db_pool.fetch_one("SELECT id FROM tenants WHERE slug = %s AND status = 'active'", (tenant_slug,))
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    integration = await get_integration(tenant["id"], "webhook")
+    secret = ((integration or {}).get("credentials") or {}).get("webhook_secret")
+    system = str((integration or {}).get("external_account_id") or "").strip().lower()
+    if not secret or not system:
+        raise HTTPException(status_code=404, detail="Webhook integration not configured")
+    raw = await read_inbound_envelope(request)
+    if not WebhookAdapter(tenant["id"], secret=secret).verify_request(dict(request.headers), raw):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+    try:
+        payload = json.loads(raw)
+        if not isinstance(payload, dict) or not str(payload.get("id") or "").strip() or not str(payload.get("body") or "").strip():
+            raise ValueError("Missing fields")
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="Invalid webhook payload")
+    from psycopg.types.json import Json
+    async with db_pool.get_db_connection() as conn:
+        async with conn.transaction():
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """INSERT INTO inbound_events (tenant_id, source, idempotency_key, payload, status)
+                       VALUES (%s, 'webhook', %s, %s, 'done') ON CONFLICT DO NOTHING RETURNING id""",
+                    (tenant["id"], str(payload["id"]), Json({})),
+                )
+                if not await cur.fetchone():
+                    return {"ok": True, "duplicate": True}
+                job = {"raw": payload, "system": system}
+                await cur.execute(
+                    """INSERT INTO jobs (tenant_id, job_type, idempotency_key, payload, status, max_attempts)
+                       VALUES (%s, 'webhook_signed', %s, %s, 'pending', 3)""",
+                    (tenant["id"], f"webhook:{payload['id']}", Json(job)),
+                )
+    return {"ok": True, "duplicate": False}
 
 
 @app.post("/webhooks/email/inbound/{tenant_slug}")

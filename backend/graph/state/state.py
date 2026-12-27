@@ -20,6 +20,10 @@ class GateDecision(TypedDict):
 
 class AgentState(TypedDict):
     tenant_id: UUID
+    customer_id: UUID | None
+    identity_level: str
+    identity_source: str | None
+    identity_reason: str
     ticket_text: str
     thread_id: str
     source: str | None

@@ -80,6 +80,7 @@ export default function TicketDetailPage() {
                     {detail.data.ticket.category}
                   </Badge>
                   <TicketStatusBadge status={detail.data.ticket.status} />
+                  <Badge variant="outline" className="capitalize">{ticket?.identity_level ?? "unverified"}</Badge>
                   {ticket?.turn_status === "waiting_on_customer" && <Badge variant="secondary">Waiting on customer</Badge>}
                   <span className="ml-auto text-xs text-muted-foreground">
                     {formatDateTime(detail.data.ticket.created_at)}
@@ -112,6 +113,8 @@ export default function TicketDetailPage() {
                     Previous ticket
                   </Link>
                 )}
+                {ticket?.identity_reason && <p className="mb-2 text-sm text-muted-foreground">Identity: {ticket.identity_reason}</p>}
+                {ticket?.customer_id && <Link className="mb-3 inline-block text-sm underline" href={`/dashboard/customers/${ticket.customer_id}`}>View customer</Link>}
                 <TicketThread
                   key={ticketId}
                   ticketId={ticketId}

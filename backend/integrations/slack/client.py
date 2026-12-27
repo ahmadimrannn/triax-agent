@@ -230,6 +230,20 @@ class SlackClient:
             await self._clear_last_error(integration_id, tenant_id)
         return data
 
+    async def granted_scopes(self, integration_id: UUID) -> list[str] | None:
+        """Read the token's current scopes from Slack."""
+        token, _ = await self._load_token(integration_id)
+        async with self._http(DEFAULT_TIMEOUT) as client:
+            response = await client.post(f"{self._base_url}/auth.test", headers={"Authorization": f"Bearer {token}"})
+        response.raise_for_status()
+        data = response.json()
+        if not data.get("ok"):
+            raise SlackApiError(str(data.get("error") or "unknown_error"))
+        raw = response.headers.get("x-oauth-scopes")
+        if raw is None:
+            return None
+        return sorted({scope.strip() for scope in raw.split(",") if scope.strip()})
+
     async def post_message(
         self,
         integration_id: UUID,

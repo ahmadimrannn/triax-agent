@@ -27,6 +27,12 @@ async def confidence_gate_node(state: AgentState):
                                              evidence=retrieved_evidence(state), name=customer_name(state.get("sender")))
     result = gate_node(state)
     decision = result["gate_decision"]
+    if state.get("identity_level") != "verified":
+        decision = {**decision, "route": "human_review", "reasons": [*decision.get("reasons", []), "identity_unverified"]}
+        result = {"gate_decision": decision}
+    if ((state.get("safety_context") or {}).get("identity_facts") or {}).get("proof_source") == "webhook_signed":
+        decision = {**decision, "route": "human_review", "reasons": [*decision.get("reasons", []), "webhook_reply_not_configured"]}
+        result = {"gate_decision": decision}
     language_reasons = [*(state.get("language_safety_flags") or []), *style_reasons]
     if trial_billing_hold(state.get("message_body") or state.get("ticket_text") or "", state.get("tenant_config") or {}):
         language_reasons.append("trial_billing_review")

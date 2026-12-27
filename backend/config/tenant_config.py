@@ -50,6 +50,7 @@ class LanguageStyle(BaseModel):
 
 
 class TenantConfig(BaseModel):
+    unverified_identity_reply: str = Field(default="Please write to us from your registered email address so we can help you.", min_length=1, max_length=1000)
     enabled_languages: list[Literal["en", "es", "hi", "ur", "roman_ur"]] = Field(default_factory=lambda: ["en"])
     auto_send_non_english: bool = False
     kb_language: Literal["en", "es", "hi", "ur", "roman_ur"] = "en"

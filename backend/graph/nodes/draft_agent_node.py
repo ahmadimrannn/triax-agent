@@ -873,6 +873,20 @@ async def draft_agent_node(state: AgentState):
     retrieved_results = state.get("retrieved_results") or {}
     issues = state.get("issues") or []
 
+    if state.get("identity_level") != "verified":
+        # Use a fixed tenant reply without customer data.
+        reply = (state.get("tenant_config") or {}).get("unverified_identity_reply") or "Please write to us from your registered email address so we can help you."
+        results = []
+        for idx, issue in enumerate(issues):
+            results.append(await _store_draft_result(
+                tenant_id=tenant_id, ticket_id=ticket_id, issue_id=str(idx), category=issue["category"],
+                urgency=issue["urgency"], draft_text=reply, grounding_status="insufficient_evidence",
+                citations=[], uncovered_aspects=[], retrieved_chunk_ids=[], retrieved_distances={},
+                reviewer_note={"reason_code": "identity_unverified", "suggested_action": "Check the customer's identity."},
+                intent=str(issue.get("intent") or "real_issue"), **_proposal_scope(state),
+            ))
+        return {"draft_results": results}
+
     # Load templates once for all issues.
     templates = await _load_templates(state)
     # Build placeholder values once.
