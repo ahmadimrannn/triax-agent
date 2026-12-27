@@ -52,3 +52,20 @@ async def test_worker_success_done_transient_retries(monkeypatch, error):
     else:
         done.assert_awaited_once()
         retry.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_gmail_http_401_marks_reauth_and_dead_letters(monkeypatch):
+    from googleapiclient.errors import HttpError
+    from httplib2 import Response
+
+    job = {"id": uuid4(), "tenant_id": uuid4(), "job_type": "gmail_poll", "payload": {}}
+    error = HttpError(Response({"status": "401"}), b'{"error":"unauthorized"}')
+    monkeypatch.setattr(worker, "poll_once", AsyncMock(side_effect=error))
+    reauth, dead, done = AsyncMock(), AsyncMock(), AsyncMock()
+    monkeypatch.setattr(worker, "mark_integration_needs_reauth", reauth)
+    monkeypatch.setattr(worker, "dead_letter_job", dead)
+    monkeypatch.setattr(worker, "mark_job_done", done)
+    await worker.process_one_job(None, job)
+    reauth.assert_awaited_once()
+    dead.assert_awaited_once()
+    done.assert_not_awaited()
