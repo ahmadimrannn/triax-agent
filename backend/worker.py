@@ -8,6 +8,8 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 from dotenv import load_dotenv
+from googleapiclient.errors import HttpError
+from google.auth.exceptions import RefreshError
 
 from graph.graph_builder import build_graph
 from graph.graph_executor import execute_graph, execute_normalized_ticket
@@ -20,10 +22,12 @@ from services.review_service import finalize_if_all_decided, get_ticket_review_c
 from tools import db_pool
 from tools.database.jobs import (
     claim_next_job,
+    dead_letter_job,
     fail_or_dead_letter_job,
     mark_job_done,
     requeue_job_after_rate_limit,
 )
+from tools.database.integrations import mark_integration_needs_reauth
 from tools.database.proposals import get_ticket_send_claim
 from tools.database.slack import (
     get_slack_integration_by_id,
@@ -242,14 +246,19 @@ async def process_one_job(graph, job: dict) -> None:
             exc.retry_after,
         )
         await requeue_job_after_rate_limit(job_id, tenant_id, exc.retry_after)
-    except SlackNeedsReauth as exc:
-        logger.warning(
-            "Slack integration needs reauth; dropping job | job_id=%s tenant_id=%s error=%s",
-            job_id,
-            tenant_id,
-            exc.error,
+    except (SlackNeedsReauth, GmailNeedsReauthError) as exc:
+        logger.warning("Integration needs reauth; dead-lettering job | job_id=%s tenant_id=%s error=%s", job_id, tenant_id, exc)
+        await dead_letter_job(job_id, tenant_id, f"{type(exc).__name__}: {exc}")
+    except (HttpError, RefreshError) as exc:
+        is_gmail_auth = job_type == "gmail_poll" and (
+            (isinstance(exc, HttpError) and getattr(exc.resp, "status", None) == 401)
+            or (isinstance(exc, RefreshError) and "invalid_grant" in str(exc).lower())
         )
-        await mark_job_done(job_id, tenant_id)
+        if is_gmail_auth:
+            await mark_integration_needs_reauth(tenant_id, "gmail", "Gmail authentication failed; reconnect Gmail.")
+            await dead_letter_job(job_id, tenant_id, f"{type(exc).__name__}: {exc}")
+        else:
+            await fail_or_dead_letter_job(job_id, tenant_id, f"{type(exc).__name__}: {exc}")
     except Exception as exc:
         logger.exception("Job failed | job_id=%s tenant_id=%s job_type=%s", job_id, tenant_id, job_type)
         await fail_or_dead_letter_job(job_id, tenant_id, f"{type(exc).__name__}: {exc}")

@@ -212,7 +212,7 @@ async def test_slack_rate_limit_requeues_without_burning_attempt():
 
 
 @pytest.mark.asyncio
-async def test_invalid_auth_marks_needs_reauth_and_drops_job(monkeypatch):
+async def test_invalid_auth_marks_needs_reauth_and_dead_letters_job(monkeypatch):
     monkeypatch.setenv("DASHBOARD_AUTH_SECRET", "failure-test-secret")
     await db_pool.init_db_pool()
     tenant_id, integration_id, team_id = await _make_integration()
@@ -235,8 +235,9 @@ async def test_invalid_auth_marks_needs_reauth_and_drops_job(monkeypatch):
         job_after = await db_pool.fetch_one(
             "SELECT status FROM jobs WHERE id = %s AND tenant_id = %s", (job["id"], tenant_id)
         )
-        assert job_after["status"] == "done"
-        assert await db_pool.fetch_all("SELECT id FROM dead_letter_jobs WHERE tenant_id = %s", (tenant_id,)) == []
+        assert job_after is None
+        dead = await db_pool.fetch_all("SELECT last_error FROM dead_letter_jobs WHERE tenant_id = %s AND original_job_id = %s", (tenant_id, job["id"]))
+        assert len(dead) == 1 and "invalid_auth" in dead[0]["last_error"]
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

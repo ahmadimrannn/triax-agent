@@ -16,7 +16,7 @@ SLACK_API_BASE = "https://slack.com/api"
 DEFAULT_TIMEOUT = 5.0
 OPEN_MODAL_TIMEOUT = 2.0
 
-REAUTH_ERRORS = {"invalid_auth", "token_revoked", "account_inactive"}
+REAUTH_ERRORS = {"invalid_auth", "token_revoked", "account_inactive", "not_authed"}
 CHANNEL_ERRORS = {"not_in_channel", "channel_not_found"}
 
 CHANNEL_ERROR_MESSAGES = {
