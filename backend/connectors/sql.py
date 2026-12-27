@@ -8,6 +8,7 @@ import socket
 import ssl
 
 import psycopg
+import certifi
 from pydantic import BaseModel, create_model
 
 from connectors.base import Connector, ConnectorResponseTooLarge
@@ -87,11 +88,13 @@ class SqlConnector(Connector):
         if insecure and (not allow_insecure_sql() or ipaddress.ip_address(address).is_global):
             raise ValueError("SQL TLS is required")
         if self.config["dialect"] == "postgres":
-            async with await psycopg.AsyncConnection.connect(
-                host=self.config["host"], hostaddr=address, port=self.config["port"],
-                dbname=self.config["database"], user=self.credentials["username"],
-                password=self.credentials["password"], sslmode="disable" if insecure else "verify-full", connect_timeout=int(self.timeout_seconds) + 1,
-            ) as conn:
+            connection_options = {"host": self.config["host"], "hostaddr": address, "port": self.config["port"],
+                                  "dbname": self.config["database"], "user": self.credentials["username"],
+                                  "password": self.credentials["password"], "sslmode": "disable" if insecure else "verify-full",
+                                  "connect_timeout": int(self.timeout_seconds) + 1}
+            if not insecure:
+                connection_options["sslrootcert"] = certifi.where()
+            async with await psycopg.AsyncConnection.connect(**connection_options) as conn:
                 async with conn.transaction():
                     await conn.execute("SET TRANSACTION READ ONLY")
                     await conn.execute("SELECT set_config('statement_timeout', %s, true)", (str(int(self.timeout_seconds * 1000)),))
