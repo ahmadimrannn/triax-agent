@@ -79,11 +79,14 @@ def main():
                            stderr=subprocess.DEVNULL, check=True, creationflags=flags)
             smoke_sql = ("SELECT CASE WHEN OCTET_LENGTH(JSON_OBJECT('status', orders.status)) > 51200 "
                          "THEN NULL ELSE JSON_OBJECT('status', orders.status) END FROM triax_demo.orders "
-                         "WHERE orders.email = 'buyer@example.com' LIMIT 1;")
+                         "WHERE orders.email = 'buyer@example.com' LIMIT 1; "
+                         "SELECT CASE WHEN OCTET_LENGTH(JSON_OBJECT('status', orders.status)) > 51200 "
+                         "THEN NULL ELSE JSON_OBJECT('status', orders.status) END FROM triax_demo.orders "
+                         "WHERE orders.email = 'large@example.com' LIMIT 1;")
             smoke = subprocess.run([str(client), *options, "--batch", "--skip-column-names"], input=smoke_sql,
                                    text=True, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                    check=True, creationflags=flags)
-            if '"shipped"' not in smoke.stdout:
+            if '"shipped"' not in smoke.stdout or "NULL" not in smoke.stdout.splitlines():
                 raise RuntimeError("Local MySQL SQL and TLS smoke check failed")
             print("Local MySQL SQL and TLS smoke check passed.", flush=True)
             if not driver_available:
