@@ -134,9 +134,8 @@ class GmailAdapter(ChannelAdapter):
         payload = raw.get("payload") or {}
         headers = _headers_map(raw)
         identity = gmail_facts(payload.get("headers") or [])
-        # Require an operator to validate Gmail header provenance first.
-        if os.getenv("TRIAX_TRUST_GMAIL_AUTH_RESULTS") != "1":
-            identity = replace(identity, proof_source=None)
+        # Header order alone cannot authenticate who inserted a result.
+        identity = replace(identity, proof_source=None)
 
         plain_parts: list[str] = []
         _collect_parts(payload, "text/plain", plain_parts)

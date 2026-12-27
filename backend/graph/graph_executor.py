@@ -8,6 +8,7 @@ from langgraph.types import Command
 
 from config.langfuse_config.handler import langfuse_handler
 from integrations.base import NormalizedTicket
+from integrations.auth_failure import OutboundAuthenticationFailure
 from tools.database.conversations import fail_turn
 from tools.database.ticket_actions import mark_ticket_failed
 from utils.safety import redact_pii
@@ -127,7 +128,7 @@ async def execute_graph(
             setattr(exc, "_triax_failed_node", failed_node)
         except Exception:
             pass
-        if last_ticket_id:
+        if last_ticket_id and not isinstance(exc, OutboundAuthenticationFailure):
             try:
                 error = f"{type(exc).__name__}: {exc}"
                 if final_state.get("turn_id"):

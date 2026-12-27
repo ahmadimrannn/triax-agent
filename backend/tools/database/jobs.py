@@ -99,6 +99,21 @@ async def mark_job_done(job_id: UUID, tenant_id: UUID) -> None:
 
 
 @with_resilience()
+async def dead_letter_job(job_id: UUID, tenant_id: UUID, error_msg: str) -> None:
+    """Atomically move a permanently failed job to the dead letter table."""
+    await db_pool.execute(
+        """WITH removed AS (
+            DELETE FROM jobs WHERE id = %s AND tenant_id = %s
+            RETURNING tenant_id, id, job_type, idempotency_key, payload, attempts
+        )
+        INSERT INTO dead_letter_jobs
+            (tenant_id, original_job_id, job_type, idempotency_key, payload, attempts, last_error)
+        SELECT tenant_id, id, job_type, idempotency_key, payload, attempts, %s FROM removed""",
+        (job_id, tenant_id, error_msg[:1000]),
+    )
+
+
+@with_resilience()
 async def fail_or_dead_letter_job(
     job_id: UUID,
     tenant_id: UUID,

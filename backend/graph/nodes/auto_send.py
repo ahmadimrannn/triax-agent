@@ -6,6 +6,7 @@ from graph.language import latin_language_conflict, non_english_send_hold
 from graph.inbound_safety import unsafe_reply_reasons
 from graph.state.state import AgentState
 from integrations.base import NormalizedTicket
+from integrations.auth_failure import outbound_authentication_failure
 from integrations.registry import ADAPTER_REGISTRY, get_adapter
 from tools import db_pool
 from tools.database.conversations import finish_turn_send, record_turn_hold, reserve_turn_send
@@ -131,19 +132,25 @@ async def auto_send_node(state: AgentState):
             return {"outbound_blocked": blocked, "outbound_sent": False}
 
         adapter = get_adapter(source, tenant_id)
+        auth_failure = None
         try:
             message_id = await adapter.send_reply(ticket, reply_text)
-        except Exception:
+        except Exception as exc:
             logger.warning("Provider send outcome uncertain | ticket_id=%s source=%s", ticket_id, source)
+            auth_failure = outbound_authentication_failure(source, exc)
             message_id = None
 
         if turn_id:
             await finish_turn_send(state, reply_text, message_id)
             if not message_id:
+                if auth_failure:
+                    raise auth_failure
                 return {"outbound_blocked": "delivery_uncertain", "outbound_sent": False}
         elif not message_id:
             await record_safety_hold(ticket_id, tenant_id, ["delivery_uncertain"], manual=True)
             await mark_ticket_send_failed(ticket_id, tenant_id, "Provider delivery could not be confirmed.")
+            if auth_failure:
+                raise auth_failure
             return {"outbound_blocked": "delivery_uncertain", "outbound_sent": False}
 
         else:

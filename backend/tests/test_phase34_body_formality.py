@@ -71,7 +71,7 @@ async def test_auto_gate_assembles_a_formal_spanish_body(monkeypatch):
            'auto_send_non_english': True, 'formality': 'formal'}
     monkeypatch.setattr(confidence_gate_node, 'gate_node', lambda _: {'gate_decision': {'route': 'auto_send', 'reasons': []}})
     monkeypatch.setattr(confidence_gate_node, 'langfuse', Mock())
-    state = {'language': 'es', 'language_unsure': False, 'ticket_text': '¿Cuál es el límite?', 'tenant_config': cfg,
+    state = {'identity_level': 'verified', 'language': 'es', 'language_unsure': False, 'ticket_text': '¿Cuál es el límite?', 'tenant_config': cfg,
              'issues': [{'issue_id': '0', 'intent': 'real_issue'}], 'draft_results': [{'issue_id': '0', 'draft_text': BODIES['es']}]}
     result = await confidence_gate_node.confidence_gate_node(state)
     assert result['gate_decision']['route'] == 'auto_send'

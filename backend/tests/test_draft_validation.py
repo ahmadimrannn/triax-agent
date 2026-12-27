@@ -27,6 +27,7 @@ async def test_invalid_citation_preserves_draft_text_and_holds_for_review():
     )
 
     state = {
+        "identity_level": "verified",
         "tenant_id": tenant_id,
         "tenant_name": "Test Tenant",
         "ticket_id": ticket_id,

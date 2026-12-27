@@ -39,6 +39,7 @@ dependencies = [
 ]
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 markers = [
     "live_llm: tests that call live Gemini APIs",
 ]

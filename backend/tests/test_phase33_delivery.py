@@ -520,6 +520,7 @@ async def test_unrelated_answer_forces_review_even_when_normal_gate_would_send(m
     monkeypatch.setattr(confidence_gate_node, "langfuse", Mock())
     result = await confidence_gate_node.confidence_gate_node({
         "language": "en",
+        "identity_level": "verified",
         "pending_question": "What is your order reference?",
         "required_field": "order_reference",
         "ticket_text": "Where can I see invoices?",
@@ -554,3 +555,43 @@ async def test_failed_turn_redetects_null_message_before_send(conversation_db, m
     assert result["language"] == "es" and result["language_unsure"] is False
     row = conn.execute("SELECT detected_language, language_confident FROM conversation_messages WHERE turn_id=%s", (first[2],)).fetchone()
     assert row == {"detected_language": "es", "language_confident": True}
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider,code", [("gmail", "http_401"), ("gmail", "invalid_grant"), ("slack", "invalid_auth")])
+async def test_outbound_auth_failure_preserves_uncertain_claim_and_dead_letters(conversation_db, monkeypatch, provider, code):
+    from google.auth.exceptions import RefreshError
+    from googleapiclient.errors import HttpError
+    from httplib2 import Response
+    from integrations.slack.client import SlackNeedsReauth
+    import worker
+
+    conn, tenant = conversation_db
+    ticket = gmail(tenant, "auth-message") if provider == "gmail" else slack(tenant, uuid4(), "1800000010.000001", "U01")
+    initial = state_from(ticket)
+    ticket_id, _, turn_id, revision, _ = await admit_delivery(initial, TenantConfig())
+    reply = "Hi there,\n\nOpen the Settings page.\n\nBest regards,\nSupport Team"
+    error = (HttpError(Response({"status": "401"}), b'{"error":"unauthorized"}') if code == "http_401"
+             else RefreshError("invalid_grant") if code == "invalid_grant" else SlackNeedsReauth(code))
+    sender = AsyncMock()
+    sender.send_reply.side_effect = error
+    monkeypatch.setattr(auto_send, "get_adapter", lambda *_: sender)
+    state = {**initial, "ticket_id": ticket_id, "turn_id": turn_id, "turn_revision": revision,
+             "final_reply_text": reply, "gate_decision": {"route": "auto_send", "draft_hash": message_fingerprint(reply)}}
+    async def graph_call(**kwargs):
+        await auto_send.auto_send_node(state)
+    monkeypatch.setattr(worker, "execute_graph", graph_call)
+    done, dead, reauth = AsyncMock(), AsyncMock(), AsyncMock()
+    monkeypatch.setattr(worker, "mark_job_done", done)
+    monkeypatch.setattr(worker, "dead_letter_job", dead)
+    monkeypatch.setattr(worker, "mark_integration_needs_reauth", reauth)
+    job = {"id": uuid4(), "tenant_id": tenant, "job_type": "process_ticket", "payload": {"ticket_text": "test"}}
+    await worker.process_one_job(None, job)
+    done.assert_not_awaited()
+    dead.assert_awaited_once()
+    assert code in dead.await_args.args[2]
+    assert reauth.await_count == (1 if provider == "gmail" else 0)
+    claim = conn.execute("SELECT status FROM conversation_turn_claims WHERE turn_id = %s", (turn_id,)).fetchone()
+    assert claim["status"] == "uncertain"
+    assert conn.execute("SELECT status FROM tickets WHERE id = %s", (ticket_id,)).fetchone()["status"] == "send_failed"
+    assert (await auto_send.auto_send_node(state))["outbound_blocked"] == "send_claim_unavailable"
+    sender.send_reply.assert_awaited_once()

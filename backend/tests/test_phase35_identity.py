@@ -78,7 +78,7 @@ def test_gmail_proof_disabled_until_header_provenance_is_validated(monkeypatch):
     adapter = GmailAdapter(uuid4())
     assert adapter.parse_inbound(raw).safety_context["identity_facts"]["proof_source"] is None
     monkeypatch.setenv("TRIAX_TRUST_GMAIL_AUTH_RESULTS", "1")
-    assert adapter.parse_inbound(raw).safety_context["identity_facts"]["proof_source"] == "gmail_dmarc_pass"
+    assert adapter.parse_inbound(raw).safety_context["identity_facts"]["proof_source"] is None
 
 
 def test_resolver_does_not_read_message_body():
@@ -249,7 +249,7 @@ async def test_customer_resolution_history_retry_and_merge(monkeypatch):
             config_row = await (await conn.execute("SELECT status, refresh_token_encrypted FROM integrations WHERE tenant_id = %s", (tenant,))).fetchone()
             assert config_row == {"status": "active", "refresh_token_encrypted": "encrypted-token"}
             known = await create_customer(tenant, "Known", "email", "buyer@example.com")
-            await create_customer(other, "Other tenant", "email", "buyer@example.com")
+            other_customer = await create_customer(other, "Other tenant", "email", "buyer@example.com")
             facts = ChannelFacts("email", "Buyer <buyer@example.com>", "gmail_dmarc_pass", delivery_key="known-delivery")
             verified = await resolve_identity(tenant, facts)
             assert (verified.customer_id, verified.level) == (known, "verified")
@@ -277,11 +277,22 @@ async def test_customer_resolution_history_retry_and_merge(monkeypatch):
             assert (await resolve_identity(tenant, ChannelFacts("email", "new@example.com", "gmail_dmarc_pass", delivery_key="second"))).level == "verified"
             ticket = uuid4()
             await conn.execute("INSERT INTO tickets (id, tenant_id, customer_id, identity_level) VALUES (%s, %s, %s, 'verified')", (ticket, tenant, first.customer_id))
+            extra_known, extra_new = uuid4(), uuid4()
+            await conn.execute("INSERT INTO tickets (id, tenant_id, customer_id) VALUES (%s, %s, %s), (%s, %s, %s)", (extra_known, tenant, known, extra_new, tenant, first.customer_id))
+            with pytest.raises(ValueError):
+                await merge_customers(tenant, known, known, "admin@example.com")
+            with pytest.raises(ValueError):
+                await merge_customers(tenant, other_customer, known, "admin@example.com")
             await merge_customers(tenant, first.customer_id, known, "admin@example.com")
             profile = await get_customer(first.customer_id, SimpleNamespace(tenant_id=tenant))
             assert profile["customer"]["id"] == known
-            assert {entry["id"] for entry in profile["tickets"]} == {ticket, known_ticket}
+            assert {entry["id"] for entry in profile["tickets"]} == {ticket, known_ticket, extra_known, extra_new}
             assert {item["value"] for item in profile["identifiers"]} == {"buyer@example.com", "new@example.com"}
+            assert len(profile["identifiers"]) == 2
+            source = await (await conn.execute("SELECT merged_into_id FROM customers WHERE tenant_id = %s AND id = %s", (tenant, first.customer_id))).fetchone()
+            assert source["merged_into_id"] == known
+            audit = await (await conn.execute("SELECT count(*) AS n FROM customer_merges WHERE tenant_id = %s AND source_id = %s AND target_id = %s", (tenant, first.customer_id, known))).fetchone()
+            assert audit["n"] == 1
             with pytest.raises(ValueError):
                 await merge_customers(other, first.customer_id, known, "admin@example.com")
 
