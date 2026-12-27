@@ -25,6 +25,7 @@ class Connector(ABC):
     timeout_seconds: ClassVar[float] = 10.0
     max_attempts: ClassVar[int] = 2
     cache_seconds: ClassVar[int] = 0
+    max_bytes: ClassVar[int] = 51200
 
     def sensitive_values(self) -> tuple[bytes, ...]:
         """Report runtime tokens that must never appear in connector output."""
