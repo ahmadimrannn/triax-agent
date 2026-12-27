@@ -143,11 +143,13 @@ async def test_gmail_poller_does_not_enqueue_uncertain_auth_delivery(monkeypatch
     monkeypatch.setattr(poller, "get_gmail_service", AsyncMock(return_value=(object(), {"id": str(uuid4()), "metadata": {}})))
     monkeypatch.setattr(poller, "fetch_unread_messages", AsyncMock(return_value=[{"id": "fixture", "payload": {"headers": []}}]))
     monkeypatch.setattr(poller, "execute_normalized_ticket", AsyncMock(side_effect=error))
-    enqueue = AsyncMock()
+    enqueue, pause = AsyncMock(), AsyncMock()
     monkeypatch.setattr(poller, "enqueue_job", enqueue)
+    monkeypatch.setattr(poller, "_pause_for_reauth", pause)
     with pytest.raises(OutboundAuthenticationFailure):
         await poller.poll_once(uuid4(), object())
     enqueue.assert_not_awaited()
+    pause.assert_awaited_once()
 
 @pytest.mark.asyncio
 async def test_legacy_outbound_auth_records_hold_before_dead_letter(monkeypatch):

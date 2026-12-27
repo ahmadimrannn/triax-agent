@@ -98,7 +98,8 @@ async def poll_once(
                 stats["skipped_duplicate"] += 1
             else:
                 stats["ingested"] += 1
-        except OutboundAuthenticationFailure:
+        except OutboundAuthenticationFailure as exc:
+            await _pause_for_reauth(tenant_id, exc)
             raise
         except RuntimeError as exc:
             if isinstance(exc.__cause__, psycopg.errors.UniqueViolation):
