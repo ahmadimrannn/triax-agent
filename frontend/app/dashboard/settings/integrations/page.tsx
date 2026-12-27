@@ -274,6 +274,10 @@ export default function IntegrationsSettingsPage() {
             </div>
           ) : (
             <>
+              {status?.email_scope_reconnect_required && <div className="rounded-md border p-3">
+                <p>This workspace needs to reconnect to grant access to user email addresses for customer matching.</p>
+                <Button className="mt-2" variant="outline" size="sm" onClick={handleConnect} disabled={connectMutation.isPending}>Reconnect Slack</Button>
+              </div>}
               <div className="grid grid-cols-1 gap-3 border-b pb-4 md:grid-cols-2">
                 <div>
                   <p className="text-xs text-muted-foreground">Workspace</p>

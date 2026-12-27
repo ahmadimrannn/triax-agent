@@ -20,6 +20,7 @@ import {
   Sliders,
   Sun,
   Ticket,
+  Users,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -54,6 +55,7 @@ const NAV_GROUPS = [
       { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
       { href: "/dashboard/review", label: "Review Queue", icon: Inbox, badge: true },
       { href: "/dashboard/tickets", label: "Tickets", icon: Ticket },
+      { href: "/dashboard/customers", label: "Customers", icon: Users },
       { href: "/dashboard/playground", label: "Playground", icon: FlaskConical },
     ],
   },

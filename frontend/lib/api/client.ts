@@ -18,6 +18,19 @@ import type {
   UsageReport,
 } from "./types";
 
+export interface CustomerSummary {
+  id: string;
+  display_name: string;
+  created_at: string;
+  emails: string[];
+}
+
+export interface CustomerDetail {
+  customer: Omit<CustomerSummary, "emails">;
+  identifiers: { type: string; system: string; value: string }[];
+  tickets: { id: string; subject: string | null; status: string; identity_level: string; identity_reason: string | null; created_at: string }[];
+}
+
 export class ApiError extends Error {
   detail?: unknown;
   status?: number;
@@ -59,6 +72,14 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const apiClient = {
   me: () => apiFetch<AdminProfile>("/auth/me"),
+
+  listCustomers: (query = "") => apiFetch<{ customers: CustomerSummary[] }>(`/dashboard/customers?q=${encodeURIComponent(query)}`),
+  getCustomer: (id: string) => apiFetch<CustomerDetail>(`/dashboard/customers/${encodeURIComponent(id)}`),
+  createCustomer: (payload: { display_name: string; type: string; value: string; system?: string }) =>
+    apiFetch<{ id: string }>("/dashboard/customers", { method: "POST", body: JSON.stringify(payload) }),
+  mergeCustomer: (id: string, target_id: string) => apiFetch<{ ok: boolean }>(`/dashboard/customers/${encodeURIComponent(id)}/merge`, {
+    method: "POST", body: JSON.stringify({ target_id }),
+  }),
 
   getReviewQueue: () => apiFetch<{ items: ReviewQueueTicket[] }>("/dashboard/review-queue"),
 

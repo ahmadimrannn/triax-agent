@@ -170,6 +170,9 @@ export interface UnconfirmedDelivery {
 
 export interface TicketDetailResponse {
   ticket: TicketSummary & {
+    customer_id?: string | null;
+    identity_level?: "verified" | "unverified";
+    identity_reason?: string | null;
     external_id?: string | null;
     thread_ref?: string | null;
     thread_id?: string | null;
@@ -294,6 +297,7 @@ export interface IntegrationInfo {
 }
 
 export interface SlackStatus {
+  email_scope_reconnect_required: boolean;
   connected: boolean;
   status: string | null;
   team_name: string | null;

@@ -23,6 +23,7 @@ const LABELS: Record<string, string> = {
   dashboard: "Overview",
   review: "Review Queue",
   tickets: "Tickets",
+  customers: "Customers",
   playground: "Playground",
   knowledge: "Knowledge Base",
   analytics: "Analytics",
@@ -42,7 +43,9 @@ export function Topbar() {
 
   const segments = pathname.split("/").filter(Boolean);
   const last = segments[segments.length - 1] || "dashboard";
-  const pageTitle = LABELS[last] ?? (last.length > 12 ? `Ticket ${last.slice(0, 8)}` : last);
+  const parent = segments[segments.length - 2];
+  const detailLabel = parent === "tickets" ? "Ticket" : parent === "customers" ? "Customer" : null;
+  const pageTitle = LABELS[last] ?? (detailLabel && last.length > 12 ? `${detailLabel} ${last.slice(0, 8)}` : last);
 
   return (
     <>
