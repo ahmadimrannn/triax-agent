@@ -78,7 +78,7 @@ def test_gmail_proof_disabled_until_header_provenance_is_validated(monkeypatch):
     adapter = GmailAdapter(uuid4())
     assert adapter.parse_inbound(raw).safety_context["identity_facts"]["proof_source"] is None
     monkeypatch.setenv("TRIAX_TRUST_GMAIL_AUTH_RESULTS", "1")
-    assert adapter.parse_inbound(raw).safety_context["identity_facts"]["proof_source"] == "gmail_dmarc_pass"
+    assert adapter.parse_inbound(raw).safety_context["identity_facts"]["proof_source"] is None
 
 
 def test_resolver_does_not_read_message_body():
