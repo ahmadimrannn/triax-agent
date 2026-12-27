@@ -54,12 +54,13 @@ class ConnectorRunner:
     """
 
     def __init__(self, audit: Callable[[dict], Awaitable[None]], *, failure_threshold: int = 3,
-                 recovery_seconds: float = 30, calls_per_minute: int = 60, runtime_state=None):
+                 recovery_seconds: float = 30, calls_per_minute: int = 60, runtime_state=None, begin_audit=None):
         self.audit = audit
         self.failure_threshold = failure_threshold
         self.recovery_seconds = recovery_seconds
         self.calls_per_minute = calls_per_minute
         self.runtime_state = runtime_state
+        self.begin_audit = begin_audit
         self._lock = asyncio.Lock()
         self._breakers: dict[tuple[UUID, UUID], dict] = {}
         self._calls: dict[tuple[UUID, UUID], deque] = defaultdict(deque)
@@ -70,6 +71,7 @@ class ConnectorRunner:
         """Run one request and audit the result without saving input values."""
         started = time.monotonic()
         tenant_id = UUID(str(state["tenant_id"]))
+        audit_id = await self.begin_audit(tenant_id, state.get("ticket_id"), connector_id) if self.begin_audit else None
         key = (tenant_id, connector_id)
         status, hold, size, error_code = "failed", None, 0, None
         reserved = False
@@ -129,7 +131,11 @@ class ConnectorRunner:
             encoded = json.dumps(output, ensure_ascii=False, default=str).encode("utf-8")
             size = len(encoded)
             for secret in sensitive_values:
-                variants = (secret, base64.b64encode(secret), secret.hex().encode())
+                variants = [secret, base64.b64encode(secret), secret.hex().encode()]
+                try:
+                    variants.append(json.dumps(secret.decode("utf-8"), ensure_ascii=False)[1:-1].encode("utf-8"))
+                except UnicodeDecodeError:
+                    pass
                 if secret and any(value in encoded for value in variants):
                     status, hold, error_code = "failed", "connector_unavailable", "sensitive_response"
                     return ConnectorResult({}, status, hold)
@@ -140,7 +146,8 @@ class ConnectorRunner:
             data = filter_allowed_fields(validated, allowed_fields)
             status = "success"
             return ConnectorResult(data, status)
-        except ConnectorResponseTooLarge:
+        except ConnectorResponseTooLarge as exc:
+            size = exc.response_bytes
             status, hold, error_code = "oversize", "connector_response_too_large", "response_too_large"
             return ConnectorResult({}, status, hold)
         except Exception:
@@ -152,7 +159,7 @@ class ConnectorRunner:
                     await self.runtime_state.finish(tenant_id, connector_id, status == "success",
                                                     self.failure_threshold, self.recovery_seconds, generation)
                 finally:
-                    await self.audit({"tenant_id": tenant_id, "ticket_id": state.get("ticket_id"),
+                    await self.audit({"audit_id": audit_id, "tenant_id": tenant_id, "ticket_id": state.get("ticket_id"),
                                       "connector_id": connector_id, "redacted_inputs": {}, "status": status,
                                       "latency_ms": (time.monotonic() - started) * 1000,
                                       "response_bytes": size, "hold_reason": hold, "error_code": error_code})
@@ -167,7 +174,7 @@ class ConnectorRunner:
                         if breaker["failures"] >= self.failure_threshold:
                             breaker["opened"] = time.monotonic()
             if not (reserved and self.runtime_state):
-                await self.audit({"tenant_id": tenant_id, "ticket_id": state.get("ticket_id"),
+                await self.audit({"audit_id": audit_id, "tenant_id": tenant_id, "ticket_id": state.get("ticket_id"),
                                   "connector_id": connector_id, "redacted_inputs": {}, "status": status,
                                   "latency_ms": (time.monotonic() - started) * 1000,
                                   "response_bytes": size, "hold_reason": hold, "error_code": error_code})

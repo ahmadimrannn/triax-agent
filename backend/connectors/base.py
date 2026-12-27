@@ -9,6 +9,10 @@ from pydantic import BaseModel
 class ConnectorResponseTooLarge(Exception):
     """Report an oversized response without exposing its contents."""
 
+    def __init__(self, response_bytes: int):
+        super().__init__("Connector response too large")
+        self.response_bytes = response_bytes
+
 
 class Connector(ABC):
     """Describe one connector and its execution limits."""

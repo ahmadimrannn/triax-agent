@@ -112,7 +112,7 @@ class RestConnector(Connector):
                 async for chunk in response.content.iter_chunked(8192):
                     data.extend(chunk)
                     if len(data) > self.max_bytes:
-                        raise ConnectorResponseTooLarge("Connector response too large")
+                        raise ConnectorResponseTooLarge(len(data))
                 return json.loads(data)
 
     async def _headers(self) -> dict[str, str]:

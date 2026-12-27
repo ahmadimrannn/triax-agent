@@ -2,7 +2,7 @@
 
 import json
 
-from connectors.audit import write_connector_audit
+from connectors.audit import begin_connector_audit, write_connector_audit
 from connectors.rest import RestConnector
 from connectors.registry import CONNECTORS, get_connector, register_connector
 from connectors.runner import ConnectorRunner
@@ -11,7 +11,7 @@ from connectors.sql import SqlConnector, SqlSchemaConnector
 from connectors.vault import decrypt_secret, unwrap_tenant_key
 from tools import db_pool
 
-runner = ConnectorRunner(write_connector_audit, runtime_state=DatabaseRuntimeState())
+runner = ConnectorRunner(write_connector_audit, runtime_state=DatabaseRuntimeState(), begin_audit=begin_connector_audit)
 for connector_class in (RestConnector, SqlConnector):
     if connector_class.name not in CONNECTORS:
         register_connector(connector_class)

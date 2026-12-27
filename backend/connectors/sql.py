@@ -116,8 +116,9 @@ class SqlConnector(Connector):
             finally:
                 await connection.ensure_closed()
         result = {"rows": [dict(zip(names, row)) for row in rows]}
-        if len(json.dumps(result, default=str).encode()) > self.max_bytes:
-            raise ConnectorResponseTooLarge("SQL result too large")
+        response_bytes = len(json.dumps(result, default=str).encode())
+        if response_bytes > self.max_bytes:
+            raise ConnectorResponseTooLarge(response_bytes)
         return result
 
 
