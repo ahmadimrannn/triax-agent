@@ -2,6 +2,7 @@
 
 import ast
 import asyncio
+import json
 import socket
 import ssl
 import os
@@ -55,6 +56,7 @@ def test_ssrf_blocks_ambiguous_and_metadata_hosts(host):
 
 @pytest.mark.asyncio
 async def test_ssrf_blocks_hostname_resolving_to_private(monkeypatch):
+    monkeypatch.delenv("TRIAX_ALLOW_PRIVATE_CONNECTOR_HOSTS", raising=False)
     loop = asyncio.get_running_loop()
     async def resolve(*args, **kwargs):
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 443))]
@@ -65,6 +67,7 @@ async def test_ssrf_blocks_hostname_resolving_to_private(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_ssrf_dns_rebinding_is_checked_at_connection(monkeypatch):
+    monkeypatch.delenv("TRIAX_ALLOW_PRIVATE_CONNECTOR_HOSTS", raising=False)
     loop = asyncio.get_running_loop()
     addresses = iter(["8.8.8.8", "127.0.0.1"])
     async def resolve(*args, **kwargs):
@@ -89,6 +92,9 @@ def test_placeholder_values_cannot_change_request_shape():
     assert path == "/orders?email=x%2Fy%3Fadmin%3Dtrue%40example%2Ecom"
     body = render_template({"email": "{{customer.email}}"}, identity)
     assert body == {"email": identity["email"]}
+    dangerous = 'buyer@example.com", "admin": true, "x": "'
+    rendered = render_template({"email": "{{customer.email}}"}, {"email": dangerous})
+    assert json.loads(json.dumps(rendered)) == {"email": dangerous}
 
 
 @pytest.mark.parametrize("placeholder", ["{{customer.password}}", "{{ticket.email}}", "{{customer.email"])
@@ -152,7 +158,10 @@ def test_only_context_node_calls_read_connectors_ast():
         tree = ast.parse(source.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "run" and isinstance(node.func.value, ast.Name) and node.func.value.id == "runner":
-                if relative.as_posix() != "graph/nodes/context_node.py":
+                approved_write = relative.as_posix() == "connectors/action_executor.py" and any(
+                    keyword.arg == "_write_approval" and isinstance(keyword.value, ast.Name) and keyword.value.id == "_APPROVED_WRITE"
+                    for keyword in node.keywords)
+                if relative.as_posix() != "graph/nodes/context_node.py" and not approved_write:
                     offenders.append(str(relative))
     assert offenders == []
 
@@ -229,6 +238,8 @@ def test_only_action_executor_calls_write_connectors_ast():
             continue
         tree = ast.parse(source.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == "_APPROVED_WRITE" and relative.as_posix() not in {"connectors/runner.py", "connectors/action_executor.py"}:
+                offenders.append(str(relative))
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "execute" and isinstance(node.func.value, ast.Name) and node.func.value.id == "connector":
                 if relative.as_posix() != "connectors/runner.py":
                     offenders.append(str(relative))

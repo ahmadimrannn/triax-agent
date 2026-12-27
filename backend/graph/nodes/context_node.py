@@ -94,6 +94,13 @@ async def context_node(state: dict) -> dict:
             if config["encrypted_secret"]:
                 sensitive += (bytes(config["encrypted_secret"]),)
             for operation, connector in operations:
+                if connector.scope == "write":
+                    reason = "connector_post_requires_approval"
+                    await write_connector_audit({"tenant_id": tenant_id, "ticket_id": ticket_id,
+                        "connector_id": config["id"], "status": "skipped", "latency_ms": 0,
+                        "response_bytes": 0, "hold_reason": reason, "error_code": None})
+                    holds.append(reason)
+                    continue
                 if state.get("connector_schema_helper"):
                     fields = {"rows.column_name", "rows.data_type"}
                 elif operation:

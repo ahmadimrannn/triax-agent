@@ -15,6 +15,7 @@ const sqlExample = JSON.stringify({ dialect: "postgres", host: "db.example.com",
 export default function ConnectorsPage() {
   const cache = useQueryClient();
   const data = useQuery({ queryKey: ["connectors"], queryFn: apiClient.listConnectors });
+  const postApprovals = useQuery({ queryKey: ["connector-post-approvals"], queryFn: apiClient.listConnectorPostApprovals });
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"rest" | "sql">("rest");
@@ -34,10 +35,14 @@ export default function ConnectorsPage() {
   const [ticket, setTicket] = useState("");
   const [sampleEmail, setSampleEmail] = useState("buyer@example.com");
   const [preview, setPreview] = useState("");
+  const [postPreview, setPostPreview] = useState<{ approval_id: string; expires_at: string; method: string; url: string; body: unknown; warning: string } | null>(null);
+  const [postPending, setPostPending] = useState(false);
+  const [lastApprovalId, setLastApprovalId] = useState("");
+  const [bodyInvalid, setBodyInvalid] = useState(false);
   const [tableChoice, setTableChoice] = useState("");
   const [suggestions, setSuggestions] = useState<{ column_name: string; data_type: string }[]>([]);
   const [error, setError] = useState("");
-  const refresh = () => cache.invalidateQueries({ queryKey: ["connectors"] });
+  const refresh = () => Promise.all([cache.invalidateQueries({ queryKey: ["connectors"] }), cache.invalidateQueries({ queryKey: ["connector-post-approvals"] })]);
   const save = useMutation({
     mutationFn: async () => {
       const config = JSON.parse(configuration) as Record<string, unknown>;
@@ -60,6 +65,24 @@ export default function ConnectorsPage() {
       setPreview(JSON.stringify(result, null, 2)); setError(""); void refresh();
     } catch { setError("Could not test this connector with that ticket."); }
   };
+  const preparePost = async () => {
+    try {
+      setPostPending(true); setPostPreview(await apiClient.previewConnectorPost(id, ticket, activeOperation)); setError(""); void refresh();
+    } catch { setError("Could not prepare this POST. Check the verified ticket and saved settings."); }
+    finally { setPostPending(false); }
+  };
+  const approvePost = async () => {
+    if (!postPreview) return;
+    const approvalId = postPreview.approval_id;
+    setLastApprovalId(approvalId);
+    setPostPreview(null);
+    try {
+      setPostPending(true);
+      const result = await apiClient.approveConnectorPost(approvalId);
+      setPreview(JSON.stringify(result, null, 2)); setError(""); void refresh();
+    } catch { setError("The POST outcome may be uncertain. Check the external system before attempting another request."); }
+    finally { setPostPending(false); }
+  };
   const suggest = async () => {
     try {
       const [schema, table] = tableChoice.split(".");
@@ -81,7 +104,7 @@ export default function ConnectorsPage() {
     const named = (item.config[item.kind === "rest" ? "endpoints" : "queries"] || {}) as Record<string, Record<string, unknown>>;
     const available = Object.keys(named).length ? Object.entries(named).flatMap(([name, operation]) => Object.keys((operation[item.kind === "rest" ? "mapping" : "field_types"] || {}) as object).map((field) => `${name}.${item.kind === "sql" ? "rows." : ""}${field}`)) : item.kind === "rest" ? Object.keys((item.config.mapping || {}) as object) : Object.keys((item.config.field_types || {}) as object).map((field) => `rows.${field}`);
     setActiveOperation(Object.keys(named)[0] || "");
-    setAllowed(item.allowed_fields); setFieldNames([...new Set([...available, ...item.allowed_fields])].join(", ")); setEnabled(item.enabled); setCredentials(""); setCredentialInputs({}); setPreview("");
+    setAllowed(item.allowed_fields); setFieldNames([...new Set([...available, ...item.allowed_fields])].join(", ")); setEnabled(item.enabled); setCredentials(""); setCredentialInputs({}); setPreview(""); setPostPreview(null);
   };
   const updateConfig = (update: (config: Record<string, unknown>) => void) => {
     try {
@@ -148,6 +171,7 @@ export default function ConnectorsPage() {
   } catch { /* The editor may contain incomplete JSON while typing. */ }
   const auth = (config.auth || {}) as Record<string, string>;
   const endpoint = (config.endpoint || {}) as Record<string, string>;
+  const endpointMethod = String(endpoint.method || "GET").toUpperCase();
   const credentialKeys = kind === "sql" ? ["username", "password"] : auth.type === "bearer" ? ["token"] : auth.type === "api_key" ? ["api_key"] : auth.type === "basic" ? ["username", "password"] : auth.type === "oauth_client_credentials" ? ["client_id", "client_secret"] : [];
   return <div className="space-y-6">
     <PageHeader title="Data connectors" description="Connect customer data and choose which fields the agent may see." />
@@ -162,15 +186,20 @@ export default function ConnectorsPage() {
         <p className="break-words text-sm text-muted-foreground">Success: {item.successes}/{item.calls} · p95: {item.p95_ms === null ? "No calls" : `${item.p95_ms.toFixed(1)} ms`} · Last call: {item.last_call || "Never"} · Last error: {item.last_error || "None"}</p>
       </div>)}
       <Button variant="outline" onClick={() => { void apiClient.rotateConnectorCredentials().then(() => setError(""), () => setError("Could not rotate credentials.")); }}>Rotate tenant credentials</Button>
+      {postApprovals.isError && <p role="alert" className="text-sm text-destructive">Could not load POST approval history.</p>}
+      {(postApprovals.data?.approvals || []).filter((item) => item.status === "claimed" || item.status === "uncertain").map((item) => <div className="rounded-md border p-3 text-sm" key={item.id}>POST {item.operation || "default"} for ticket {item.ticket_id}: {item.status}. Check the external system before another attempt.</div>)}
     </CardContent></Card>
     <Card><CardHeader><CardTitle>{id ? "Edit connector" : "Add connector"}</CardTitle></CardHeader><CardContent className="space-y-3">
       <Input aria-label="Connector name" placeholder="Connector name" value={name} onChange={(event) => setName(event.target.value)} />
-      <label className="block text-sm">Connector type <select className="ml-2 rounded-md border bg-background p-2" value={kind} onChange={(event) => { const next = event.target.value as "rest" | "sql"; setKind(next); setActiveOperation(""); setConfiguration(next === "rest" ? restExample : sqlExample); setFieldNames(next === "rest" ? "status" : "rows.status"); setAllowed([]); }}><option value="rest">REST</option><option value="sql">SQL</option></select></label>
-      {Object.keys(operations).length > 0 && <label className="block text-sm">Current operation <select className="ml-2 rounded-md border bg-background p-2" value={activeOperation} onChange={(event) => setActiveOperation(event.target.value)}>{Object.keys(operations).map((operation) => <option key={operation}>{operation}</option>)}</select></label>}
+      <label className="block text-sm">Connector type <select className="ml-2 rounded-md border bg-background p-2" value={kind} onChange={(event) => { const next = event.target.value as "rest" | "sql"; setKind(next); setActiveOperation(""); setConfiguration(next === "rest" ? restExample : sqlExample); setFieldNames(next === "rest" ? "status" : "rows.status"); setAllowed([]); setBodyInvalid(false); }}><option value="rest">REST</option><option value="sql">SQL</option></select></label>
+      {Object.keys(operations).length > 0 && <label className="block text-sm">Current operation <select className="ml-2 rounded-md border bg-background p-2" value={activeOperation} onChange={(event) => { setActiveOperation(event.target.value); setBodyInvalid(false); }}>{Object.keys(operations).map((operation) => <option key={operation}>{operation}</option>)}</select></label>}
       <div className="flex flex-wrap gap-2"><Input aria-label="New operation name" placeholder="New endpoint or query name" value={newOperation} onChange={(event) => setNewOperation(event.target.value)} /><Button variant="outline" disabled={!newOperation} onClick={addOperation}>Add named operation</Button></div>
       {kind === "rest" ? <div className="space-y-3">
         <label className="block text-sm">Base URL<Input value={String(config.base_url || "")} onChange={(event) => updateConfig((value) => { value.base_url = event.target.value; })} /></label>
+        <label className="block text-sm">Method <select className="ml-2 rounded-md border bg-background p-2" value={endpointMethod} onChange={(event) => { updateConfig((value) => { value.endpoint = { ...endpoint, method: event.target.value }; }); setBodyInvalid(false); }}><option value="GET">GET</option><option value="POST">POST, requires approval</option></select></label>
+        {endpointMethod === "POST" && <p className="text-sm text-muted-foreground">POST can change the external system. It is held until an admin reviews and approves one attempt. Use credentials with the least access needed.</p>}
         <label className="block text-sm">Endpoint path<Input value={endpoint.path || ""} onChange={(event) => updateConfig((value) => { value.endpoint = { ...endpoint, path: event.target.value }; })} /></label>
+        {endpointMethod === "POST" && <label className="block text-sm">JSON body template<textarea key={`${id}:${activeOperation}`} className="mt-1 min-h-24 w-full rounded-md border bg-background p-3 font-mono text-sm" defaultValue={JSON.stringify(endpoint.body || {}, null, 2)} onBlur={(event) => { try { const body = JSON.parse(event.target.value); updateConfig((value) => { value.endpoint = { ...endpoint, body }; }); setBodyInvalid(false); setError(""); } catch { setBodyInvalid(true); setError("Enter a valid JSON body before saving."); } }} /></label>}
         <label className="block text-sm">Authentication <select className="ml-2 rounded-md border bg-background p-2" value={auth.type || "none"} onChange={(event) => updateConfig((value) => { value.auth = { type: event.target.value }; })}><option value="none">None</option><option value="bearer">Bearer token</option><option value="api_key">API key header</option><option value="basic">Basic</option><option value="oauth_client_credentials">OAuth client credentials</option></select></label>
         {auth.type === "api_key" && <label className="block text-sm">API key header<Input value={auth.header || ""} onChange={(event) => updateConfig((value) => { value.auth = { ...auth, header: event.target.value }; })} /></label>}
         {auth.type === "oauth_client_credentials" && <label className="block text-sm">Token URL<Input value={auth.token_url || ""} onChange={(event) => updateConfig((value) => { value.auth = { ...auth, token_url: event.target.value }; })} /></label>}
@@ -185,14 +214,18 @@ export default function ConnectorsPage() {
       <details><summary className="cursor-pointer text-sm">Advanced configuration JSON</summary><label className="block text-sm">Configuration JSON<textarea className="mt-1 min-h-48 w-full rounded-md border bg-background p-3 font-mono text-sm" value={configuration} onChange={(event) => setConfiguration(event.target.value)} /></label></details>
       <label className="block text-sm">External ID system, if used<Input placeholder="For example, shop" value={String(config.identity_system || "")} onChange={(event) => updateConfig((value) => { value.identity_system = event.target.value; })} /></label>
       <label className="block text-sm">Maximum response bytes<Input type="number" min="1" max="51200" value={String(config.max_bytes || 51200)} onChange={(event) => updateConfig((value) => { value.max_bytes = Number(event.target.value); })} /></label>
+      <label className="block text-sm">Cache seconds for reads<Input type="number" min="0" max="300" value={String(config.cache_seconds || 0)} onChange={(event) => updateConfig((value) => { value.cache_seconds = Number(event.target.value); })} /></label>
       {kind === "rest" && <div className="space-y-2"><label className="block text-sm">Sample email for local preview<Input value={sampleEmail} onChange={(event) => setSampleEmail(event.target.value)} /></label><p className="break-all text-sm text-muted-foreground">Path preview: {pathPreview || "Enter an endpoint path"}</p></div>}
       <p className="text-sm text-muted-foreground">For SQL, use a read-only database user. List each allowed schema and table, then write a named parameter such as :email. The parser is an extra layer, not a replacement for database permissions.</p>
       <Input aria-label="Available fields" placeholder="Available fields, comma separated" value={fieldNames} onChange={(event) => setFieldNames(event.target.value)} />
       <fieldset className="space-y-2"><legend className="text-sm font-medium">Fields the agent may see</legend>{fields.map((field) => <label className="block text-sm" key={field}><input type="checkbox" checked={allowed.includes(field)} onChange={(event) => setAllowed(event.target.checked ? [...allowed, field] : allowed.filter((item) => item !== field))} /> {field}</label>)}</fieldset>
       <label className="block text-sm"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Enable connector</label>
-      <div className="flex flex-wrap gap-2"><Button disabled={!name || save.isPending} onClick={() => save.mutate()}>Save settings</Button><Button variant="outline" onClick={() => { setId(""); setName(""); setKind("rest"); setActiveOperation(""); setConfiguration(restExample); setFieldNames("status"); setAllowed([]); setEnabled(false); setCredentials(""); setCredentialInputs({}); setPreview(""); }}>New connector</Button></div>
+      <div className="flex flex-wrap gap-2"><Button disabled={!name || save.isPending || bodyInvalid} onClick={() => save.mutate()}>Save settings</Button><Button variant="outline" onClick={() => { setId(""); setName(""); setKind("rest"); setActiveOperation(""); setConfiguration(restExample); setFieldNames("status"); setAllowed([]); setEnabled(false); setCredentials(""); setCredentialInputs({}); setPreview(""); setBodyInvalid(false); }}>New connector</Button></div>
       {id && <>{credentialKeys.map((key) => <label className="block text-sm" key={key}>{key.replaceAll("_", " ")}<Input type="password" autoComplete="off" value={credentialInputs[key] || ""} onChange={(event) => setCredentialInputs({ ...credentialInputs, [key]: event.target.value })} /></label>)}<details><summary className="cursor-pointer text-sm">Advanced credentials JSON</summary><label className="block text-sm">Credentials JSON, write only<Input type="password" autoComplete="off" value={credentials} onChange={(event) => setCredentials(event.target.value)} /></label></details><Button variant="outline" disabled={!credentials && (!credentialKeys.length || !credentialKeys.every((key) => credentialInputs[key]))} onClick={() => { void saveSecret(); }}>Save credentials</Button>
-      <label className="block text-sm">Verified ticket ID<Input value={ticket} onChange={(event) => setTicket(event.target.value)} /></label><Button variant="outline" disabled={!ticket} onClick={() => { void test(); }}>Test connection</Button></>}
+      <label className="block text-sm">Verified ticket ID<Input value={ticket} onChange={(event) => { setTicket(event.target.value); setPostPreview(null); }} /></label><Button variant="outline" disabled={!ticket} onClick={() => { void test(); }}>Test connection</Button>
+      {kind === "rest" && endpointMethod === "POST" && <Button variant="outline" disabled={!ticket || postPending} onClick={() => { void preparePost(); }}>Prepare POST for review</Button>}</>}
+      {postPreview && <div className="space-y-2 rounded-md border p-3"><p className="text-sm font-medium">{postPreview.warning}</p><p className="break-all text-sm">{postPreview.method} {postPreview.url}</p><pre className="overflow-auto rounded-md bg-muted p-2 text-sm">{JSON.stringify(postPreview.body, null, 2)}</pre><p className="text-sm">Expires: {postPreview.expires_at}</p><Button disabled={postPending} onClick={() => { void approvePost(); }}>Approve one attempt</Button><Button variant="outline" onClick={() => setPostPreview(null)}>Cancel</Button></div>}
+      {lastApprovalId && <div className="space-y-2"><Button variant="outline" onClick={() => { void apiClient.connectorPostStatus(lastApprovalId).then((result) => { setPreview(JSON.stringify(result, null, 2)); setError(""); }, () => setError("Could not load approval status.")); }}>Check last POST status</Button><p className="text-sm text-muted-foreground">If the status is claimed or uncertain, check the external system before preparing another request.</p></div>}
       {id && kind === "sql" && <div className="space-y-2"><label className="block text-sm">Allowed table <select className="ml-2 rounded-md border bg-background p-2" value={tableChoice} onChange={(event) => setTableChoice(event.target.value)}><option value="">Choose a table</option>{tables.map((table) => <option key={`${table.schema}.${table.table}`} value={`${table.schema}.${table.table}`}>{table.schema}.{table.table}</option>)}</select></label><Button variant="outline" disabled={!ticket || !tableChoice} onClick={() => { void suggest(); }}>Suggest fields</Button>{suggestions.map((column) => <div className="flex flex-wrap items-center gap-2 text-sm" key={column.column_name}><span>{column.column_name} ({column.data_type})</span><Button variant="outline" onClick={() => confirmSuggestion(column)}>Confirm field</Button></div>)}</div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}{preview && <pre className="overflow-auto rounded-md bg-muted p-3 text-sm">{preview}</pre>}
     </CardContent></Card>

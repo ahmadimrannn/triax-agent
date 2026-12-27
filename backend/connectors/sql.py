@@ -94,6 +94,7 @@ class SqlConnector(Connector):
         self.row_limit = min(max(int(config.get("row_limit", 100)), 1), 1000)
         self.timeout_seconds = min(max(float(config.get("timeout_seconds", 10)), 0.1), 60)
         self.max_bytes = min(max(int(config.get("max_bytes", 51200)), 1), 51200)
+        self.cache_seconds = min(max(int(config.get("cache_seconds", 0)), 0), 300)
         self.tables = {(item["schema"], item["table"]) for item in config["allowed_tables"]}
         self.query = config["query"]
         validate_query(self.query, self.tables, config["dialect"], config.get("identity_bindings"))
@@ -190,6 +191,7 @@ class SqlSchemaConnector(SqlConnector):
                   "field_types": {"column_name": "string", "data_type": "string"}}
         super().__init__(helper, credentials)
         self.required_identity_fields = ()
+        self.cache_seconds = 0
 
     async def execute(self, identity: dict[str, str]) -> dict:
         """Read only the selected table's column names and types."""

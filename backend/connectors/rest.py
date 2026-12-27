@@ -81,6 +81,9 @@ class RestConnector(Connector):
         self.max_bytes = int(config.get("max_bytes", max_bytes))
         if not 1 <= self.max_bytes <= 51200:
             raise ValueError("Invalid response size limit")
+        self.cache_seconds = int(config.get("cache_seconds", 0))
+        if not 0 <= self.cache_seconds <= 300:
+            raise ValueError("Invalid cache lifetime")
         self.cache_namespace = cache_namespace
         self._token = None
         self._token_expiry = 0.0
@@ -102,8 +105,12 @@ class RestConnector(Connector):
                 raise ValueError("Placeholders are not allowed in the token URL")
             check_url(token_url)
         endpoint = config["endpoint"]
-        if endpoint.get("method", "GET").upper() != "GET":
-            raise ValueError("Only GET is allowed until write actions have an executor")
+        method = endpoint.get("method", "GET").upper()
+        if method not in {"GET", "POST"}:
+            raise ValueError("Unsupported endpoint method")
+        self.scope = "write" if method == "POST" else "read"
+        if self.scope == "write":
+            self.max_attempts = 1
         path = endpoint["path"]
         if not path.startswith("/") or path.startswith("//") or "#" in path:
             raise ValueError("Endpoint path must be relative to the origin")

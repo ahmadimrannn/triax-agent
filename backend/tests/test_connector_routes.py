@@ -83,3 +83,23 @@ async def test_unverified_connector_test_route_returns_hold_not_500(monkeypatch)
         assert response.json()["connector_holds"] == ["connector_skipped_unverified_identity"]
     finally:
         app.dependency_overrides.pop(get_current_admin, None)
+
+
+@pytest.mark.asyncio
+async def test_post_approval_routes_require_admin_and_preserve_tenant(monkeypatch):
+    tenant, ticket, connector, approval, admin_id = (uuid4() for _ in range(5))
+    admin = AuthenticatedAdmin(admin_id, tenant, "admin@example.com", "Admin", "admin")
+    prepare = AsyncMock(return_value={"approval_id": approval, "method": "POST", "url": "https://example.test/lookup", "body": {}, "warning": "One attempt"})
+    execute = AsyncMock(return_value={"status": "uncertain", "data": {}, "hold_reason": "connector_post_outcome_uncertain"})
+    monkeypatch.setattr("api.connector_routes.prepare_post", prepare)
+    monkeypatch.setattr("api.connector_routes.execute_approved_post", execute)
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            assert (await client.post(f"/dashboard/connectors/{connector}/post-preview/{ticket}")).status_code == 401
+            app.dependency_overrides[get_current_admin] = lambda: admin
+            assert (await client.post(f"/dashboard/connectors/{connector}/post-preview/{ticket}?operation=lookup")).status_code == 200
+            assert (await client.post(f"/dashboard/connectors/post-approvals/{approval}/execute")).json()["status"] == "uncertain"
+        prepare.assert_awaited_once_with(tenant, connector, ticket, "lookup")
+        execute.assert_awaited_once_with(tenant, approval, admin_id)
+    finally:
+        app.dependency_overrides.pop(get_current_admin, None)

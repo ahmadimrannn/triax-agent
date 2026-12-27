@@ -29,12 +29,14 @@ def main():
     if not args.apply:
         print("Test target checks passed; no migration applied")
         return
-    migration = (root / "migrations" / "024_phase36_connectors.sql").read_text(encoding="utf-8")
+    migrations = [(root / "migrations" / name).read_text(encoding="utf-8") for name in
+                  ("024_phase36_connectors.sql", "025_phase37_post_approvals.sql")]
     with psycopg.connect(test_url, connect_timeout=15) as conn:
         conn.execute("SET LOCAL lock_timeout = '10s'")
         conn.execute("SET LOCAL statement_timeout = '120s'")
-        conn.execute(migration, prepare=False)
-        conn.execute(migration, prepare=False)
+        for migration in migrations:
+            conn.execute(migration, prepare=False)
+            conn.execute(migration, prepare=False)
     print("Test migration applied twice successfully")
 
 
