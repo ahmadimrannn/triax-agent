@@ -14,6 +14,7 @@ from google.auth.exceptions import RefreshError
 from graph.graph_builder import build_graph
 from graph.graph_executor import execute_graph, execute_normalized_ticket
 from integrations.gmail.poller import GmailNeedsReauthError, poll_once
+from integrations.auth_failure import OutboundAuthenticationFailure
 from integrations.registry import get_adapter
 from integrations.slack.adapter import SlackInboundAdapter
 from integrations.slack.client import SlackNeedsReauth, SlackRateLimited, get_slack_client
@@ -246,6 +247,10 @@ async def process_one_job(graph, job: dict) -> None:
             exc.retry_after,
         )
         await requeue_job_after_rate_limit(job_id, tenant_id, exc.retry_after)
+    except OutboundAuthenticationFailure as exc:
+        if exc.provider == "gmail":
+            await mark_integration_needs_reauth(tenant_id, "gmail", "Gmail authentication failed; reconnect Gmail.")
+        await dead_letter_job(job_id, tenant_id, str(exc))
     except (SlackNeedsReauth, GmailNeedsReauthError) as exc:
         logger.warning("Integration needs reauth; dead-lettering job | job_id=%s tenant_id=%s error=%s", job_id, tenant_id, exc)
         await dead_letter_job(job_id, tenant_id, f"{type(exc).__name__}: {exc}")

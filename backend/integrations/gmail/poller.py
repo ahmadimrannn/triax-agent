@@ -16,6 +16,7 @@ from langgraph.graph.state import CompiledStateGraph
 from graph.graph_builder import build_graph
 from graph.graph_executor import execute_normalized_ticket
 from integrations.gmail.adapter import GmailAdapter
+from integrations.auth_failure import OutboundAuthenticationFailure
 from integrations.gmail.auth import get_gmail_service
 from integrations.gmail.client import fetch_unread_messages
 from tools.database.integrations import mark_integration_needs_reauth, ticket_exists
@@ -97,6 +98,8 @@ async def poll_once(
                 stats["skipped_duplicate"] += 1
             else:
                 stats["ingested"] += 1
+        except OutboundAuthenticationFailure:
+            raise
         except RuntimeError as exc:
             if isinstance(exc.__cause__, psycopg.errors.UniqueViolation):
                 logger.info("Concurrent duplicate ignored for Gmail message %s", external_id)
