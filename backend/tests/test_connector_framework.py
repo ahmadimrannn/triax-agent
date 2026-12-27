@@ -171,3 +171,26 @@ async def test_no_secret_in_connector_outputs_or_logs(caplog):
         assert not result.data and result.status == "failed"
         assert value not in repr(result) and value not in repr(events)
         assert value not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_read_cache_isolated_by_customer_configuration_and_fields():
+    events = []
+    async def audit(event):
+        events.append(event)
+    runner = ConnectorRunner(audit)
+    connector = FakeConnector()
+    connector.cache_seconds = 60
+    connector.config = {"version": 1}
+    connector.credentials = {"token": "example-token"}
+    connector_id = uuid4()
+    state = {"tenant_id": uuid4(), "customer_id": uuid4(), "identity_level": "verified"}
+    first = await runner.run(connector, state, connector_id, {}, {"order"})
+    first.data["order"] = "changed by caller"
+    second = await runner.run(connector, state, connector_id, {}, {"order"})
+    assert second.data == {"order": "ready"} and connector.calls == 1
+    await runner.run(connector, {**state, "customer_id": uuid4()}, connector_id, {}, {"order"})
+    await runner.run(connector, state, connector_id, {}, {"private_note"})
+    connector.config = {"version": 2}
+    await runner.run(connector, state, connector_id, {}, {"order"})
+    assert connector.calls == 4 and len(events) == 5

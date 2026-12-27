@@ -2,9 +2,11 @@
 
 import asyncio
 import base64
+import hashlib
 import json
 import re
 import time
+import weakref
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -19,6 +21,8 @@ _PLACEHOLDER = re.compile(r"{{\s*customer\.([a-z_]+)\s*}}")
 _ANY_PLACEHOLDER = re.compile(r"{{.*?}}")
 _IDENTITY_FIELDS = {"email", "phone", "slack_id", "external_id"}
 _TYPES = {"string": str, "integer": int, "number": float, "boolean": bool}
+_TOKEN_CACHE: dict[str, tuple[str, float]] = {}
+_TOKEN_LOCKS = weakref.WeakKeyDictionary()
 
 
 def validate_template(value: Any) -> None:
@@ -72,18 +76,41 @@ class RestConnector(Connector):
     scope = "read"
     output_schema = BaseModel
 
-    def __init__(self, config: dict, credentials: dict, *, max_bytes: int = 51200):
-        self.config, self.credentials, self.max_bytes = config, credentials, max_bytes
+    def __init__(self, config: dict, credentials: dict, *, max_bytes: int = 51200, cache_namespace: str = ""):
+        self.config, self.credentials = config, credentials
+        self.max_bytes = int(config.get("max_bytes", max_bytes))
+        if not 1 <= self.max_bytes <= 51200:
+            raise ValueError("Invalid response size limit")
+        self.cache_seconds = int(config.get("cache_seconds", 0))
+        if not 0 <= self.cache_seconds <= 300:
+            raise ValueError("Invalid cache lifetime")
+        self.cache_namespace = cache_namespace
         self._token = None
         self._token_expiry = 0.0
         self._token_lock = asyncio.Lock()
+        if "{{" in config["base_url"] or "}}" in config["base_url"]:
+            raise ValueError("Placeholders are not allowed in the base URL")
         base = urlsplit(config["base_url"])
         check_url(config["base_url"])
         if base.query or base.fragment or base.path not in {"", "/"}:
             raise ValueError("Base URL must be an origin")
+        auth = config.get("auth", {})
+        if auth.get("type", "none") not in {"none", "bearer", "api_key", "basic", "oauth_client_credentials"}:
+            raise ValueError("Unknown authentication type")
+        if auth.get("type") == "api_key" and not re.fullmatch(r"[A-Za-z0-9-]+", auth.get("header", "")):
+            raise ValueError("Invalid API key header")
+        if auth.get("type") == "oauth_client_credentials":
+            token_url = auth.get("token_url", "")
+            if "{{" in token_url or "}}" in token_url:
+                raise ValueError("Placeholders are not allowed in the token URL")
+            check_url(token_url)
         endpoint = config["endpoint"]
-        if endpoint.get("method", "GET").upper() != "GET":
-            raise ValueError("Only GET is allowed until write actions have an executor")
+        method = endpoint.get("method", "GET").upper()
+        if method not in {"GET", "POST"}:
+            raise ValueError("Unsupported endpoint method")
+        self.scope = "write" if method == "POST" else "read"
+        if self.scope == "write":
+            self.max_attempts = 1
         path = endpoint["path"]
         if not path.startswith("/") or path.startswith("//") or "#" in path:
             raise ValueError("Endpoint path must be relative to the origin")
@@ -100,6 +127,10 @@ class RestConnector(Connector):
         templates = json.dumps([path, endpoint.get("body")])
         self.required_identity_fields = tuple(sorted(set(_PLACEHOLDER.findall(templates))))
 
+    def sensitive_values(self) -> tuple[bytes, ...]:
+        """Keep cached OAuth tokens out of connector output."""
+        return (self._token.encode(),) if self._token else ()
+
     async def _request(self, url: str, method: str, headers: dict, body: Any = None) -> Any:
         check_url(url)
         connector = aiohttp.TCPConnector(resolver=CheckedResolver(), use_dns_cache=False)
@@ -112,7 +143,7 @@ class RestConnector(Connector):
                 async for chunk in response.content.iter_chunked(8192):
                     data.extend(chunk)
                     if len(data) > self.max_bytes:
-                        raise ConnectorResponseTooLarge("Connector response too large")
+                        raise ConnectorResponseTooLarge(len(data))
                 return json.loads(data)
 
     async def _headers(self) -> dict[str, str]:
@@ -131,7 +162,15 @@ class RestConnector(Connector):
             raw = f"{self.credentials['username']}:{self.credentials['password']}".encode()
             return {"Authorization": "Basic " + base64.b64encode(raw).decode()}
         if kind == "oauth_client_credentials":
-            async with self._token_lock:
+            cache_key = ""
+            if self.cache_namespace:
+                material = json.dumps([self.cache_namespace, auth.get("token_url"), self.credentials.get("client_id"), self.credentials.get("client_secret")], separators=(",", ":"))
+                cache_key = hashlib.sha256(material.encode()).hexdigest()
+            loop = asyncio.get_running_loop()
+            lock = _TOKEN_LOCKS.setdefault(loop, asyncio.Lock()) if cache_key else self._token_lock
+            async with lock:
+                if cache_key and cache_key in _TOKEN_CACHE:
+                    self._token, self._token_expiry = _TOKEN_CACHE[cache_key]
                 if not self._token or time.monotonic() >= self._token_expiry:
                     # OAuth token endpoints normally require form encoding, so use a dedicated request.
                     url = auth["token_url"]
@@ -142,12 +181,20 @@ class RestConnector(Connector):
                             if 300 <= response.status < 400:
                                 raise ValueError("Connector redirects are disabled")
                             response.raise_for_status()
-                            raw = await response.content.read(self.max_bytes + 1)
-                            if len(raw) > self.max_bytes:
-                                raise ValueError("Token response too large")
+                            raw = bytearray()
+                            async for chunk in response.content.iter_chunked(8192):
+                                raw.extend(chunk)
+                                if len(raw) > self.max_bytes:
+                                    raise ValueError("Token response too large")
                             token = json.loads(raw)
                     self._token = token["access_token"]
+                    if not isinstance(self._token, str) or not self._token:
+                        raise ValueError("Invalid token response")
                     self._token_expiry = time.monotonic() + max(0, min(int(token.get("expires_in", 0)) - 30, 86400))
+                    if cache_key and self._token_expiry > time.monotonic():
+                        if len(_TOKEN_CACHE) >= 1000:
+                            _TOKEN_CACHE.clear()
+                        _TOKEN_CACHE[cache_key] = (self._token, self._token_expiry)
                 return {"Authorization": "Bearer " + self._token}
         raise ValueError("Unknown authentication type")
 

@@ -10,6 +10,8 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from connectors.rest import RestConnector
+from connectors.action_executor import ApprovalError, execute_approved_post, prepare_post
+from connectors.configuration import expand_operations
 from connectors.sql import SqlConnector
 from connectors.vault_store import rotate_tenant_secrets, set_secret
 from graph.nodes.context_node import context_node
@@ -61,23 +63,34 @@ def _validate(body: ConnectorSettings) -> None:
                 reject_secret_fields(item)
     reject_secret_fields(body.config)
     if body.kind == "rest":
-        if set(body.config) - {"base_url", "endpoint", "mapping", "auth"}:
+        if set(body.config) - {"base_url", "endpoint", "mapping", "endpoints", "auth", "identity_system", "max_bytes", "cache_seconds"}:
             raise ValueError("Unknown REST configuration")
         if set(body.config.get("auth", {})) - {"type", "header", "token_url"}:
             raise ValueError("Credentials must use the secret field")
-        if set(body.config.get("endpoint", {})) - {"method", "path", "body"}:
-            raise ValueError("Unknown endpoint setting")
-        connector = RestConnector(body.config, {})
-        if any(field not in connector.output_schema.model_fields for field in body.allowed_fields):
-            raise ValueError("Unknown allowed field")
+        connector_type = RestConnector
     elif body.kind == "sql":
-        if set(body.config) - {"dialect", "host", "port", "database", "row_limit", "timeout_seconds", "max_bytes", "allowed_tables", "query", "tls", "field_types"}:
+        if set(body.config) - {"dialect", "host", "port", "database", "row_limit", "timeout_seconds", "max_bytes", "allowed_tables", "query", "queries", "tls", "field_types", "identity_system", "identity_bindings", "cache_seconds"}:
             raise ValueError("Unknown SQL configuration")
-        SqlConnector(body.config, {})
-        if any(not re.fullmatch(r"rows\.[A-Za-z_][A-Za-z0-9_]*", field) or field[5:] not in body.config.get("field_types", {}) for field in body.allowed_fields):
-            raise ValueError("SQL allowed fields must name individual row fields")
+        connector_type = SqlConnector
     else:
         raise ValueError("Unknown connector kind")
+    namespace = body.config.get("identity_system", "")
+    if namespace and (not isinstance(namespace, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,99}", namespace)):
+        raise ValueError("Invalid identity system")
+    available_fields = set()
+    for operation, config in expand_operations(body.kind, body.config):
+        if body.kind == "rest" and set(config.get("endpoint", {})) - {"method", "path", "body"}:
+            raise ValueError("Unknown endpoint setting")
+        connector = connector_type(config, {})
+        if "external_id" in connector.required_identity_fields and not namespace:
+            raise ValueError("External ID requires an identity system")
+        prefix = f"{operation}." if operation else ""
+        if body.kind == "rest":
+            available_fields.update(prefix + field for field in connector.output_schema.model_fields)
+        else:
+            available_fields.update(prefix + "rows." + field for field in config.get("field_types", {}))
+    if any(field not in available_fields for field in body.allowed_fields):
+        raise ValueError("Unknown allowed field")
 
 
 @router.get("")
@@ -191,3 +204,49 @@ async def suggest_schema(connector_id: UUID, ticket_id: UUID, schema: str, table
                                "customer_id": ticket["customer_id"], "identity_level": ticket["identity_level"],
                                "connector_ids": [connector_id],
                                "connector_schema_helper": {"schema": schema, "table": table}})
+
+
+@router.post("/{connector_id}/post-preview/{ticket_id}")
+async def preview_post(connector_id: UUID, ticket_id: UUID, operation: str = "",
+                       admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    """Prepare one reviewable POST without contacting the external system."""
+    _admin(admin)
+    try:
+        return await prepare_post(admin.tenant_id, connector_id, ticket_id, operation)
+    except ApprovalError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="Connector approval unavailable") from None
+
+
+@router.post("/post-approvals/{approval_id}/execute")
+async def approve_post(approval_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    """Approve one POST attempt for the current tenant."""
+    _admin(admin)
+    try:
+        return await execute_approved_post(admin.tenant_id, approval_id, admin.admin_id)
+    except ApprovalError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="Connector approval unavailable") from None
+
+
+@router.get("/post-approvals/{approval_id}")
+async def post_approval_status(approval_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    """Expose safe status information for operator recovery."""
+    _admin(admin)
+    row = await db_pool.fetch_one("""SELECT id, status, created_at, claimed_at, expires_at FROM connector_post_approvals
+                                    WHERE tenant_id = %s AND id = %s""", (admin.tenant_id, approval_id))
+    if not row:
+        raise HTTPException(status_code=404, detail="Approval not found")
+    return row
+
+
+@router.get("/post-approvals")
+async def list_post_approvals(admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    """List recent approval states for operator recovery."""
+    _admin(admin)
+    rows = await db_pool.fetch_all("""SELECT id, connector_id, ticket_id, operation, status, created_at, claimed_at, expires_at
+                                    FROM connector_post_approvals WHERE tenant_id = %s
+                                    ORDER BY created_at DESC LIMIT 50""", (admin.tenant_id,))
+    return {"approvals": rows}

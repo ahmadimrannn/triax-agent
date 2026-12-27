@@ -97,6 +97,10 @@ export const apiClient = {
   updateConnector: (id: string, settings: ConnectorSettings) => apiFetch<{ id: string }>(`/dashboard/connectors/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(settings) }),
   saveConnectorCredentials: (id: string, credentials: Record<string, string>) => apiFetch<{ ok: boolean }>(`/dashboard/connectors/${encodeURIComponent(id)}/credentials`, { method: "PUT", body: JSON.stringify({ credentials }) }),
   testConnector: (id: string, ticketId: string) => apiFetch<{ connector_context: Record<string, unknown>; connector_holds: string[] }>(`/dashboard/connectors/${encodeURIComponent(id)}/test/${encodeURIComponent(ticketId)}`, { method: "POST" }),
+  previewConnectorPost: (id: string, ticketId: string, operation: string) => apiFetch<{ approval_id: string; expires_at: string; method: string; url: string; body: unknown; warning: string }>(`/dashboard/connectors/${encodeURIComponent(id)}/post-preview/${encodeURIComponent(ticketId)}?${new URLSearchParams({ operation })}`, { method: "POST" }),
+  approveConnectorPost: (approvalId: string) => apiFetch<{ status: string; data: Record<string, unknown>; hold_reason: string | null }>(`/dashboard/connectors/post-approvals/${encodeURIComponent(approvalId)}/execute`, { method: "POST" }),
+  connectorPostStatus: (approvalId: string) => apiFetch<{ id: string; status: string; claimed_at: string | null }>(`/dashboard/connectors/post-approvals/${encodeURIComponent(approvalId)}`),
+  listConnectorPostApprovals: () => apiFetch<{ approvals: { id: string; connector_id: string; ticket_id: string; operation: string; status: string; claimed_at: string | null }[] }>("/dashboard/connectors/post-approvals"),
   suggestConnectorSchema: (id: string, ticketId: string, schema: string, table: string) => apiFetch<{ connector_context: Record<string, unknown>; connector_holds: string[] }>(`/dashboard/connectors/${encodeURIComponent(id)}/schema/${encodeURIComponent(ticketId)}?${new URLSearchParams({ schema, table })}`, { method: "POST" }),
   rotateConnectorCredentials: () => apiFetch<{ ok: boolean }>("/dashboard/connectors/rotate", { method: "POST" }),
 
