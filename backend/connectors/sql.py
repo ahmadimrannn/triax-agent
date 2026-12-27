@@ -3,9 +3,11 @@
 import asyncio
 import json
 import ipaddress
+import os
 import re
 import socket
 import ssl
+from uuid import uuid4
 
 import psycopg
 import certifi
@@ -26,10 +28,29 @@ _SIMPLE_SELECT = re.compile(
     rf"(?:\s+(?:AS\s+)?(?P<alias>{_IDENT}))?\s+WHERE\s+(?P<where>.+?)\s*",
     re.IGNORECASE | re.ASCII,
 )
-_CONDITION = re.compile(rf"\s*(?:{_COLUMN}\s*=\s*:(?P<right>{_IDENT})|:(?P<left>{_IDENT})\s*=\s*{_COLUMN})\s*", re.IGNORECASE | re.ASCII)
+_CONDITION = re.compile(rf"\s*(?:(?P<left_column>{_COLUMN})\s*=\s*:(?P<right>{_IDENT})|:(?P<left>{_IDENT})\s*=\s*(?P<right_column>{_COLUMN}))\s*", re.IGNORECASE | re.ASCII)
 
 
-def validate_query(query: str, allowed_tables: set[tuple[str, str]], dialect: str) -> None:
+class MysqlTLSContext(ssl.SSLContext):
+    """Verify the original hostname while connecting to a checked address."""
+
+    def __new__(cls, hostname: str, cafile: str | None = None):
+        context = super().__new__(cls, ssl.PROTOCOL_TLS_CLIENT)
+        context.expected_hostname = hostname
+        context.load_verify_locations(cafile=cafile or os.getenv("TRIAX_CONNECTOR_CA_BUNDLE") or certifi.where())
+        return context
+
+    def __init__(self, hostname: str, cafile: str | None = None):
+        pass
+
+    def wrap_bio(self, incoming, outgoing, server_side=False, server_hostname=None, session=None):
+        if server_side:
+            raise ValueError("Connector TLS context is for clients only")
+        return super().wrap_bio(incoming, outgoing, server_side=False,
+                                server_hostname=self.expected_hostname, session=session)
+
+
+def validate_query(query: str, allowed_tables: set[tuple[str, str]], dialect: str, identity_bindings: dict | None = None) -> None:
     """Require one simple SELECT over explicitly allowed qualified tables."""
     if dialect not in {"postgres", "mysql"} or not allowed_tables:
         raise ValueError("SQL dialect and table allowlist are required")
@@ -43,10 +64,17 @@ def validate_query(query: str, allowed_tables: set[tuple[str, str]], dialect: st
     if (match.group("schema"), match.group("table")) not in allowed_tables:
         raise ValueError("SQL table is outside the allowlist")
     predicates = re.split(r"\s+AND\s+", match.group("where"), flags=re.IGNORECASE | re.ASCII)
+    bindings = {} if identity_bindings is None else identity_bindings
+    if not isinstance(bindings, dict) or any(key not in _ALLOWED_PARAMS or not isinstance(value, str) or not re.fullmatch(_IDENT, value, re.ASCII) for key, value in bindings.items()):
+        raise ValueError("Invalid identity column bindings")
     for predicate in predicates:
         condition = _CONDITION.fullmatch(predicate)
         if not condition or (condition.group("right") or condition.group("left")) not in _ALLOWED_PARAMS:
             raise ValueError("Only bound identity equalities are allowed")
+        parameter = condition.group("right") or condition.group("left")
+        column = (condition.group("left_column") or condition.group("right_column")).rsplit(".", 1)[-1]
+        if column != bindings.get(parameter, parameter):
+            raise ValueError("Identity parameter does not match its approved column")
 
 
 class SqlOutput(BaseModel):
@@ -68,7 +96,7 @@ class SqlConnector(Connector):
         self.max_bytes = min(max(int(config.get("max_bytes", 51200)), 1), 51200)
         self.tables = {(item["schema"], item["table"]) for item in config["allowed_tables"]}
         self.query = config["query"]
-        validate_query(self.query, self.tables, config["dialect"])
+        validate_query(self.query, self.tables, config["dialect"], config.get("identity_bindings"))
         fields = config.get("field_types", {})
         if not isinstance(fields, dict) or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or kind not in _FIELD_TYPES for name, kind in fields.items()):
             raise ValueError("Invalid SQL field types")
@@ -77,10 +105,19 @@ class SqlConnector(Connector):
         self.required_identity_fields = tuple(sorted(set(_PARAM.findall(self.query))))
 
     async def execute(self, identity: dict[str, str]) -> dict:
-        validate_query(self.query, self.tables, self.config["dialect"])
+        validate_query(self.query, self.tables, self.config["dialect"], self.config.get("identity_bindings"))
         params = {name: identity[name] for name in self.required_identity_fields}
         query = _PARAM.sub(lambda m: f"%({m.group(1)})s", self.query)
         query = f"SELECT * FROM ({query}) AS triax_limited_rows LIMIT {self.row_limit}"
+        fields = list(self.config.get("field_types", {}))
+        if self.config["dialect"] == "postgres":
+            values = ", ".join(f"'{field}', triax_data.\"{field}\"" for field in fields)
+            value = f"json_build_object({values})::text"
+        else:
+            values = ", ".join(f"'{field}', triax_data.`{field}`" for field in fields)
+            value = f"JSON_OBJECT({values})"
+        query = (f"SELECT CASE WHEN OCTET_LENGTH({value}) > {self.max_bytes} THEN NULL "
+                 f"ELSE {value} END FROM ({query}) AS triax_data")
         resolver = CheckedResolver()
         addresses = await resolver.resolve(self.config["host"], int(self.config["port"]), family=socket.AF_UNSPEC)
         address = addresses[0]["host"]
@@ -93,36 +130,51 @@ class SqlConnector(Connector):
                                   "password": self.credentials["password"], "sslmode": "disable" if insecure else "verify-full",
                                   "connect_timeout": int(self.timeout_seconds) + 1}
             if not insecure:
-                connection_options["sslrootcert"] = certifi.where()
+                connection_options["sslrootcert"] = os.getenv("TRIAX_CONNECTOR_CA_BUNDLE") or certifi.where()
             async with await psycopg.AsyncConnection.connect(**connection_options) as conn:
                 async with conn.transaction():
                     await conn.execute("SET TRANSACTION READ ONLY")
                     await conn.execute("SELECT set_config('statement_timeout', %s, true)", (str(int(self.timeout_seconds * 1000)),))
-                    async with conn.cursor() as cur:
+                    async with conn.cursor(name=f"triax_{uuid4().hex}") as cur:
                         await cur.execute(query, params)
-                        names = [column.name for column in cur.description]
-                        rows = await cur.fetchmany(self.row_limit)
+                        rows = await self._read_rows(cur)
         else:
             import aiomysql
-            tls = None if insecure else ssl.create_default_context()
+            tls = None if insecure else MysqlTLSContext(self.config["host"])
             connection = await aiomysql.connect(host=address, port=int(self.config["port"]),
                                                 user=self.credentials["username"], password=self.credentials["password"],
                                                 db=self.config["database"], ssl=tls,
                                                 connect_timeout=self.timeout_seconds, autocommit=False)
             try:
-                async with connection.cursor() as cur:
+                async with connection.cursor(aiomysql.SSCursor) as cur:
                     await cur.execute("SET TRANSACTION READ ONLY")
                     await cur.execute("START TRANSACTION READ ONLY")
                     await asyncio.wait_for(cur.execute(query, params), timeout=self.timeout_seconds)
-                    names = [column[0] for column in cur.description]
-                    rows = await asyncio.wait_for(cur.fetchmany(self.row_limit), timeout=self.timeout_seconds)
+                    rows = await asyncio.wait_for(self._read_rows(cur), timeout=self.timeout_seconds)
             finally:
                 await connection.ensure_closed()
-        result = {"rows": [dict(zip(names, row)) for row in rows]}
-        response_bytes = len(json.dumps(result, default=str).encode())
-        if response_bytes > self.max_bytes:
-            raise ConnectorResponseTooLarge(response_bytes)
-        return result
+        return {"rows": rows}
+
+    async def _read_rows(self, cursor) -> list[dict]:
+        """Stop reading as soon as the encoded result exceeds its limit."""
+        rows = []
+        size = len(b'{"rows": []}')
+        if size > self.max_bytes:
+            raise ConnectorResponseTooLarge(size)
+        for _ in range(self.row_limit):
+            record = await cursor.fetchone()
+            if record is None:
+                break
+            if record[0] is None:
+                raise ConnectorResponseTooLarge(self.max_bytes + 1)
+            row = json.loads(record[0])
+            if not isinstance(row, dict):
+                raise ValueError("Invalid SQL result")
+            size += len(json.dumps(row, default=str).encode()) + (2 if rows else 0)
+            if size > self.max_bytes:
+                raise ConnectorResponseTooLarge(size)
+            rows.append(row)
+        return rows
 
 
 class SqlSchemaConnector(SqlConnector):
@@ -134,6 +186,7 @@ class SqlSchemaConnector(SqlConnector):
         self.table_schema, self.table_name = schema, table
         helper = {**config, "allowed_tables": [{"schema": "information_schema", "table": "columns"}],
                   "query": "SELECT columns.column_name, columns.data_type FROM information_schema.columns WHERE columns.table_schema = :email AND columns.table_name = :phone",
+                  "identity_bindings": {"email": "table_schema", "phone": "table_name"},
                   "field_types": {"column_name": "string", "data_type": "string"}}
         super().__init__(helper, credentials)
         self.required_identity_fields = ()

@@ -26,6 +26,10 @@ class Connector(ABC):
     max_attempts: ClassVar[int] = 2
     cache_seconds: ClassVar[int] = 0
 
+    def sensitive_values(self) -> tuple[bytes, ...]:
+        """Report runtime tokens that must never appear in connector output."""
+        return ()
+
     @abstractmethod
     async def execute(self, identity: dict[str, str]) -> dict:
         """Call the remote system with a resolved identity."""

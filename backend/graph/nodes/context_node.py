@@ -3,6 +3,7 @@
 import json
 
 from connectors.audit import begin_connector_audit, write_connector_audit
+from connectors.configuration import expand_operations
 from connectors.rest import RestConnector
 from connectors.registry import CONNECTORS, get_connector, register_connector
 from connectors.runner import ConnectorRunner
@@ -43,14 +44,15 @@ async def context_node(state: dict) -> dict:
         identity = {}
         if verified:
             identifiers = await db_pool.fetch_all(
-                """SELECT type, value FROM customer_identifiers
+                """SELECT type, system, value FROM customer_identifiers
                    WHERE tenant_id = %s AND customer_id = %s ORDER BY type, value""",
                 (tenant_id, ticket["customer_id"]),
             )
             candidates = {}
+            external_ids = {}
             for item in identifiers:
                 if item["type"] == "external_id":
-                    # External IDs need a configured provider namespace before they are safe to use.
+                    external_ids.setdefault(item["system"], set()).add(item["value"])
                     continue
                 candidates.setdefault(item["type"], set()).add(item["value"])
             identity = {kind: next(iter(values)) for kind, values in candidates.items() if len(values) == 1}
@@ -67,6 +69,11 @@ async def context_node(state: dict) -> dict:
                 holds.append(reason)
                 continue
             try:
+                connector_identity = dict(identity)
+                namespace = config["config"].get("identity_system", "")
+                external = external_ids.get(namespace, set()) if verified and namespace else set()
+                if len(external) == 1:
+                    connector_identity["external_id"] = next(iter(external))
                 credentials = {}
                 if config["encrypted_secret"]:
                     key = unwrap_tenant_key(tenant_id, config["encrypted_key"])
@@ -74,24 +81,35 @@ async def context_node(state: dict) -> dict:
                 connector_type = get_connector(config["kind"])
                 helper = state.get("connector_schema_helper")
                 if helper and config["kind"] == "sql":
-                    connector = SqlSchemaConnector(config["config"], credentials, helper["schema"], helper["table"])
+                    operations = [("", SqlSchemaConnector(config["config"], credentials, helper["schema"], helper["table"]))]
                 else:
-                    connector = connector_type(config["config"], credentials)
+                    operations = [(name, connector_type(settings, credentials, cache_namespace=f"{tenant_id}:{config['id']}") if config["kind"] == "rest" else connector_type(settings, credentials)) for name, settings in expand_operations(config["kind"], config["config"])]
             except Exception:
                 await write_connector_audit({"tenant_id": tenant_id, "ticket_id": ticket_id,
                     "connector_id": config["id"], "status": "failed", "latency_ms": 0,
                     "response_bytes": 0, "hold_reason": "connector_unavailable", "error_code": "invalid_connector_configuration"})
                 holds.append("connector_unavailable")
                 continue
-            fields = {"rows.column_name", "rows.data_type"} if state.get("connector_schema_helper") else set(config["allowed_fields"])
             sensitive = tuple(value.encode() for value in credentials.values() if isinstance(value, str) and value)
             if config["encrypted_secret"]:
                 sensitive += (bytes(config["encrypted_secret"]),)
-            result = await runner.run(connector, state, config["id"], identity, fields, sensitive_values=sensitive)
-            if result.hold_reason:
-                holds.append(result.hold_reason)
-            if result.data:
-                output[str(config["id"])] = result.data
+            for operation, connector in operations:
+                if state.get("connector_schema_helper"):
+                    fields = {"rows.column_name", "rows.data_type"}
+                elif operation:
+                    prefix = operation + "."
+                    fields = {field[len(prefix):] for field in config["allowed_fields"] if field.startswith(prefix)}
+                else:
+                    fields = set(config["allowed_fields"])
+                result = await runner.run(connector, state, config["id"], connector_identity, fields,
+                                          max_bytes=connector.max_bytes, sensitive_values=sensitive)
+                if result.hold_reason:
+                    holds.append(result.hold_reason)
+                if result.data:
+                    if operation:
+                        output.setdefault(str(config["id"]), {})[operation] = result.data
+                    else:
+                        output[str(config["id"])] = result.data
         return {"connector_context": output, "connector_holds": list(dict.fromkeys(holds))}
     except Exception:
         # A failed audit or configuration lookup must never permit an automatic reply.

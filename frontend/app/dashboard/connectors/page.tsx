@@ -23,6 +23,14 @@ export default function ConnectorsPage() {
   const [allowed, setAllowed] = useState<string[]>([]);
   const [enabled, setEnabled] = useState(false);
   const [credentials, setCredentials] = useState("");
+  const [credentialInputs, setCredentialInputs] = useState<Record<string, string>>({});
+  const [schemaName, setSchemaName] = useState("");
+  const [tableName, setTableName] = useState("");
+  const [mappingName, setMappingName] = useState("");
+  const [mappingPath, setMappingPath] = useState("");
+  const [mappingType, setMappingType] = useState("string");
+  const [activeOperation, setActiveOperation] = useState("");
+  const [newOperation, setNewOperation] = useState("");
   const [ticket, setTicket] = useState("");
   const [sampleEmail, setSampleEmail] = useState("buyer@example.com");
   const [preview, setPreview] = useState("");
@@ -41,8 +49,9 @@ export default function ConnectorsPage() {
   });
   const saveSecret = async () => {
     try {
-      await apiClient.saveConnectorCredentials(id, JSON.parse(credentials) as Record<string, string>);
-      setCredentials(""); setError("");
+      const values = credentials ? JSON.parse(credentials) as Record<string, string> : credentialInputs;
+      await apiClient.saveConnectorCredentials(id, values);
+      setCredentials(""); setCredentialInputs({}); setError("");
     } catch { setError("Could not save credentials. Check the vault and credential format."); }
   };
   const test = async () => {
@@ -61,28 +70,85 @@ export default function ConnectorsPage() {
   };
   const confirmSuggestion = (column: { column_name: string; data_type: string }) => {
     try {
-      const config = JSON.parse(configuration) as Record<string, unknown>;
-      const types = (config.field_types || {}) as Record<string, string>;
       const type = /int/i.test(column.data_type) ? "integer" : /numeric|decimal|real|double|float/i.test(column.data_type) ? "number" : /bool/i.test(column.data_type) ? "boolean" : "string";
-      config.field_types = { ...types, [column.column_name]: type };
-      setConfiguration(JSON.stringify(config, null, 2));
-      const field = `rows.${column.column_name}`;
+      updateConfig((value) => { value.field_types = { ...((value.field_types || {}) as object), [column.column_name]: type }; });
+      const field = `${activeOperation ? `${activeOperation}.` : ""}rows.${column.column_name}`;
       setFieldNames([...new Set([...fields, field])].join(", "));
     } catch { setError("Configuration JSON is invalid."); }
   };
   const edit = (item: ConnectorInfo) => {
     setId(item.id); setName(item.name); setKind(item.kind); setConfiguration(JSON.stringify(item.config, null, 2));
-    setAllowed(item.allowed_fields); setFieldNames(item.allowed_fields.join(", ")); setEnabled(item.enabled); setCredentials(""); setPreview("");
+    const named = (item.config[item.kind === "rest" ? "endpoints" : "queries"] || {}) as Record<string, Record<string, unknown>>;
+    const available = Object.keys(named).length ? Object.entries(named).flatMap(([name, operation]) => Object.keys((operation[item.kind === "rest" ? "mapping" : "field_types"] || {}) as object).map((field) => `${name}.${item.kind === "sql" ? "rows." : ""}${field}`)) : item.kind === "rest" ? Object.keys((item.config.mapping || {}) as object) : Object.keys((item.config.field_types || {}) as object).map((field) => `rows.${field}`);
+    setActiveOperation(Object.keys(named)[0] || "");
+    setAllowed(item.allowed_fields); setFieldNames([...new Set([...available, ...item.allowed_fields])].join(", ")); setEnabled(item.enabled); setCredentials(""); setCredentialInputs({}); setPreview("");
+  };
+  const updateConfig = (update: (config: Record<string, unknown>) => void) => {
+    try {
+      const config = JSON.parse(configuration) as Record<string, unknown>;
+      const groupKey = kind === "rest" ? "endpoints" : "queries";
+      const group = config[groupKey] as Record<string, Record<string, unknown>> | undefined;
+      if (activeOperation && group?.[activeOperation]) {
+        const selected = group[activeOperation];
+        const draft = { ...config };
+        delete draft[groupKey];
+        if (kind === "rest") { const { mapping, ...endpoint } = selected; draft.endpoint = endpoint; draft.mapping = mapping; }
+        else { draft.query = selected.query; draft.field_types = selected.field_types; }
+        update(draft);
+        const operation = kind === "rest" ? { ...((draft.endpoint || {}) as object), mapping: draft.mapping } : { query: draft.query, field_types: draft.field_types };
+        if (kind === "rest") { delete draft.endpoint; delete draft.mapping; } else { delete draft.query; delete draft.field_types; }
+        draft[groupKey] = { ...group, [activeOperation]: operation };
+        setConfiguration(JSON.stringify(draft, null, 2));
+      } else {
+        update(config);
+        setConfiguration(JSON.stringify(config, null, 2));
+      }
+    } catch { setError("Fix the configuration JSON before using the form."); }
+  };
+  const addOperation = () => {
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(newOperation)) { setError("Use letters, numbers, or underscores for the operation name."); return; }
+    try {
+      const root = JSON.parse(configuration) as Record<string, unknown>;
+      const groupKey = kind === "rest" ? "endpoints" : "queries";
+      const existing = (root[groupKey] || {}) as Record<string, Record<string, unknown>>;
+      if (existing[newOperation]) { setError("That operation already exists."); return; }
+      let source: Record<string, unknown>;
+      if (Object.keys(existing).length) source = existing[activeOperation] || Object.values(existing)[0];
+      else if (kind === "rest") { source = { ...((root.endpoint || {}) as object), mapping: root.mapping }; delete root.endpoint; delete root.mapping; }
+      else { source = { query: root.query, field_types: root.field_types }; delete root.query; delete root.field_types; }
+      const first = Object.keys(existing).length ? existing : { default: source };
+      if (newOperation === "default" && !Object.keys(existing).length) { setError("Choose a name other than default."); return; }
+      root[groupKey] = { ...first, [newOperation]: structuredClone(source) };
+      const newFields = Object.keys((source[kind === "rest" ? "mapping" : "field_types"] || {}) as object).map((field) => `${newOperation}.${kind === "sql" ? "rows." : ""}${field}`);
+      if (!Object.keys(existing).length) {
+        setAllowed(allowed.map((field) => `default.${field}`));
+        setFieldNames([...fields.map((field) => `default.${field}`), ...newFields].join(", "));
+      } else setFieldNames([...new Set([...fields, ...newFields])].join(", "));
+      setConfiguration(JSON.stringify(root, null, 2)); setActiveOperation(newOperation); setNewOperation(""); setError("");
+    } catch { setError("Fix the configuration JSON before adding an operation."); }
   };
   const fields = fieldNames.split(",").map((field) => field.trim()).filter(Boolean);
   let tables: { schema: string; table: string }[] = [];
   let pathPreview = "";
+  let config: Record<string, unknown> = {};
+  let operations: Record<string, Record<string, unknown>> = {};
   try {
     const parsed = JSON.parse(configuration) as { allowed_tables?: { schema: string; table: string }[]; endpoint?: { path?: string } };
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid configuration");
+    config = parsed as Record<string, unknown>;
+    operations = (config[kind === "rest" ? "endpoints" : "queries"] || {}) as Record<string, Record<string, unknown>>;
+    if (activeOperation && operations[activeOperation]) {
+      const selected = operations[activeOperation];
+      if (kind === "rest") { const { mapping, ...endpoint } = selected; config = { ...config, endpoint, mapping }; }
+      else config = { ...config, query: selected.query, field_types: selected.field_types };
+    }
     tables = Array.isArray(parsed.allowed_tables) ? parsed.allowed_tables : [];
     const encodedEmail = encodeURIComponent(sampleEmail).replace(/[.!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-    pathPreview = (parsed.endpoint?.path || "").replace(/{{\s*customer\.email\s*}}/g, encodedEmail);
+    pathPreview = (String((config.endpoint as { path?: string } | undefined)?.path || "")).replace(/{{\s*customer\.email\s*}}/g, encodedEmail);
   } catch { /* The editor may contain incomplete JSON while typing. */ }
+  const auth = (config.auth || {}) as Record<string, string>;
+  const endpoint = (config.endpoint || {}) as Record<string, string>;
+  const credentialKeys = kind === "sql" ? ["username", "password"] : auth.type === "bearer" ? ["token"] : auth.type === "api_key" ? ["api_key"] : auth.type === "basic" ? ["username", "password"] : auth.type === "oauth_client_credentials" ? ["client_id", "client_secret"] : [];
   return <div className="space-y-6">
     <PageHeader title="Data connectors" description="Connect customer data and choose which fields the agent may see." />
     <Card><CardHeader><CardTitle>Connector health</CardTitle></CardHeader><CardContent className="space-y-3">
@@ -99,15 +165,33 @@ export default function ConnectorsPage() {
     </CardContent></Card>
     <Card><CardHeader><CardTitle>{id ? "Edit connector" : "Add connector"}</CardTitle></CardHeader><CardContent className="space-y-3">
       <Input aria-label="Connector name" placeholder="Connector name" value={name} onChange={(event) => setName(event.target.value)} />
-      <label className="block text-sm">Connector type <select className="ml-2 rounded-md border bg-background p-2" value={kind} onChange={(event) => { const next = event.target.value as "rest" | "sql"; setKind(next); setConfiguration(next === "rest" ? restExample : sqlExample); setFieldNames(next === "rest" ? "status" : "rows.status"); setAllowed([]); }}><option value="rest">REST</option><option value="sql">SQL</option></select></label>
-      <label className="block text-sm">Configuration JSON<textarea className="mt-1 min-h-48 w-full rounded-md border bg-background p-3 font-mono text-sm" value={configuration} onChange={(event) => setConfiguration(event.target.value)} /></label>
+      <label className="block text-sm">Connector type <select className="ml-2 rounded-md border bg-background p-2" value={kind} onChange={(event) => { const next = event.target.value as "rest" | "sql"; setKind(next); setActiveOperation(""); setConfiguration(next === "rest" ? restExample : sqlExample); setFieldNames(next === "rest" ? "status" : "rows.status"); setAllowed([]); }}><option value="rest">REST</option><option value="sql">SQL</option></select></label>
+      {Object.keys(operations).length > 0 && <label className="block text-sm">Current operation <select className="ml-2 rounded-md border bg-background p-2" value={activeOperation} onChange={(event) => setActiveOperation(event.target.value)}>{Object.keys(operations).map((operation) => <option key={operation}>{operation}</option>)}</select></label>}
+      <div className="flex flex-wrap gap-2"><Input aria-label="New operation name" placeholder="New endpoint or query name" value={newOperation} onChange={(event) => setNewOperation(event.target.value)} /><Button variant="outline" disabled={!newOperation} onClick={addOperation}>Add named operation</Button></div>
+      {kind === "rest" ? <div className="space-y-3">
+        <label className="block text-sm">Base URL<Input value={String(config.base_url || "")} onChange={(event) => updateConfig((value) => { value.base_url = event.target.value; })} /></label>
+        <label className="block text-sm">Endpoint path<Input value={endpoint.path || ""} onChange={(event) => updateConfig((value) => { value.endpoint = { ...endpoint, path: event.target.value }; })} /></label>
+        <label className="block text-sm">Authentication <select className="ml-2 rounded-md border bg-background p-2" value={auth.type || "none"} onChange={(event) => updateConfig((value) => { value.auth = { type: event.target.value }; })}><option value="none">None</option><option value="bearer">Bearer token</option><option value="api_key">API key header</option><option value="basic">Basic</option><option value="oauth_client_credentials">OAuth client credentials</option></select></label>
+        {auth.type === "api_key" && <label className="block text-sm">API key header<Input value={auth.header || ""} onChange={(event) => updateConfig((value) => { value.auth = { ...auth, header: event.target.value }; })} /></label>}
+        {auth.type === "oauth_client_credentials" && <label className="block text-sm">Token URL<Input value={auth.token_url || ""} onChange={(event) => updateConfig((value) => { value.auth = { ...auth, token_url: event.target.value }; })} /></label>}
+        <fieldset className="space-y-2"><legend className="text-sm font-medium">Add response field mapping</legend><Input aria-label="Field name" placeholder="Field name" value={mappingName} onChange={(event) => setMappingName(event.target.value)} /><Input aria-label="JSON path" placeholder="JSON path, for example $.status" value={mappingPath} onChange={(event) => setMappingPath(event.target.value)} /><select aria-label="Field type" className="rounded-md border bg-background p-2" value={mappingType} onChange={(event) => setMappingType(event.target.value)}>{["string", "integer", "number", "boolean"].map((type) => <option key={type}>{type}</option>)}</select><Button variant="outline" disabled={!mappingName || !mappingPath} onClick={() => { updateConfig((value) => { value.mapping = { ...((value.mapping || {}) as object), [mappingName]: { path: mappingPath, type: mappingType } }; }); const field = `${activeOperation ? `${activeOperation}.` : ""}${mappingName}`; setFieldNames([...new Set([...fields, field])].join(", ")); setMappingName(""); setMappingPath(""); }}>Add field</Button></fieldset>
+      </div> : <div className="space-y-3">
+        <label className="block text-sm">Database type <select className="ml-2 rounded-md border bg-background p-2" value={String(config.dialect || "postgres")} onChange={(event) => updateConfig((value) => { value.dialect = event.target.value; value.port = event.target.value === "mysql" ? 3306 : 5432; })}><option value="postgres">Postgres</option><option value="mysql">MySQL</option></select></label>
+        {["host", "port", "database"].map((key) => <label className="block text-sm" key={key}>{key === "host" ? "Database host" : key === "port" ? "Port" : "Database name"}<Input value={String(config[key] || "")} onChange={(event) => updateConfig((value) => { value[key] = key === "port" ? Number(event.target.value) : event.target.value; })} /></label>)}
+        <fieldset className="space-y-2"><legend className="text-sm font-medium">Allowed tables or views</legend>{tables.map((table) => <div className="flex items-center gap-2 text-sm" key={`${table.schema}.${table.table}`}><span>{table.schema}.{table.table}</span><Button variant="outline" onClick={() => updateConfig((value) => { value.allowed_tables = tables.filter((item) => item.schema !== table.schema || item.table !== table.table); })}>Remove</Button></div>)}<Input aria-label="Schema name" placeholder="Schema" value={schemaName} onChange={(event) => setSchemaName(event.target.value)} /><Input aria-label="Table or view name" placeholder="Table or view" value={tableName} onChange={(event) => setTableName(event.target.value)} /><Button variant="outline" disabled={!schemaName || !tableName} onClick={() => { updateConfig((value) => { value.allowed_tables = [...tables, { schema: schemaName, table: tableName }]; }); setSchemaName(""); setTableName(""); }}>Add allowed table</Button></fieldset>
+        <label className="block text-sm">Query template<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-3 font-mono text-sm" value={String(config.query || "")} onChange={(event) => updateConfig((value) => { value.query = event.target.value; })} /></label>
+        <label className="block text-sm">Column that holds the customer email<Input value={String(((config.identity_bindings || {}) as Record<string, string>).email || "email")} onChange={(event) => updateConfig((value) => { value.identity_bindings = { ...((value.identity_bindings || {}) as object), email: event.target.value }; })} /></label>
+      </div>}
+      <details><summary className="cursor-pointer text-sm">Advanced configuration JSON</summary><label className="block text-sm">Configuration JSON<textarea className="mt-1 min-h-48 w-full rounded-md border bg-background p-3 font-mono text-sm" value={configuration} onChange={(event) => setConfiguration(event.target.value)} /></label></details>
+      <label className="block text-sm">External ID system, if used<Input placeholder="For example, shop" value={String(config.identity_system || "")} onChange={(event) => updateConfig((value) => { value.identity_system = event.target.value; })} /></label>
+      <label className="block text-sm">Maximum response bytes<Input type="number" min="1" max="51200" value={String(config.max_bytes || 51200)} onChange={(event) => updateConfig((value) => { value.max_bytes = Number(event.target.value); })} /></label>
       {kind === "rest" && <div className="space-y-2"><label className="block text-sm">Sample email for local preview<Input value={sampleEmail} onChange={(event) => setSampleEmail(event.target.value)} /></label><p className="break-all text-sm text-muted-foreground">Path preview: {pathPreview || "Enter an endpoint path"}</p></div>}
       <p className="text-sm text-muted-foreground">For SQL, use a read-only database user. List each allowed schema and table, then write a named parameter such as :email. The parser is an extra layer, not a replacement for database permissions.</p>
       <Input aria-label="Available fields" placeholder="Available fields, comma separated" value={fieldNames} onChange={(event) => setFieldNames(event.target.value)} />
       <fieldset className="space-y-2"><legend className="text-sm font-medium">Fields the agent may see</legend>{fields.map((field) => <label className="block text-sm" key={field}><input type="checkbox" checked={allowed.includes(field)} onChange={(event) => setAllowed(event.target.checked ? [...allowed, field] : allowed.filter((item) => item !== field))} /> {field}</label>)}</fieldset>
       <label className="block text-sm"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Enable connector</label>
-      <div className="flex flex-wrap gap-2"><Button disabled={!name || save.isPending} onClick={() => save.mutate()}>Save settings</Button><Button variant="outline" onClick={() => { setId(""); setName(""); setAllowed([]); setEnabled(false); }}>New connector</Button></div>
-      {id && <><label className="block text-sm">Credentials JSON, write only<Input type="password" autoComplete="off" value={credentials} onChange={(event) => setCredentials(event.target.value)} /></label><Button variant="outline" disabled={!credentials} onClick={() => { void saveSecret(); }}>Save credentials</Button>
+      <div className="flex flex-wrap gap-2"><Button disabled={!name || save.isPending} onClick={() => save.mutate()}>Save settings</Button><Button variant="outline" onClick={() => { setId(""); setName(""); setKind("rest"); setActiveOperation(""); setConfiguration(restExample); setFieldNames("status"); setAllowed([]); setEnabled(false); setCredentials(""); setCredentialInputs({}); setPreview(""); }}>New connector</Button></div>
+      {id && <>{credentialKeys.map((key) => <label className="block text-sm" key={key}>{key.replaceAll("_", " ")}<Input type="password" autoComplete="off" value={credentialInputs[key] || ""} onChange={(event) => setCredentialInputs({ ...credentialInputs, [key]: event.target.value })} /></label>)}<details><summary className="cursor-pointer text-sm">Advanced credentials JSON</summary><label className="block text-sm">Credentials JSON, write only<Input type="password" autoComplete="off" value={credentials} onChange={(event) => setCredentials(event.target.value)} /></label></details><Button variant="outline" disabled={!credentials && (!credentialKeys.length || !credentialKeys.every((key) => credentialInputs[key]))} onClick={() => { void saveSecret(); }}>Save credentials</Button>
       <label className="block text-sm">Verified ticket ID<Input value={ticket} onChange={(event) => setTicket(event.target.value)} /></label><Button variant="outline" disabled={!ticket} onClick={() => { void test(); }}>Test connection</Button></>}
       {id && kind === "sql" && <div className="space-y-2"><label className="block text-sm">Allowed table <select className="ml-2 rounded-md border bg-background p-2" value={tableChoice} onChange={(event) => setTableChoice(event.target.value)}><option value="">Choose a table</option>{tables.map((table) => <option key={`${table.schema}.${table.table}`} value={`${table.schema}.${table.table}`}>{table.schema}.{table.table}</option>)}</select></label><Button variant="outline" disabled={!ticket || !tableChoice} onClick={() => { void suggest(); }}>Suggest fields</Button>{suggestions.map((column) => <div className="flex flex-wrap items-center gap-2 text-sm" key={column.column_name}><span>{column.column_name} ({column.data_type})</span><Button variant="outline" onClick={() => confirmSuggestion(column)}>Confirm field</Button></div>)}</div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}{preview && <pre className="overflow-auto rounded-md bg-muted p-3 text-sm">{preview}</pre>}

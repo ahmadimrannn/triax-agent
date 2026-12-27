@@ -3,6 +3,7 @@
 import ast
 import asyncio
 import socket
+import ssl
 import os
 import sys
 from types import SimpleNamespace
@@ -258,6 +259,10 @@ async def test_demo_postgres_get_orders_by_email_typed_data():
             state = {"tenant_id": uuid4(), "customer_id": uuid4(), "identity_level": "verified"}
             result = await runner.run(connector, state, uuid4(), {"email": "buyer@example.com"}, {"rows.id", "rows.status"})
             assert result.data == {"rows": [{"id": 1001, "status": "shipped"}]}
+            await conn.execute(sql.SQL("INSERT INTO {}.orders (id, customer_id, status, total) VALUES (%s, %s, %s, %s)").format(identifier),
+                               (1003, 1, "x" * 100000, 1))
+            oversized = await runner.run(connector, state, uuid4(), {"email": "buyer@example.com"}, {"rows.id", "rows.status"})
+            assert oversized.hold_reason == "connector_response_too_large" and not oversized.data
         finally:
             await conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(identifier))
 
@@ -269,15 +274,17 @@ async def test_sql_row_limit_and_timeout(monkeypatch):
     queries = []
 
     class Cursor:
-        description = [type("Column", (), {"name": "status"})()]
+        def __init__(self):
+            self.fetched = 0
         async def __aenter__(self):
             return self
         async def __aexit__(self, *args):
             return False
         async def execute(self, query, params):
             queries.append(query)
-        async def fetchmany(self, count):
-            return [("ready",)] * count
+        async def fetchone(self):
+            self.fetched += 1
+            return ('{"status": "ready"}',)
 
     class Connection:
         async def __aenter__(self):
@@ -288,7 +295,7 @@ async def test_sql_row_limit_and_timeout(monkeypatch):
             return self
         async def execute(self, *args):
             pass
-        def cursor(self):
+        def cursor(self, **kwargs):
             return Cursor()
 
     monkeypatch.setattr("connectors.sql.psycopg.AsyncConnection.connect", AsyncMock(return_value=Connection()))
@@ -298,14 +305,14 @@ async def test_sql_row_limit_and_timeout(monkeypatch):
               "field_types": {"status": "string"}, "row_limit": 2, "timeout_seconds": 0.1}
     connector = SqlConnector(config, {"username": "readonly", "password": "secret"})
     assert len((await connector.execute({"email": "a@example.com"}))["rows"]) == 2
-    assert "LIMIT 2" in queries[-1]
+    assert "LIMIT 2" in queries[-1] and "OCTET_LENGTH" in queries[-1]
 
     class SlowCursor(Cursor):
         async def execute(self, query, params):
             await asyncio.sleep(1)
 
     class SlowConnection(Connection):
-        def cursor(self):
+        def cursor(self, **kwargs):
             return SlowCursor()
 
     monkeypatch.setattr("connectors.sql.psycopg.AsyncConnection.connect", AsyncMock(return_value=SlowConnection()))
@@ -324,23 +331,27 @@ async def test_mysql_connector_uses_read_only_transaction_and_bound_parameters(m
     statements = []
 
     class Cursor:
-        description = [("status",)]
+        def __init__(self):
+            self.fetched = False
         async def __aenter__(self):
             return self
         async def __aexit__(self, *args):
             return False
         async def execute(self, query, params=None):
             statements.append((query, params))
-        async def fetchmany(self, count):
-            return [("paid",)]
+        async def fetchone(self):
+            if self.fetched:
+                return None
+            self.fetched = True
+            return ('{"status": "paid"}',)
 
     class Connection:
-        def cursor(self):
+        def cursor(self, *args):
             return Cursor()
         async def ensure_closed(self):
             pass
 
-    fake_mysql = SimpleNamespace(connect=AsyncMock(return_value=Connection()))
+    fake_mysql = SimpleNamespace(connect=AsyncMock(return_value=Connection()), SSCursor=object)
     monkeypatch.setitem(sys.modules, "aiomysql", fake_mysql)
     config = {"dialect": "mysql", "host": "db.example", "port": 3306, "database": "store",
               "query": "SELECT orders.status FROM shop.orders WHERE orders.email = :email",
@@ -355,6 +366,9 @@ async def test_mysql_connector_uses_read_only_transaction_and_bound_parameters(m
     assert statements[0][0] == "SET TRANSACTION READ ONLY"
     assert statements[1][0] == "START TRANSACTION READ ONLY"
     assert statements[2][1] == {"email": "buyer@example.com"}
+    options = fake_mysql.connect.await_args.kwargs
+    assert options["host"] == "8.8.8.8" and options["ssl"].expected_hostname == "db.example"
+    assert options["ssl"].check_hostname and options["ssl"].verify_mode == ssl.CERT_REQUIRED
 
 
 @pytest.mark.asyncio

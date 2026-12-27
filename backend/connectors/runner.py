@@ -130,7 +130,7 @@ class ConnectorRunner:
             output = await call()
             encoded = json.dumps(output, ensure_ascii=False, default=str).encode("utf-8")
             size = len(encoded)
-            for secret in sensitive_values:
+            for secret in (*sensitive_values, *connector.sensitive_values()):
                 variants = [secret, base64.b64encode(secret), secret.hex().encode()]
                 try:
                     variants.append(json.dumps(secret.decode("utf-8"), ensure_ascii=False)[1:-1].encode("utf-8"))

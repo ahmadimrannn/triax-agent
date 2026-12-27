@@ -63,3 +63,23 @@ async def test_unverified_identity_skips_connector_and_holds(monkeypatch):
     assert result["connector_holds"] == ["connector_skipped_unverified_identity"]
     call.assert_not_awaited()
     audit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_unverified_connector_test_route_returns_hold_not_500(monkeypatch):
+    tenant, ticket, customer, connector = uuid4(), uuid4(), uuid4(), uuid4()
+    admin = AuthenticatedAdmin(uuid4(), tenant, "admin@example.com", "Admin", "admin")
+    app.dependency_overrides[get_current_admin] = lambda: admin
+    ticket_row = {"customer_id": customer, "identity_level": "unverified", "active_turn_id": None, "active_revision": None}
+    configs = [{"id": connector, "kind": "rest", "config": {}, "encrypted_secret": None,
+                "encrypted_key": None, "allowed_fields": []}]
+    monkeypatch.setattr("api.connector_routes.db_pool.fetch_one", AsyncMock(return_value=ticket_row))
+    monkeypatch.setattr("api.connector_routes.db_pool.fetch_all", AsyncMock(return_value=configs))
+    monkeypatch.setattr("graph.nodes.context_node.write_connector_audit", AsyncMock())
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(f"/dashboard/connectors/{connector}/test/{ticket}")
+        assert response.status_code == 200
+        assert response.json()["connector_holds"] == ["connector_skipped_unverified_identity"]
+    finally:
+        app.dependency_overrides.pop(get_current_admin, None)
