@@ -304,6 +304,7 @@ def test_eval_mode_capture_reaches_both_send_paths(monkeypatch):
     import graph.nodes.auto_send as auto_send_mod
     import graph.nodes.human_review as human_review_mod
     import integrations.slack.adapter as slack_adapter_mod
+    import worker as worker_mod
     from graph.assembler import message_fingerprint
     # Save originals.
     original_registry = dict(registry.ADAPTER_REGISTRY)
@@ -312,6 +313,7 @@ def test_eval_mode_capture_reaches_both_send_paths(monkeypatch):
     original_hr_get = human_review_mod.get_adapter
     original_hr_slack = human_review_mod.SlackAdapter
     original_slack_class = slack_adapter_mod.SlackAdapter
+    original_worker_get = worker_mod.get_adapter
     # Enable eval mode.
     monkeypatch.setenv("EVAL_MODE", "1")
     # Try test.
@@ -395,6 +397,7 @@ def test_eval_mode_capture_reaches_both_send_paths(monkeypatch):
         human_review_mod.SlackAdapter = original_hr_slack
         # Restore global Slack adapter class.
         slack_adapter_mod.SlackAdapter = original_slack_class
+        worker_mod.get_adapter = original_worker_get
         # Clear captures.
         reset_capture()
 

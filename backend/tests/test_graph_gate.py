@@ -71,6 +71,7 @@ def build_with(fakes):
         orig_checkpointer = db_pool.checkpointer
         orig_nodes = (
             module.inbound_admission_node,
+            module.identity_node,
             module.triage_agent_node,
             module.retrieval_node,
             module.draft_agent_node,
@@ -82,12 +83,16 @@ def build_with(fakes):
         try:
             db_pool.checkpointer = MemorySaver()
             module.inbound_admission_node = admitted
+            async def verified(_state):
+                return {"identity_level": "verified"}
+            module.identity_node = verified
             module.triage_agent_node, module.retrieval_node, module.draft_agent_node = fakes
             yield module.build_graph()
         finally:
             db_pool.checkpointer = orig_checkpointer
             (
                 module.inbound_admission_node,
+                module.identity_node,
                 module.triage_agent_node,
                 module.retrieval_node,
                 module.draft_agent_node,

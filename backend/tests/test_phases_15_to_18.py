@@ -129,8 +129,9 @@ async def test_phase15_hitl_interrupt_survives_restart_and_single_use(monkeypatc
 
         # Restart and approval must not regenerate the model drafts.
         assert triage_mock.call_count == 1
-        assert draft_mock.call_count == 1
+        assert draft_mock.call_count == 0
         assert len(pre_pause_drafts) == 1
+        assert "registered email" in pre_pause_drafts[0]["draft_text"]
         assert len(send_calls) == 1
 
         logs = await get_outbound_logs(ticket_id, tenant_id)

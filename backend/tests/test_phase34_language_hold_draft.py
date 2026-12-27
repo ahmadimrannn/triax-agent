@@ -18,7 +18,7 @@ async def test_language_hold_produces_english_question_without_model(monkeypatch
     monkeypatch.setattr(draft_node, "_store_draft_result", store)
     model = AsyncMock(side_effect=AssertionError("model call"))
     monkeypatch.setattr(draft_node, "rate_limited_ainvoke", model)
-    result = await draft_node.draft_agent_node({"language": language, "language_unsure": unsure,
+    result = await draft_node.draft_agent_node({"identity_level": "verified", "language": language, "language_unsure": unsure,
         "tenant_config": {"enabled_languages": ["en"]}, "issues": [{"category": "usage", "urgency": "low",
         "summary": "Question", "intent": "real_issue"}]})
     draft = result["draft_results"][0]

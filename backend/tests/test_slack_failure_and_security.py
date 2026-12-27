@@ -112,6 +112,9 @@ async def _cleanup(tenant_id: uuid.UUID) -> None:
     await db_pool.execute("DELETE FROM oauth_states WHERE tenant_id = %s", (tenant_id,))
     await db_pool.execute("DELETE FROM integrations WHERE tenant_id = %s", (tenant_id,))
     await db_pool.execute("DELETE FROM tenant_admins WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM customer_merges WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM customer_identifiers WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM customers WHERE tenant_id = %s", (tenant_id,))
     await db_pool.execute("DELETE FROM tenants WHERE id = %s", (tenant_id,))
 
 
@@ -351,6 +354,8 @@ async def test_send_failure_marks_send_failed_and_retry_sends_once():
 async def test_retry_after_ticket_row_written_reuses_ticket():
     await db_pool.init_db_pool()
     tenant_id, integration_id, team_id = await _make_integration()
+    from identity.customers import create_customer
+    await create_customer(tenant_id, "Known Slack fixture", "slack_id", f"{team_id}:UCUST")
     # Seed the same durable admission that exists after a worker crashes.
     from config.tenant_config import TenantConfig
     from integrations.slack.adapter import SlackAdapter

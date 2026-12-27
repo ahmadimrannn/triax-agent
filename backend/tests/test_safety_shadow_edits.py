@@ -124,6 +124,7 @@ async def test_shadow_and_assist_modes():
 
     # Assist mode: confidence_gate_node overrides auto_send to human_review
     assist_state = {
+        "identity_level": "verified",
         "tenant_id": uuid.uuid4(),
         "ticket_id": uuid.uuid4(),
         "issues": issues,

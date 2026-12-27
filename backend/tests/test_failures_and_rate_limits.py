@@ -58,6 +58,7 @@ async def test_draft_failure_writes_failed_proposal_row():
     tid = uuid.uuid4()
     ticket_id = uuid.uuid4()
     state = {
+        "identity_level": "verified",
         "tenant_id": tid,
         "tenant_name": "Acme",
         "ticket_id": ticket_id,

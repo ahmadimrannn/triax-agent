@@ -121,7 +121,8 @@ async def test_pipeline_runs_on_normalized_ticket_and_rejects_duplicate_external
 
         created_ticket_id = final_state["ticket_id"]
         assert created_ticket_id is not None
-        assert final_state["gate_decision"]["route"] == "auto_send"
+        assert final_state["gate_decision"]["route"] == "human_review"
+        assert "identity_unverified" in final_state["gate_decision"]["reasons"]
 
         row = await db_pool.fetch_one(
             "SELECT source, external_id, thread_ref FROM tickets WHERE id = %s",

@@ -15,6 +15,7 @@ def _state(issues, retrieved=None, sender="Ada Customer"):
     # Return a minimal graph state.
     return {
         "tenant_id": uuid.uuid4(),
+        "identity_level": "verified",
         "tenant_name": "Triax",
         "ticket_id": uuid.uuid4(),
         "ticket_text": "test ticket",

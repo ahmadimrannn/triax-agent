@@ -105,6 +105,9 @@ async def test_three_tenant_vector_and_pipeline_isolation():
             await db_pool.execute("DELETE FROM tickets WHERE tenant_id = %s", (tid,))
             await db_pool.execute("DELETE FROM document_chunks WHERE tenant_id = %s", (tid,))
             await db_pool.execute("DELETE FROM documents WHERE tenant_id = %s", (tid,))
+            await db_pool.execute("DELETE FROM customer_merges WHERE tenant_id = %s", (tid,))
+            await db_pool.execute("DELETE FROM customer_identifiers WHERE tenant_id = %s", (tid,))
+            await db_pool.execute("DELETE FROM customers WHERE tenant_id = %s", (tid,))
             await db_pool.execute("DELETE FROM tenants WHERE id = %s", (tid,))
         await db_pool.close_db_pool()
 
@@ -180,6 +183,18 @@ def test_all_tenant_table_queries_are_scoped():
     Static SQL audit: every SQL string literal in non-test backend code that touches
     tenant-owned tables must reference tenant_id (either directly or via JOIN tickets).
     """
+    # Explicitly permit only whole-database aggregate checks in operator migration scripts.
+    # Runtime tenant queries and any other statement in these scripts remain audited.
+    migration_counts = {
+        "scripts/apply_phase33_34_migrations.py": {
+            "select count(*) from tickets",
+            "select count(*) from tickets where status not in ('ignored', 'ignored_spam')",
+        },
+        "scripts/apply_phase35_migration.py": {
+            "select count(*) from tickets",
+            "select count(*) from tickets where customer_id is null and identity_level = 'unverified'",
+        },
+    }
     unscoped: list[str] = []
     for py_file in BACKEND_DIR.rglob("*.py"):
         rel = py_file.relative_to(BACKEND_DIR)
@@ -189,6 +204,8 @@ def test_all_tenant_table_queries_are_scoped():
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 sql = node.value.lower()
+                if sql.strip() in migration_counts.get(rel.as_posix(), set()):
+                    continue
                 if any(kw in sql for kw in ("select ", "insert into", "update ", "delete from")):
                     if "insert into outbound_log" in sql:
                         continue

@@ -48,6 +48,7 @@ def _draft_state(issues):
     # Return minimal state.
     return {
         "tenant_id": None,
+        "identity_level": "verified",
         "tenant_name": "Triax",
         "ticket_id": None,
         "ticket_text": "fixture ticket",

@@ -176,6 +176,9 @@ async def _cleanup(tenant_ids: list[uuid.UUID]) -> None:
         await db_pool.execute("DELETE FROM integration_resources WHERE tenant_id = %s", (tenant_id,))
         await db_pool.execute("DELETE FROM integrations WHERE tenant_id = %s", (tenant_id,))
         await db_pool.execute("DELETE FROM tenant_admins WHERE tenant_id = %s", (tenant_id,))
+        await db_pool.execute("DELETE FROM customer_merges WHERE tenant_id = %s", (tenant_id,))
+        await db_pool.execute("DELETE FROM customer_identifiers WHERE tenant_id = %s", (tenant_id,))
+        await db_pool.execute("DELETE FROM customers WHERE tenant_id = %s", (tenant_id,))
         await db_pool.execute("DELETE FROM tenants WHERE id = %s", (tenant_id,))
 
 
@@ -482,6 +485,8 @@ async def test_all_decided_sends_one_reply_in_original_thread(monkeypatch):
     tenant_id = None
     try:
         tenant_id, integration_id, team_id = await _setup_tenant_only()
+        from identity.customers import create_customer
+        await create_customer(tenant_id, "Known Slack fixture", "slack_id", f"{team_id}:UCUST")
         fake = FlowSlack()
         fake_client = fake.client()
 
@@ -509,7 +514,7 @@ async def test_all_decided_sends_one_reply_in_original_thread(monkeypatch):
             metadata={"channel_id": CUSTOMER_CHANNEL, "thread_ts": ORIGINAL_TS, "slack_user_id": "UCUST"},
             source_integration_id=integration_id,
             source_meta={"channel_id": CUSTOMER_CHANNEL, "channel_name": "triax-customers"},
-            safety_context={"native_thread": f"{CUSTOMER_CHANNEL}:{ORIGINAL_TS}", "sender_id": "UCUST"},
+            safety_context={"native_thread": f"{CUSTOMER_CHANNEL}:{ORIGINAL_TS}", "sender_id": "UCUST", "identity_facts": {"identifier_type": "slack_id", "value": f"{team_id}:UCUST", "proof_source": "slack_signed"}},
             provider_message_id=ORIGINAL_TS,
         )
 

@@ -90,6 +90,9 @@ async def _cleanup(tenant_id: uuid.UUID) -> None:
     await db_pool.execute("DELETE FROM inbound_events WHERE tenant_id = %s", (tenant_id,))
     await db_pool.execute("DELETE FROM integrations WHERE tenant_id = %s", (tenant_id,))
     await db_pool.execute("DELETE FROM tenant_admins WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM customer_merges WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM customer_identifiers WHERE tenant_id = %s", (tenant_id,))
+    await db_pool.execute("DELETE FROM customers WHERE tenant_id = %s", (tenant_id,))
     await db_pool.execute("DELETE FROM tenants WHERE id = %s", (tenant_id,))
 
 
@@ -97,6 +100,8 @@ async def _cleanup(tenant_id: uuid.UUID) -> None:
 async def test_worker_job_produces_ticket_with_slack_source_fields():
     await db_pool.init_db_pool()
     tenant_id, integration_id, team_id = await _setup_tenant()
+    from identity.customers import create_customer
+    await create_customer(tenant_id, "Known Slack fixture", "slack_id", f"{team_id}:UCUST")
     try:
         fake = FakeSlackTransport()
         fake_client = fake.client()
