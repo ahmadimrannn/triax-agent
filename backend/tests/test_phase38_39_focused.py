@@ -89,12 +89,13 @@ def test_connector_gate_requires_exact_known_facts():
 
 
 @pytest.mark.asyncio
-async def test_vip_and_connector_hold_override_gate(monkeypatch):
+@pytest.mark.parametrize("vip_status", ["unknown", "yes"])
+async def test_vip_and_connector_hold_override_gate(monkeypatch, vip_status):
     from graph.nodes import confidence_gate_node as module
     monkeypatch.setattr(module, "gate_node", lambda _: {"gate_decision": {"route": "auto_send", "reasons": [], "ticket_score": 0.1, "threshold": 0.5, "draft_hash": "x"}})
     state = {"identity_level": "verified", "language": "en", "tenant_config": {"enabled_languages": ["en"]},
              "connector_holds": ["held_connector: Shopify disconnected, no order data"],
-             "crm_vip": {"connected": True, "status": "unknown"}}
+             "crm_vip": {"connected": True, "status": vip_status}}
     result = await module.confidence_gate_node(state)
     assert result["gate_decision"]["route"] == "human_review"
     assert "vip_requires_review" in result["gate_decision"]["reasons"]
