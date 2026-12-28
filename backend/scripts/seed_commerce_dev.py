@@ -31,7 +31,7 @@ DRAFT_CREATE = """mutation($input: DraftOrderInput!) { draftOrderCreate(input: $
 DRAFT_GET = """query($id: ID!) { draftOrder(id: $id) { id invoiceUrl status } }"""
 
 
-def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, complete):
+def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, complete, *, defer=False):
     """Prepare a hosted checkout and require an operator to verify the actual decline.
 
     Shopify does not expose abandoned-checkout payment timeline events through the
@@ -41,7 +41,7 @@ def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, compl
     record = f"shopify-draft:{shop}:{seed_id}"
     verification = f"shopify-decline-verified:{shop}:{seed_id}"
     if ledger.get(verification, {}).get("state") == "done":
-        return
+        return True
     prior = ledger.get(record, {})
     if prior.get("state") == "done":
         draft = graphql(shop, token, DRAFT_GET, {"id": prior["id"]})["draftOrder"]
@@ -65,6 +65,9 @@ def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, compl
           "At checkout use card number 2, name Test payment gateway, any future expiry, and CVV 111.")
     print("Submit the payment, then inspect Orders > Abandoned checkouts for this email "
           "and confirm its timeline shows a declined payment. Do not share the checkout URL.")
+    if defer:
+        print("Checkout verification deferred; the seed will report an incomplete result.")
+        return False
     try:
         answer = input("Type DECLINED only after verifying the gateway and payment event: ")
     except EOFError:
@@ -72,6 +75,7 @@ def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, compl
     if answer.strip() != "DECLINED":
         raise RuntimeError("Decline not verified; rerun to resume the existing draft")
     complete(verification, draft["id"])
+    return True
 
 
 def request(url, *, headers=None, data=None, method="GET"):
@@ -116,6 +120,7 @@ def stripe(key, path, *, fields=None, idempotency=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true", help="create records in the verified development store and Stripe test mode")
+    parser.add_argument("--defer-checkouts", action="store_true", help="prepare declined checkouts and continue other fixtures; exit incomplete until verified")
     args = parser.parse_args()
     if not args.execute:
         print("Dry run: no provider records created. Use --execute with dev/test credentials.")
@@ -151,13 +156,18 @@ def main():
         persist()
     fixture_dir = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "commerce"
     truth = json.loads((fixture_dir / "ground_truth.json").read_text())
+    unverified_checkouts = []
     for index in range(20):
         seed_id = f"triax-seed-{index + 1:02d}"
         template = truth[index % 10]
         customer = template["email"] if index < 10 else f"extra{index + 1:02d}@example.test"
+        # Shopify draft checkout rejects the reserved .test top-level domain.
+        if template["payment_status"] == "failed":
+            customer = f"{seed_id}@example.com"
         source = json.loads((fixture_dir / template["fixture"]).read_text())
         if template["payment_status"] == "failed":
-            failed_checkout(shop, token, seed_id, customer, source, ledger, begin, complete)
+            if not failed_checkout(shop, token, seed_id, customer, source, ledger, begin, complete, defer=args.defer_checkouts):
+                unverified_checkouts.append(seed_id)
             search = []
         else:
             search = graphql(shop, token, SEARCH, {"q": f"tag:{seed_id}"})["orders"]["nodes"]
@@ -234,8 +244,9 @@ def main():
             declined = template["payment_status"] == "failed"
             begin(payment_record)
             intent = stripe(key, "payment_intents", fields={"amount": amount, "currency": "usd", "confirm": "true",
-                "payment_method": "pm_card_chargeDeclined" if declined else "pm_card_visa", "automatic_payment_methods[enabled]": "false",
-                "metadata[triax_seed_id]": seed_id, "customer": stripe_customer["id"], "receipt_email": customer}, idempotency=seed_id + "-payment")
+                "payment_method": "pm_card_chargeDeclined" if declined else "pm_card_visa", "automatic_payment_methods[enabled]": "true",
+                "automatic_payment_methods[allow_redirects]": "never",
+                "metadata[triax_seed_id]": seed_id, "customer": stripe_customer["id"], "receipt_email": customer}, idempotency=seed_id + "-payment-dynamic-v3")
         else:
             intent = existing[0]
         if not intent.get("id"):
@@ -249,6 +260,8 @@ def main():
                 refund = stripe(key, "refunds", fields={"payment_intent": intent["id"], "metadata[triax_seed_id]": seed_id}, idempotency=seed_id + "-refund")
                 complete(refund_record, refund["id"])
         print(f"Processed {seed_id}")
+    if unverified_checkouts:
+        raise RuntimeError("Seed incomplete; verify declined checkouts: " + ", ".join(unverified_checkouts))
 
 
 if __name__ == "__main__":

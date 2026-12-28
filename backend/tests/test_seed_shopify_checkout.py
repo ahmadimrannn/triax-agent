@@ -81,3 +81,17 @@ def test_protected_data_denial_is_actionable_without_disclosing_response(monkeyp
         "extensions": {"code": "ACCESS_DENIED"}}]})
     with pytest.raises(RuntimeError, match="lacks protected customer data access"):
         seed.graphql("dev.myshopify.com", "token", seed.SEARCH)
+
+
+def test_deferred_checkout_does_not_record_verification(monkeypatch):
+    ledger, calls, _ = setup_seed(monkeypatch, iter([]))
+    def begin(key):
+        ledger[key] = {"state": "pending"}
+    def complete(key, identifier):
+        ledger[key] = {"state": "done", "id": identifier}
+    result = seed.failed_checkout("dev.myshopify.com", "token", "triax-seed-05", "test@example.com",
+                                  {"line_items": [{"name": "Item", "quantity": 1, "price": "24.00"}]},
+                                  ledger, begin, complete, defer=True)
+    assert result is False
+    assert calls[0][0] == seed.DRAFT_CREATE
+    assert not any(key.startswith("shopify-decline-verified:") for key in ledger)
