@@ -9,10 +9,12 @@ class HubSpotReadClient:
         self._token = access_token
 
     async def contact_properties(self):
-        async with aiohttp.ClientSession(trust_env=False) as session:
+        # HubSpot returns the whole property schema in one response, rather than
+        # paginating it; normal portals can exceed the general 50 KiB cap.
+        async with aiohttp.ClientSession(trust_env=False, timeout=aiohttp.ClientTimeout(total=10)) as session:
             async with session.get("https://api.hubapi.com/crm/v3/properties/contacts",
                                    headers={"Authorization": "Bearer " + self._token}, allow_redirects=False) as response:
-                return await _json(response)
+                return await _json(response, max_bytes=2 * 1024 * 1024)
 
     async def search_by_email(self, email: str, properties: list[str]):
         body = {"filterGroups": [{"filters": [{"propertyName": "email", "operator": "EQ", "value": email}]}],
