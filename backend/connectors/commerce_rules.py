@@ -21,12 +21,14 @@ def filter_customer_orders(identity_email: str, requested_email: str | None, rec
 def is_late(status: str, estimated_arrival: date | None, today: date, grace_days: int = 2) -> bool | None:
     if status.lower() == "delivered":
         return False
+    if not status or status.lower() == "unknown":
+        return None
     if estimated_arrival is None or grace_days < 0:
         return None
     return today > estimated_arrival + timedelta(days=grace_days)
 
 
-_FACT = re.compile(r"(?<!\w)[#]?[A-Za-z]*\d[A-Za-z0-9#./:-]*(?!\w)")
+_FACT = re.compile(r"(?<!\w)#?[A-Za-z]*\d[A-Za-z0-9]*(?:[./:-][A-Za-z0-9]+)*(?!\w)")
 
 
 def draft_facts_supported(draft: str, order: Order) -> bool:
@@ -58,8 +60,85 @@ def order_auto_send_holds(*, intent: str, verified: bool, matched: list[Order], 
         data = order.model_dump()
         if any(data.get(field) in (None, UNKNOWN, [], {}) for field in required_fields):
             reasons.append("connector_field_unknown")
-        if order.payment_status.lower() in {"failed", "refunded", "disputed", "partially_refunded"} or order.refund_status.lower() not in {"none"}:
+        if order.payment_status.lower() in {"failed", "refunded", "disputed", "partially_refunded"} or order.refund_status.lower() not in {"none"} or order.dispute_status.lower() != "none":
             reasons.append("connector_payment_requires_review")
         if not draft_facts_supported(draft, order):
             reasons.append("connector_facts_unverified")
     return reasons
+
+
+def classify_order_status_request(text: str) -> str | None:
+    """Recognize only simple status questions; everything else requires review."""
+    clean = re.sub(r"[?!.,]", "", (text or "").strip().lower())
+    if re.fullmatch(r"(?:where is|where's|what is the status of|what's the status of|status of) (?:my |the )?(?:order|purchase)", clean):
+        return "order_status"
+    if re.fullmatch(r"(?:where is|where's|what is the status of|what's the status of|status of) (?:my |the )?(?:parcel|package|shipment|delivery)", clean):
+        return "shipping_status"
+    return None
+
+
+def render_order_facts(order: Order, intent: str) -> str | None:
+    """Render a reply only when all facts that it would use are known."""
+    required = (order.order_id, order.placed_at, order.totals, order.currency,
+                order.payment_status, order.fulfilment_status, order.refund_status, order.dispute_status)
+    if any(v in (None, "", UNKNOWN) for v in required) or not isinstance(order.items, list) or not order.items:
+        return None
+    if order.payment_status.lower() not in {"paid", "succeeded"} or order.refund_status.lower() != "none" or order.dispute_status.lower() != "none":
+        return None
+    if any(item.name == UNKNOWN or item.quantity == UNKNOWN or item.unit_price == UNKNOWN for item in order.items):
+        return None
+    # Remove line breaks from merchant-controlled names before rendering.
+    items = "; ".join(f"{' '.join(item.name.split())[:120]} (quantity {item.quantity}, {order.currency} {item.unit_price} each)" for item in order.items[:50])
+    facts = (f"Order {order.order_id} was placed on {order.placed_at}. Items: {items}. "
+             f"Total: {order.currency} {order.totals}. Payment: {order.payment_status}. "
+             f"Fulfilment: {order.fulfilment_status}.")
+    if intent == "shipping_status":
+        if not order.shipments:
+            return None
+        for shipment in order.shipments:
+            if any(value in ("", UNKNOWN) for value in (shipment.tracking_number, shipment.carrier, shipment.status, shipment.estimated_arrival)):
+                return None
+            facts += (f" Shipment: {shipment.carrier}, tracking {shipment.tracking_number}, "
+                      f"status {shipment.status}, estimated arrival {shipment.estimated_arrival}.")
+            if shipment.tracking_stale:
+                if shipment.tracking_age_seconds == UNKNOWN:
+                    return None
+                facts += f" Tracking information is {shipment.tracking_age_seconds} seconds old."
+    elif intent != "order_status":
+        return None
+    return facts
+
+
+async def validate_commerce_claim(cur, tenant_id, ticket_id, final_text, commerce):
+    """Recheck identity, current snapshot and connector health at send claim."""
+    from email.utils import parseaddr
+    try:
+        connector_ids = commerce["connector_ids"]
+        if not connector_ids or len(set(connector_ids)) != len(connector_ids):
+            return "connector_unavailable"
+        await cur.execute("""SELECT identity_level, identity_source, customer_id, sender, source, order_snapshot FROM tickets
+            WHERE tenant_id = %s AND id = %s""", (tenant_id, ticket_id))
+        row = await cur.fetchone()
+        if not row or row["identity_level"] != "verified" or row["source"] != "gmail" or row.get("identity_source") not in {"gmail_dmarc_pass", "gmail_spf_dkim_pass"} or not row["customer_id"]:
+            return "connector_identity_unverified"
+        address = parseaddr(row["sender"] or "")[1].strip().lower()
+        await cur.execute("SELECT value FROM customer_identifiers WHERE tenant_id = %s AND customer_id = %s AND type = 'email'", (tenant_id, row["customer_id"]))
+        identifiers = {str(item["value"]).strip().lower() for item in await cur.fetchall()}
+        if not address or identifiers != {address}:
+            return "order_recipient_mismatch"
+        snapshot = row["order_snapshot"] or []
+        if len(snapshot) != 1:
+            return "connector_order_changed"
+        order = Order.model_validate(snapshot[0])
+        expected = render_order_facts(order, commerce["intent"])
+        if not expected or expected not in final_text or not draft_facts_supported(final_text, order):
+            return "connector_facts_unverified"
+        await cur.execute("""SELECT id, health_generation FROM connector_configs WHERE tenant_id = %s AND id = ANY(%s::uuid[])
+            AND enabled AND health = 'healthy' FOR SHARE""", (tenant_id, connector_ids))
+        health_rows = await cur.fetchall()
+        expected_generations = commerce.get("connector_generations") or {}
+        if len(health_rows) != len(connector_ids) or any(expected_generations.get(str(row["id"])) != row["health_generation"] for row in health_rows):
+            return "connector_unhealthy"
+        return None
+    except Exception:
+        return "connector_validation_unavailable"

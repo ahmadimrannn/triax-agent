@@ -89,6 +89,7 @@ export default function TicketDetailPage() {
                 <CardTitle className="pt-2 text-base">Conversation</CardTitle>
               </CardHeader>
               <CardContent>
+                {ticket?.connector_hold_reason && <p role="alert" className="mb-4 rounded-lg border p-3 text-sm">{ticket.connector_hold_reason}</p>}
                 {reasons.length > 0 && (
                   <div className="mb-4 space-y-2 rounded-lg border p-3 text-sm">
                     <p className="font-medium">Safety reasons</p>
@@ -172,6 +173,19 @@ export default function TicketDetailPage() {
           </div>
 
           <div className="space-y-6">
+            {ticket?.order_snapshot?.length ? <Card><CardHeader><CardTitle className="text-base">Order facts used</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+              {ticket.order_snapshot.map((order, index) => <div key={`${order.order_id}-${index}`} className="rounded-md border p-2">
+                <p>Order: {order.order_id} · {order.placed_at}</p><p>Total: {order.currency} {order.totals}</p>
+                <p>Payment: {order.payment_status} · Refund: {order.refund_status}</p><p>Fulfilment: {order.fulfilment_status}</p>
+                {Array.isArray(order.items) && order.items.map((item, itemIndex) => <p key={itemIndex}>{item.name} · {item.quantity} × {item.unit_price}</p>)}
+                {order.shipments.map((shipment, shipmentIndex) => <p key={shipmentIndex}>{shipment.carrier} {shipment.tracking_number} · {shipment.status} · ETA {shipment.estimated_arrival}{shipment.tracking_stale ? ` · cached ${shipment.tracking_age_seconds} seconds ago` : ""}{shipment.late === true ? " · late" : ""}</p>)}
+              </div>)}
+            </CardContent></Card> : null}
+            {ticket?.crm_context && <Card><CardHeader><CardTitle className="text-base">CRM context</CardTitle></CardHeader><CardContent className="space-y-1 text-sm">
+              {ticket.crm_context.status && <p>{ticket.crm_context.status === "not_in_crm" ? "Not in CRM" : ticket.crm_context.status.replaceAll("_", " ")}</p>}<p>Lifecycle: {ticket.crm_context.lifecycle || "unknown"}</p><p>Plan: {ticket.crm_context.plan || "unknown"}</p>
+              <p>VIP: {ticket.crm_context.vip_status || "unknown"}</p><p>Company: {ticket.crm_context.company || "unknown"}</p><p>Owner: {ticket.crm_context.owner || "unknown"}</p>
+              <p>Last activity: {ticket.crm_context.last_activity || "unknown"}</p>{ticket.crm_context.open_deals?.map((deal, index) => <p key={index}>Deal: {deal.name} · {deal.amount} · {deal.stage}</p>)}
+            </CardContent></Card>}
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Timeline</CardTitle>

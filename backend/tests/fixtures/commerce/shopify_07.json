@@ -1,0 +1,24 @@
+{
+  "id": 10007,
+  "name": "#T0007",
+  "email": "scenario07@example.test",
+  "created_at": "2026-11-07T10:00:00Z",
+  "currency": "USD",
+  "total_price": "89.00",
+  "total_discounts": "0.00",
+  "financial_status": "paid",
+  "fulfillment_status": "unfulfilled",
+  "shipping_address": {
+    "city": "Portland",
+    "province": "OR",
+    "country": "US"
+  },
+  "line_items": [
+    {
+      "name": "Coffee Grinder",
+      "quantity": 1,
+      "price": "89.00"
+    }
+  ],
+  "fulfillments": []
+}

@@ -217,7 +217,7 @@ async def reserve_send_attempt(cur, ticket_id, tenant_id, scope, conversation, t
     return None
 
 
-async def reserve_outbound(ticket_id, tenant_id, final_text, final_hash):
+async def reserve_outbound(ticket_id, tenant_id, final_text, final_hash, *, commerce=None):
     """Return None only to the single caller entitled to attempt delivery."""
     async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
         await cur.execute(
@@ -231,6 +231,11 @@ async def reserve_outbound(ticket_id, tenant_id, final_text, final_hash):
             return "stale_turn"
         if (row["intake_safety"] or {}).get("disposition") != "continue":
             return "intake_blocks_send"
+        if commerce:
+            from connectors.commerce_rules import validate_commerce_claim
+            blocked = await validate_commerce_claim(cur, tenant_id, ticket_id, final_text, commerce)
+            if blocked:
+                return blocked
         await cur.execute(
             """SELECT status, final_hash FROM ticket_send_claims
                WHERE ticket_id = %s AND tenant_id = %s FOR UPDATE""", (ticket_id, tenant_id),

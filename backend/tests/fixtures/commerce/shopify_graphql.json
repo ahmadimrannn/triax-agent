@@ -1,0 +1,73 @@
+{
+  "name": "#T0003",
+  "email": "scenario03@example.test",
+  "createdAt": "2026-11-03T10:00:00Z",
+  "displayFinancialStatus": "PAID",
+  "displayFulfillmentStatus": "PARTIALLY_FULFILLED",
+  "currencyCode": "USD",
+  "disputes": [],
+  "totalPriceSet": {
+    "shopMoney": {
+      "amount": "44.00"
+    }
+  },
+  "totalDiscountsSet": {
+    "shopMoney": {
+      "amount": "0.00"
+    }
+  },
+  "shippingAddress": {
+    "city": "Portland",
+    "province": "Oregon",
+    "country": "United States"
+  },
+  "lineItems": {
+    "nodes": [
+      {
+        "name": "Wool Scarf",
+        "quantity": 1,
+        "originalUnitPriceSet": {
+          "shopMoney": {
+            "amount": "32.00"
+          }
+        }
+      },
+      {
+        "name": "Packing Cubes",
+        "quantity": 1,
+        "originalUnitPriceSet": {
+          "shopMoney": {
+            "amount": "12.00"
+          }
+        }
+      }
+    ]
+  },
+  "fulfillments": [
+    {
+      "displayStatus": "IN_TRANSIT",
+      "estimatedDeliveryAt": "2026-11-15T00:00:00Z",
+      "trackingInfo": [
+        {
+          "number": "TRACK00003",
+          "company": "USPS"
+        }
+      ],
+      "fulfillmentLineItems": {
+        "nodes": [
+          {
+            "quantity": 1,
+            "lineItem": {
+              "name": "Wool Scarf",
+              "originalUnitPriceSet": {
+                "shopMoney": {
+                  "amount": "32.00"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

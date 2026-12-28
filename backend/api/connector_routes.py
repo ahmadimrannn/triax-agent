@@ -4,7 +4,7 @@ import json
 import importlib
 import os
 import re
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from psycopg.types.json import Jsonb
@@ -84,6 +84,37 @@ def _validate(body: ConnectorSettings) -> None:
         if set(body.config) - {"dialect", "host", "port", "database", "row_limit", "timeout_seconds", "max_bytes", "allowed_tables", "query", "queries", "tls", "field_types", "identity_system", "identity_bindings", "cache_seconds"}:
             raise ValueError("Unknown SQL configuration")
         connector_type = SqlConnector
+    elif body.kind in {"shopify", "stripe", "hubspot", "ship24"}:
+        permitted = {"shopify": {"shop", "request_full_history"}, "stripe": set(),
+                     "hubspot": {"property_mapping", "vip_rules"}, "ship24": set()}[body.kind]
+        if set(body.config) - permitted or body.allowed_fields:
+            raise ValueError("Invalid provider settings")
+        if body.kind == "shopify":
+            from connectors.commerce_clients import validate_shop_domain
+            body.config["shop"] = validate_shop_domain(body.config.get("shop", ""))
+        if body.kind == "hubspot":
+            mapping = body.config.get("property_mapping", {})
+            if not isinstance(mapping, dict) or set(mapping) - {"plan", "vip"} or any(not isinstance(v, str) or not re.fullmatch(r"[a-zA-Z0-9_]{1,100}", v) for v in mapping.values()):
+                raise ValueError("Invalid property mapping")
+            rules = body.config.get("vip_rules", {})
+            if not isinstance(rules, dict) or set(rules) - {"vip_property", "plans", "closed_won_threshold", "currency"}:
+                raise ValueError("Invalid VIP rules")
+            if "vip_property" in rules and rules["vip_property"] is not True:
+                raise ValueError("Invalid VIP property rule")
+            plans = rules.get("plans", [])
+            if not isinstance(plans, list) or len(plans) > 50 or any(not isinstance(v, str) or not 1 <= len(v) <= 100 for v in plans):
+                raise ValueError("Invalid VIP plans")
+            if "closed_won_threshold" in rules:
+                from decimal import Decimal, InvalidOperation
+                try:
+                    threshold = Decimal(str(rules["closed_won_threshold"]))
+                    if not threshold.is_finite() or threshold < 0:
+                        raise ValueError("Invalid threshold")
+                except (InvalidOperation, ValueError):
+                    raise ValueError("Invalid threshold") from None
+            if "currency" in rules and not re.fullmatch(r"[A-Z]{3}", str(rules["currency"])):
+                raise ValueError("Invalid VIP currency")
+        return
     else:
         raise ValueError("Unknown connector kind")
     namespace = body.config.get("identity_system", "")
@@ -110,7 +141,7 @@ async def list_connectors(admin: AuthenticatedAdmin = Depends(get_current_admin)
     """List tenant settings and health without encrypted or plaintext secrets."""
     _admin(admin)
     rows = await db_pool.fetch_all(
-        """SELECT c.id, c.name, c.kind, c.config, c.allowed_fields, c.enabled,
+        """SELECT c.id, c.name, c.kind, c.config, c.allowed_fields, c.enabled, c.health, c.health_checked_at, c.has_full_history,
                   count(a.id) AS calls,
                   count(a.id) FILTER (WHERE a.status = 'success') AS successes,
                   percentile_cont(0.95) WITHIN GROUP (ORDER BY a.latency_ms) AS p95_ms,
@@ -125,7 +156,7 @@ async def list_connectors(admin: AuthenticatedAdmin = Depends(get_current_admin)
     )
     threshold = float(os.getenv("TRIAX_CONNECTOR_HEALTH_THRESHOLD", "0.95"))
     for row in rows:
-        row["healthy"] = bool(row["calls"] and row["successes"] / row["calls"] > threshold and row["circuit_state"] == "closed")
+        row["healthy"] = (row["health"] == "healthy") if row["kind"] in {"shopify", "stripe", "hubspot", "ship24"} else bool(row["calls"] and row["successes"] / row["calls"] > threshold and row["circuit_state"] == "closed")
     return {"connectors": rows, "outbound_ip": os.getenv("TRIAX_OUTBOUND_IP") or None}
 
 
@@ -148,12 +179,18 @@ async def update_connector(connector_id: UUID, request: Request, admin: Authenti
     _admin(admin)
     body = await _settings(request)
     row = await db_pool.fetch_one(
-        """UPDATE connector_configs SET name = %s, kind = %s, config = %s, allowed_fields = %s, enabled = %s
-           WHERE tenant_id = %s AND id = %s RETURNING id""",
-        (body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled, admin.tenant_id, connector_id),
+        """UPDATE connector_configs SET name = %s, kind = %s, config = %s, allowed_fields = %s, enabled = %s,
+                  health_generation = health_generation + 1
+           WHERE tenant_id = %s AND id = %s AND kind = %s
+             AND (kind <> 'shopify' OR encrypted_secret IS NULL OR config->>'shop' = %s) RETURNING id""",
+        (body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled, admin.tenant_id, connector_id,
+         body.kind, body.config.get("shop", "")),
     )
     if not row:
         raise HTTPException(status_code=404, detail="Connector not found")
+    if body.enabled and body.kind == "stripe":
+        from tools.database.jobs import enqueue_job
+        await enqueue_job(admin.tenant_id, "connector_health", f"connector-health:{connector_id}:{uuid4()}", {"connector_id": str(connector_id)})
     return {"id": row["id"]}
 
 
@@ -171,7 +208,21 @@ async def save_credentials(connector_id: UUID, request: Request, admin: Authenti
         credentials = payload.get("credentials")
         if not isinstance(credentials, dict) or not all(isinstance(key, str) and isinstance(value, str) for key, value in credentials.items()):
             raise ValueError("Invalid credentials")
+        connector = await db_pool.fetch_one("SELECT kind FROM connector_configs WHERE tenant_id = %s AND id = %s", (admin.tenant_id, connector_id))
+        if not connector:
+            raise LookupError("Connector not found")
+        if connector["kind"] == "stripe" and (set(credentials) != {"restricted_key"} or not credentials["restricted_key"].startswith("rk_")):
+            raise ValueError("A restricted Stripe key is required")
+        if connector["kind"] in {"shopify", "hubspot"}:
+            raise ValueError("OAuth credentials cannot be pasted")
+        if connector["kind"] == "ship24" and (set(credentials) != {"api_key"} or not credentials["api_key"]):
+            raise ValueError("A tracking API key is required")
         await set_secret(admin.tenant_id, connector_id, json.dumps(credentials).encode())
+        if connector["kind"] in {"stripe", "ship24"}:
+            await db_pool.execute("UPDATE connector_configs SET health = 'degraded', health_checked_at = NULL WHERE tenant_id = %s AND id = %s", (admin.tenant_id, connector_id))
+            if connector["kind"] == "stripe":
+                from tools.database.jobs import enqueue_job
+                await enqueue_job(admin.tenant_id, "connector_health", f"connector-health:{connector_id}:{uuid4()}", {"connector_id": str(connector_id)})
     except LookupError:
         raise HTTPException(status_code=404, detail="Connector not found") from None
     except (ValueError, TypeError, AttributeError):
@@ -262,3 +313,90 @@ async def list_post_approvals(admin: AuthenticatedAdmin = Depends(get_current_ad
                                     FROM connector_post_approvals WHERE tenant_id = %s
                                     ORDER BY created_at DESC LIMIT 50""", (admin.tenant_id,))
     return {"approvals": rows}
+
+
+@router.get("/{connector_id}/hubspot-properties")
+async def hubspot_properties(connector_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    from connectors.provider_tokens import access_token
+    from connectors.hubspot_clients import HubSpotReadClient
+    try:
+        token = await access_token(admin.tenant_id, connector_id, "hubspot")
+        result = await HubSpotReadClient(token).contact_properties()
+        properties = [{"name": str(p["name"])[:100], "label": str(p.get("label") or p["name"])[:120],
+                       "type": str(p.get("type") or "")[:30]}
+                      for p in result.get("results", []) if p.get("name") and not p.get("archived")]
+        return {"properties": properties[:500]}
+    except Exception:
+        raise HTTPException(status_code=503, detail="HubSpot properties unavailable") from None
+
+
+@router.get("/crm/writebacks")
+async def crm_writebacks(admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    rows = await db_pool.fetch_all("""SELECT ticket_id, connector_id, status, created_at, updated_at
+        FROM crm_writebacks WHERE tenant_id = %s AND status <> 'sent' ORDER BY updated_at DESC LIMIT 100""", (admin.tenant_id,))
+    dead = await db_pool.fetch_all("""SELECT id, job_type, failed_at, last_error FROM dead_letter_jobs
+        WHERE tenant_id = %s AND job_type = 'crm_note' ORDER BY failed_at DESC LIMIT 100""", (admin.tenant_id,))
+    return {"writebacks": rows, "dead_letters": dead}
+
+
+class CRMReconciliation(BaseModel):
+    outcome: str
+    note_id: str | None = None
+
+
+@router.post("/crm/writebacks/{ticket_id}/{connector_id}/reconcile")
+async def reconcile_crm_writeback(ticket_id: UUID, connector_id: UUID, body: CRMReconciliation,
+                                  admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    """Record an operator's verified remote result or requeue a confirmed absence."""
+    _admin(admin)
+    if body.outcome not in {"present", "absent"} or (body.outcome == "present" and not re.fullmatch(r"[0-9]{1,100}", body.note_id or "")):
+        raise HTTPException(status_code=400, detail="Invalid reconciliation")
+    async with db_pool.get_db_connection() as conn, conn.transaction():
+        result = await conn.execute("""SELECT status FROM crm_writebacks WHERE tenant_id = %s AND ticket_id = %s
+            AND connector_id = %s AND (status IN ('uncertain', 'dead_letter') OR (status = 'claimed' AND updated_at < now() - interval '10 minutes')) FOR UPDATE""", (admin.tenant_id, ticket_id, connector_id))
+        if not await result.fetchone():
+            raise HTTPException(status_code=409, detail="Writeback is not awaiting reconciliation")
+        if body.outcome == "present":
+            await conn.execute("""UPDATE crm_writebacks SET status = 'sent', note_id = %s, updated_at = now(), reconciled_by = %s, reconciled_at = now(), reconciliation = 'present'
+                WHERE tenant_id = %s AND ticket_id = %s AND connector_id = %s""", (body.note_id, admin.admin_id, admin.tenant_id, ticket_id, connector_id))
+        else:
+            result = await conn.execute("""SELECT payload FROM dead_letter_jobs WHERE tenant_id = %s AND job_type = 'crm_note'
+                AND payload->>'ticket_id' = %s AND payload->>'connector_id' = %s ORDER BY failed_at DESC LIMIT 1""",
+                (admin.tenant_id, str(ticket_id), str(connector_id)))
+            dead = await result.fetchone()
+            if not dead:
+                result = await conn.execute("""SELECT id, payload FROM jobs WHERE tenant_id = %s AND job_type = 'crm_note'
+                    AND payload->>'ticket_id' = %s AND payload->>'connector_id' = %s AND status = 'processing'
+                    AND updated_at < now() - interval '10 minutes' FOR UPDATE""", (admin.tenant_id, str(ticket_id), str(connector_id)))
+                dead = await result.fetchone()
+                if not dead:
+                    raise HTTPException(status_code=409, detail="Original note job not found or still active")
+                await conn.execute("DELETE FROM jobs WHERE tenant_id = %s AND id = %s", (admin.tenant_id, dead["id"]))
+            await conn.execute("""UPDATE crm_writebacks SET status = 'retryable', updated_at = now(), reconciled_by = %s, reconciled_at = now(), reconciliation = 'absent'
+                WHERE tenant_id = %s AND ticket_id = %s AND connector_id = %s""", (admin.admin_id, admin.tenant_id, ticket_id, connector_id))
+            await conn.execute("""INSERT INTO jobs (tenant_id, job_type, idempotency_key, payload, status, max_attempts)
+                VALUES (%s, 'crm_note', %s, %s, 'pending', 3)""", (admin.tenant_id, f"crm-reconcile:{ticket_id}:{connector_id}:{uuid4()}", Jsonb(dead["payload"])))
+    return {"ok": True}
+
+
+@router.post("/crm/dead-letters/{job_id}/retry")
+async def retry_unattempted_crm_job(job_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    """Retry only when no ambiguous write is recorded for the original job."""
+    _admin(admin)
+    async with db_pool.get_db_connection() as conn, conn.transaction():
+        result = await conn.execute("""SELECT payload FROM dead_letter_jobs WHERE tenant_id = %s AND id = %s
+            AND job_type = 'crm_note' FOR UPDATE""", (admin.tenant_id, job_id))
+        dead = await result.fetchone()
+        if not dead:
+            raise HTTPException(status_code=404, detail="Dead letter not found")
+        payload = dead["payload"]
+        result = await conn.execute("""SELECT status FROM crm_writebacks WHERE tenant_id = %s AND ticket_id = %s
+            AND connector_id = %s FOR UPDATE""", (admin.tenant_id, payload.get("ticket_id"), payload.get("connector_id")))
+        claim = await result.fetchone()
+        if claim and claim["status"] != "retryable":
+            raise HTTPException(status_code=409, detail="Reconcile the writeback before retrying")
+        await conn.execute("""INSERT INTO jobs (tenant_id, job_type, idempotency_key, payload, status, max_attempts)
+            VALUES (%s, 'crm_note', %s, %s, 'pending', 3)""", (admin.tenant_id, f"crm-retry:{job_id}:{uuid4()}", Jsonb(payload)))
+    return {"ok": True}

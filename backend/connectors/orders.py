@@ -1,6 +1,7 @@
 """Normalized order records and pure provider response mappers."""
 from typing import Literal
 from decimal import Decimal
+from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 
 UNKNOWN = "unknown"
@@ -16,11 +17,14 @@ class Shipment(BaseModel):
     carrier: str = UNKNOWN
     status: str = UNKNOWN
     estimated_arrival: str = UNKNOWN
+    tracking_age_seconds: int | Literal["unknown"] = UNKNOWN
+    tracking_stale: bool = False
+    late: bool | Literal["unknown"] = UNKNOWN
 
 class Order(BaseModel):
     order_id: str = UNKNOWN
     placed_at: str = UNKNOWN
-    items: list[OrderItem] = Field(default_factory=list)
+    items: list[OrderItem] | Literal["unknown"] = UNKNOWN
     totals: str = UNKNOWN
     currency: str = UNKNOWN
     discounts: str = UNKNOWN
@@ -29,6 +33,7 @@ class Order(BaseModel):
     shipments: list[Shipment] = Field(default_factory=list)
     masked_shipping_address: str = UNKNOWN
     refund_status: str = UNKNOWN
+    dispute_status: str = UNKNOWN
     source: dict[str, str] = Field(default_factory=dict)
 
 
@@ -59,11 +64,14 @@ def map_shopify(raw: dict) -> Order:
                 estimated_arrival=_text(f.get("estimated_delivery_at"))))
     financial = _text(raw.get("financial_status"))
     values = dict(order_id=_text(raw.get("name") or raw.get("id")), placed_at=_text(raw.get("created_at")),
-        items=[_item(i) for i in raw.get("line_items", []) if isinstance(i, dict)], totals=_text(raw.get("total_price")),
+        items=[_item(i) for i in raw.get("line_items", []) if isinstance(i, dict)] if isinstance(raw.get("line_items"), list) else UNKNOWN, totals=_text(raw.get("total_price")),
         currency=_text(raw.get("currency")), discounts=_text(raw.get("total_discounts")), payment_status=financial,
         fulfilment_status=fulfilment, shipments=shipments, masked_shipping_address=masked,
-        refund_status=financial if financial in {"refunded", "partially_refunded"} else ("none" if financial != UNKNOWN else UNKNOWN))
-    values["source"] = {key: "shopify" for key, value in values.items() if value != UNKNOWN and value != []}
+        refund_status=financial if financial in {"refunded", "partially_refunded"} else ("none" if financial != UNKNOWN else UNKNOWN),
+        dispute_status="disputed" if raw.get("disputes") else "none" if "disputes" in raw else UNKNOWN)
+    values["source"] = {key: ("shopify" if key in values and values[key] != UNKNOWN else UNKNOWN) for key in Order.model_fields if key != "source"}
+    if "fulfillments" not in raw:
+        values["source"]["shipments"] = UNKNOWN
     return Order(**values)
 
 
@@ -74,10 +82,17 @@ def map_stripe(raw: dict) -> Order:
     # Stripe amounts use the smallest currency unit; unsupported currencies stay unknown.
     exponent = 0 if currency in {"bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf"} else (2 if currency in {"usd", "eur", "gbp", "cad", "aud", "nzd", "chf"} else None)
     total = str(Decimal(amount).scaleb(-exponent)) if isinstance(amount, int) and not isinstance(amount, bool) and exponent is not None else UNKNOWN
-    values = dict(order_id=_text(raw.get("id")), placed_at=_text(raw.get("created")), totals=total,
-        currency=_text(raw.get("currency")), payment_status=_text(raw.get("status")),
-        refund_status="refunded" if raw.get("refunded") is True else ("none" if raw.get("refunded") is False else UNKNOWN))
-    values["source"] = {key: "stripe" for key, value in values.items() if value != UNKNOWN}
+    created = raw.get("created")
+    try:
+        placed = datetime.fromtimestamp(created, tz=timezone.utc).isoformat() if isinstance(created, int) else UNKNOWN
+    except (OverflowError, OSError, ValueError):
+        placed = UNKNOWN
+    refunded_amount = raw.get("amount_refunded")
+    refund = "refunded" if raw.get("refunded") is True else ("partially_refunded" if isinstance(refunded_amount, int) and refunded_amount > 0 else ("none" if raw.get("refunded") is False and refunded_amount == 0 else UNKNOWN))
+    values = dict(order_id=_text(raw.get("id")), placed_at=placed, totals=total,
+        currency=_text(raw.get("currency")), payment_status="disputed" if raw.get("disputed") is True else _text(raw.get("status")),
+        refund_status=refund, dispute_status="disputed" if raw.get("disputed") is True else "none" if raw.get("disputed") is False else UNKNOWN)
+    values["source"] = {key: ("stripe" if key in values and values[key] != UNKNOWN else UNKNOWN) for key in Order.model_fields if key != "source"}
     return Order(**values)
 
 
@@ -91,14 +106,25 @@ def map_shopify_graphql(raw: dict) -> Order:
         items.append(_item({"name": item.get("name"), "quantity": item.get("quantity"), "price": price}))
     shipments = []
     for f in raw.get("fulfillments") or []:
+        shipment_items = []
+        for entry in (f.get("fulfillmentLineItems") or {}).get("nodes", []):
+            line = entry.get("lineItem") or {}
+            price = ((line.get("originalUnitPriceSet") or {}).get("shopMoney") or {}).get("amount")
+            shipment_items.append(_item({"name": line.get("name"), "quantity": entry.get("quantity"), "price": price}))
         for tracking in f.get("trackingInfo") or [{}]:
-            shipments.append(Shipment(tracking_number=_text(tracking.get("number")),
-                                      carrier=_text(tracking.get("company")), status=_text(f.get("status"))))
+            shipments.append(Shipment(items=shipment_items, tracking_number=_text(tracking.get("number")),
+                                      carrier=_text(tracking.get("company")), status=_text(f.get("displayStatus")),
+                                      estimated_arrival=_text(f.get("estimatedDeliveryAt"))))
     financial = _text(raw.get("displayFinancialStatus")).lower()
-    values = dict(order_id=_text(raw.get("name")), placed_at=_text(raw.get("createdAt")), items=items,
+    address = raw.get("shippingAddress") or {}
+    masked = ", ".join(_text(address.get(k)) for k in ("city", "province", "country") if address.get(k)) or UNKNOWN
+    values = dict(order_id=_text(raw.get("name")), placed_at=_text(raw.get("createdAt")), items=items if isinstance(raw.get("lineItems"), dict) else UNKNOWN,
                   totals=_text(money("totalPriceSet")), currency=_text(raw.get("currencyCode")),
                   discounts=_text(money("totalDiscountsSet")), payment_status=financial,
-                  fulfilment_status=fulfilment, shipments=shipments,
-                  refund_status=financial if financial in {"refunded", "partially_refunded"} else ("none" if financial != UNKNOWN else UNKNOWN))
-    values["source"] = {key: "shopify" for key, value in values.items() if value != UNKNOWN and value != []}
+                  fulfilment_status=fulfilment, shipments=shipments, masked_shipping_address=masked,
+                  refund_status=financial if financial in {"refunded", "partially_refunded"} else ("none" if financial != UNKNOWN else UNKNOWN),
+        dispute_status="disputed" if raw.get("disputes") else "none" if "disputes" in raw else UNKNOWN)
+    values["source"] = {key: ("shopify" if key in values and values[key] != UNKNOWN else UNKNOWN) for key in Order.model_fields if key != "source"}
+    if "fulfillments" not in raw:
+        values["source"]["shipments"] = UNKNOWN
     return Order(**values)

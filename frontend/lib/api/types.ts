@@ -60,6 +60,7 @@ export interface ReviewQueueTicket {
   ticket_id: string;
   ticket_body: string;
   ticket_source: string | null;
+  connector_hold_reason?: string | null;
   sender?: string | null;
   subject?: string | null;
   source_meta?: SlackSourceMeta | null;
@@ -173,6 +174,9 @@ export interface TicketDetailResponse {
     customer_id?: string | null;
     identity_level?: "verified" | "unverified";
     identity_reason?: string | null;
+    connector_hold_reason?: string | null;
+    order_snapshot?: { order_id: string; placed_at: string; totals: string; currency: string; payment_status: string; fulfilment_status: string; refund_status: string; items: { name: string; quantity: number | string; unit_price: string }[] | "unknown"; shipments: { tracking_number: string; carrier: string; status: string; estimated_arrival: string; tracking_age_seconds: number | string; tracking_stale: boolean; late: boolean | string }[] }[] | null;
+    crm_context?: { status?: string; lifecycle?: string; plan?: string; vip_status?: string; vip_reasons?: string[]; company?: string; owner?: string; last_activity?: string; open_deals?: { name: string; amount: string; stage: string }[] } | null;
     external_id?: string | null;
     thread_ref?: string | null;
     thread_id?: string | null;

@@ -19,6 +19,10 @@ async def inbound_admission_node(state):
         "tenant_config": config.model_dump(),
         "turn_id": turn_id,
         "turn_revision": revision,
+        "human_review_reason": "",
+        "commerce": {},
+        "order_prompt_allowed": False,
+        "crm_contact": {},
     }
     if proceed and turn_id:
         history = await load_recent_messages(ticket_id, state["tenant_id"], turn_id, revision)

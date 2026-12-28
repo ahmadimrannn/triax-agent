@@ -27,7 +27,7 @@ async def context_node(state: dict) -> dict:
         configs = await db_pool.fetch_all(
             """SELECT c.id, c.kind, c.config, c.encrypted_secret, c.allowed_fields, k.encrypted_key
                FROM connector_configs c LEFT JOIN connector_tenant_keys k ON k.tenant_id = c.tenant_id
-               WHERE c.tenant_id = %s AND c.enabled ORDER BY c.id""", (tenant_id,),
+               WHERE c.tenant_id = %s AND c.enabled AND c.kind IN ('rest', 'sql') ORDER BY c.id""", (tenant_id,),
         )
         if not configs:
             return {"connector_context": {}, "connector_holds": []}

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiClient, type ConnectorInfo, type ConnectorSettings } from "@/lib/api/client";
+import { CommerceConnectors } from "@/components/dashboard/commerce-connectors";
 
 const restExample = JSON.stringify({ base_url: "https://api.example.com", auth: { type: "bearer" }, endpoint: { method: "GET", path: "/orders?email={{customer.email}}" }, mapping: { status: { path: "$.status", type: "string" } } }, null, 2);
 const sqlExample = JSON.stringify({ dialect: "postgres", host: "db.example.com", port: 5432, database: "orders", allowed_tables: [{ schema: "public", table: "orders" }], query: "SELECT orders.status FROM public.orders WHERE orders.email = :email", field_types: { status: "string" }, row_limit: 100 }, null, 2);
@@ -100,6 +101,7 @@ export default function ConnectorsPage() {
     } catch { setError("Configuration JSON is invalid."); }
   };
   const edit = (item: ConnectorInfo) => {
+    if (item.kind !== "rest" && item.kind !== "sql") return;
     setId(item.id); setName(item.name); setKind(item.kind); setConfiguration(JSON.stringify(item.config, null, 2));
     const named = (item.config[item.kind === "rest" ? "endpoints" : "queries"] || {}) as Record<string, Record<string, unknown>>;
     const available = Object.keys(named).length ? Object.entries(named).flatMap(([name, operation]) => Object.keys((operation[item.kind === "rest" ? "mapping" : "field_types"] || {}) as object).map((field) => `${name}.${item.kind === "sql" ? "rows." : ""}${field}`)) : item.kind === "rest" ? Object.keys((item.config.mapping || {}) as object) : Object.keys((item.config.field_types || {}) as object).map((field) => `rows.${field}`);
@@ -180,7 +182,7 @@ export default function ConnectorsPage() {
       {data.isPending && <p>Loading connectors...</p>}
       {data.isError && <p role="alert">Could not load connectors.</p>}
       {data.data?.connectors.length === 0 && <p>No connectors yet. Add one below.</p>}
-      {data.data?.connectors.map((item) => <div key={item.id} className="space-y-2 rounded-md border p-3">
+      {data.data?.connectors.filter((item) => item.kind === "rest" || item.kind === "sql").map((item) => <div key={item.id} className="space-y-2 rounded-md border p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><strong>{item.name}</strong><Button variant="outline" onClick={() => edit(item)}>Edit</Button></div>
         <p className="text-sm">{item.kind.toUpperCase()} · {item.healthy ? "Healthy" : "Needs attention"} · Circuit {item.circuit_state}</p>
         <p className="break-words text-sm text-muted-foreground">Success: {item.successes}/{item.calls} · p95: {item.p95_ms === null ? "No calls" : `${item.p95_ms.toFixed(1)} ms`} · Last call: {item.last_call || "Never"} · Last error: {item.last_error || "None"}</p>
@@ -189,6 +191,7 @@ export default function ConnectorsPage() {
       {postApprovals.isError && <p role="alert" className="text-sm text-destructive">Could not load POST approval history.</p>}
       {(postApprovals.data?.approvals || []).filter((item) => item.status === "claimed" || item.status === "uncertain").map((item) => <div className="rounded-md border p-3 text-sm" key={item.id}>POST {item.operation || "default"} for ticket {item.ticket_id}: {item.status}. Check the external system before another attempt.</div>)}
     </CardContent></Card>
+    <CommerceConnectors connectors={data.data?.connectors || []} refresh={() => { void refresh(); }} />
     <Card><CardHeader><CardTitle>{id ? "Edit connector" : "Add connector"}</CardTitle></CardHeader><CardContent className="space-y-3">
       <Input aria-label="Connector name" placeholder="Connector name" value={name} onChange={(event) => setName(event.target.value)} />
       <label className="block text-sm">Connector type <select className="ml-2 rounded-md border bg-background p-2" value={kind} onChange={(event) => { const next = event.target.value as "rest" | "sql"; setKind(next); setActiveOperation(""); setConfiguration(next === "rest" ? restExample : sqlExample); setFieldNames(next === "rest" ? "status" : "rows.status"); setAllowed([]); setBodyInvalid(false); }}><option value="rest">REST</option><option value="sql">SQL</option></select></label>

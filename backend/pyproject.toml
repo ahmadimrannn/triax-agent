@@ -43,6 +43,7 @@ dependencies = [
 testpaths = ["tests"]
 markers = [
     "live_llm: tests that call live Gemini APIs",
+    "live: tests that contact external provider sandboxes",
 ]
-addopts = "-m 'not live_llm'"
+addopts = "-m 'not live_llm and not live'"
 asyncio_default_fixture_loop_scope = "function"

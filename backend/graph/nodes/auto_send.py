@@ -97,9 +97,11 @@ async def auto_send_node(state: AgentState):
             return {"outbound_blocked": "missing_send_state", "outbound_sent": False}
 
         turn_id = state.get("turn_id")
+        commerce = state.get("commerce") if any(d.get("grounding_type") == "connector_data" for d in (state.get("draft_results") or [])) else None
         if turn_id:
             blocked = await reserve_turn_send(
                 ticket_id, tenant_id, turn_id, state["turn_revision"], reply_text, fingerprints[0],
+                **({"commerce": commerce} if commerce else {}),
                 route={
                     "source": source,
                     "source_integration_id": str(source_integration_id) if source_integration_id else None,
@@ -114,6 +116,7 @@ async def auto_send_node(state: AgentState):
                     "mailbox_account": ticket.safety_context.get("account"),
                     "clarification_field": state.get("clarification_field"),
                     "human_review_reason": state.get("human_review_reason"),
+                    "commerce": commerce,
                     "final_ticket_status": state.get("final_ticket_status"),
                     "language": state.get("language"),
                     "evidence_chunk_ids": [str(chunk.get("chunk_id"))
@@ -122,7 +125,7 @@ async def auto_send_node(state: AgentState):
                 },
             )
         else:
-            blocked = await reserve_outbound(ticket_id, tenant_id, reply_text, fingerprints[0])
+            blocked = await reserve_outbound(ticket_id, tenant_id, reply_text, fingerprints[0], **({"commerce": commerce} if commerce else {}))
         if blocked:
             if blocked not in {"send_claim_unavailable", "stale_turn"}:
                 if turn_id:
@@ -157,6 +160,14 @@ async def auto_send_node(state: AgentState):
             await log_outbound_send(ticket_id=ticket_id, source=source, message_id=message_id)
             await update_ticket_send_claim_status(ticket_id, tenant_id, "sent")
             await mark_ticket_send_recovered(ticket_id, tenant_id)
+            crm = state.get("crm_contact") or {}
+            if crm.get("contact_id") and crm.get("connector_id"):
+                try:
+                    from tools.database.jobs import enqueue_job
+                    await enqueue_job(tenant_id, "crm_note", f"crm-note:{ticket_id}:{crm['connector_id']}",
+                                      {"ticket_id": str(ticket_id), "outcome": "human-approved" if state.get("human_review_reason") else "auto-answered", "connector_id": crm["connector_id"], "connector_generation": crm["connector_generation"], "contact_id": crm["contact_id"]})
+                except Exception:
+                    logger.error("Could not queue CRM note | ticket_id=%s", ticket_id)
         logger.info("Sent reply | ticket_id=%s source=%s message_id=%s", ticket_id, source, message_id)
         return {"outbound_sent": True, "auto_send_reason": "Reply sent."}
 

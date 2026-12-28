@@ -213,6 +213,7 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             p.reviewer_note,
             t.body AS ticket_body,
             t.source AS ticket_source,
+            t.connector_hold_reason,
             t.sender,
             t.subject,
             t.source_meta,
@@ -299,6 +300,7 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
                 "ticket_id": tid_str,
                 "ticket_body": row["ticket_body"],
                 "ticket_source": row.get("ticket_source"),
+                "connector_hold_reason": row.get("connector_hold_reason"),
                 "sender": row.get("sender"),
                 "subject": row.get("subject"),
                 "source_meta": source_meta,
@@ -460,7 +462,7 @@ async def list_dashboard_tickets(
             SELECT id, body, category, urgency, status, source, sender, subject, last_error, created_at
             FROM tickets
             WHERE tenant_id = %s
-              AND status IN ('needs_human_reply', 'partially_resolved', 'failed', 'send_failed')
+              AND status IN ('needs_human_reply', 'partially_resolved', 'failed', 'send_failed', 'held_connector')
             ORDER BY created_at DESC
             LIMIT %s
             """,
@@ -731,6 +733,7 @@ async def get_dashboard_ticket_detail(
         SELECT t.id, t.tenant_id, t.body, t.category, t.urgency, t.status, t.source, t.external_id,
                t.thread_ref, t.thread_id, t.sender, t.subject, t.intake_safety, t.created_at, t.last_error,
                t.previous_ticket_id, t.customer_id, t.identity_level, t.identity_reason,
+               t.connector_hold_reason, t.order_snapshot, t.crm_context,
                v.status AS turn_status, v.pending_question
         FROM tickets t LEFT JOIN conversation_turns v ON v.ticket_id = t.id AND v.id = t.active_turn_id
         WHERE t.id = %s AND t.tenant_id = %s
@@ -794,13 +797,19 @@ async def mark_dashboard_ticket_handled(
     ticket_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin),
 ):
     row = await db_pool.fetch_one(
-        """UPDATE tickets SET status = 'resolved', resolved_at = clock_timestamp(),
-               intake_safety = intake_safety || jsonb_build_object(
-                   'handled_at', now(), 'handled_by', %s::text)
-           WHERE id = %s AND tenant_id = %s
-             AND status IN ('needs_human_reply', 'send_failed')
-             AND (intake_safety->>'disposition' = 'manual_review' OR intake_safety ? 'send_reasons')
-           RETURNING id""",
+        """WITH handled AS (
+            UPDATE tickets SET status = 'resolved', resolved_at = clock_timestamp(),
+                intake_safety = intake_safety || jsonb_build_object('handled_at', now(), 'handled_by', %s::text)
+            WHERE id = %s AND tenant_id = %s AND status IN ('needs_human_reply', 'send_failed')
+                AND (intake_safety->>'disposition' = 'manual_review' OR intake_safety ? 'send_reasons')
+            RETURNING id, tenant_id, crm_context, intake_safety
+        ), queued AS (
+            INSERT INTO jobs (tenant_id, job_type, idempotency_key, payload, status, max_attempts)
+            SELECT tenant_id, 'crm_note', 'crm-note:' || id::text || ':' || (crm_context->>'connector_id'),
+                jsonb_build_object('ticket_id', id, 'outcome', CASE WHEN intake_safety->'reasons' ? 'escalation_keyword' THEN 'escalated' ELSE 'human-approved' END, 'connector_id', crm_context->>'connector_id', 'connector_generation', crm_context->'connector_generation', 'contact_id', crm_context->>'contact_id'), 'pending', 3 FROM handled
+            WHERE crm_context->>'connector_id' IS NOT NULL AND crm_context->>'contact_id' IS NOT NULL
+            ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id
+        ) SELECT id FROM handled""",
         (str(admin.email), ticket_id, admin.tenant_id),
     )
     if not row:
@@ -1041,11 +1050,27 @@ async def delete_dashboard_ticket(
 ):
     """GDPR/retention delete for a single ticket strictly scoped to admin.tenant_id."""
     row = await db_pool.fetch_one(
-        "SELECT id FROM tickets WHERE id = %s AND tenant_id = %s",
+        "SELECT id, thread_id FROM tickets WHERE id = %s AND tenant_id = %s",
         (ticket_id, admin.tenant_id),
     )
     if not row:
         raise HTTPException(status_code=404, detail="Ticket not found for your tenant.")
+
+    # Checkpoints also contain the bounded context used to draft this ticket.
+    turns = await db_pool.fetch_all("SELECT checkpoint_thread_id FROM conversation_turns WHERE ticket_id = %s", (ticket_id,))
+    threads = {str(value) for value in [row.get("thread_id"), *(turn.get("checkpoint_thread_id") for turn in turns)] if value}
+    for thread in threads:
+        shared = await db_pool.fetch_one("""SELECT 1 FROM tickets t WHERE t.id <> %s AND t.thread_id = %s
+            UNION ALL SELECT 1 FROM conversation_turns v WHERE v.ticket_id <> %s AND v.checkpoint_thread_id = %s LIMIT 1""",
+            (ticket_id, thread, ticket_id, thread))
+        if shared:
+            raise HTTPException(status_code=409, detail="Ticket checkpoint is shared; operator cleanup required.")
+    if threads and db_pool.checkpointer is None:
+        raise HTTPException(status_code=503, detail="Ticket checkpoint deletion unavailable.")
+    for thread in threads:
+        await db_pool.checkpointer.adelete_thread(thread)
+    await db_pool.execute("DELETE FROM jobs WHERE tenant_id = %s AND payload->>'ticket_id' = %s AND job_type IN ('crm_note', 'connector_recover') AND status <> 'processing'", (admin.tenant_id, str(ticket_id)))
+    await db_pool.execute("DELETE FROM dead_letter_jobs WHERE tenant_id = %s AND payload->>'ticket_id' = %s AND job_type IN ('crm_note', 'connector_recover')", (admin.tenant_id, str(ticket_id)))
 
     await db_pool.execute(
         "DELETE FROM outbound_log WHERE ticket_id = %s AND ticket_id IN (SELECT id FROM tickets WHERE tenant_id = %s)",

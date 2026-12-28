@@ -11,6 +11,8 @@ from dotenv import load_dotenv
 from googleapiclient.errors import HttpError
 from google.auth.exceptions import RefreshError
 
+from connectors.crm_worker import process_crm_note, UncertainCRMWrite
+from connectors.provider_health import queue_health_checks, health_check, recover_ticket
 from graph.graph_builder import build_graph
 from graph.graph_executor import execute_graph, execute_normalized_ticket
 from integrations.gmail.poller import GmailNeedsReauthError, poll_once
@@ -229,6 +231,12 @@ async def process_one_job(graph, job: dict) -> None:
                 tenant_id=tenant_id,
                 thread_id=payload.get("thread_id"),
             )
+        elif job_type == "connector_health":
+            await health_check(tenant_id, UUID(payload["connector_id"]))
+        elif job_type == "connector_recover":
+            await recover_ticket(graph, tenant_id, payload)
+        elif job_type == "crm_note":
+            await process_crm_note(tenant_id, payload)
         elif job_type == "gmail_poll":
             await poll_once(tenant_id=tenant_id, graph=graph)
         elif job_type == "slack_message":
@@ -239,6 +247,8 @@ async def process_one_job(graph, job: dict) -> None:
             raise ValueError(f"Unknown job_type: {job_type}")
 
         await mark_job_done(job_id, tenant_id)
+    except UncertainCRMWrite as exc:
+        await dead_letter_job(job_id, tenant_id, str(exc))
     except SlackRateLimited as exc:
         logger.warning(
             "Slack rate limited; requeueing job without burning an attempt | job_id=%s tenant_id=%s retry_after=%s",
@@ -266,7 +276,11 @@ async def process_one_job(graph, job: dict) -> None:
             await fail_or_dead_letter_job(job_id, tenant_id, f"{type(exc).__name__}: {exc}")
     except Exception as exc:
         logger.exception("Job failed | job_id=%s tenant_id=%s job_type=%s", job_id, tenant_id, job_type)
-        await fail_or_dead_letter_job(job_id, tenant_id, f"{type(exc).__name__}: {exc}")
+        outcome = await fail_or_dead_letter_job(job_id, tenant_id, f"{type(exc).__name__}: {exc}")
+        if job_type == "crm_note" and outcome == "dead_letter":
+            await db_pool.execute("""UPDATE crm_writebacks SET status = 'dead_letter', updated_at = now()
+                WHERE tenant_id = %s AND ticket_id = %s AND connector_id = %s AND status = 'retryable'""",
+                (tenant_id, payload.get("ticket_id"), payload.get("connector_id")))
 
 
 async def _active_gmail_tenants() -> list[UUID]:
@@ -285,6 +299,7 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
     graph = build_graph()
     last_gmail_poll = 0.0
     last_safety_prune = 0.0
+    last_connector_check = 0.0
 
     socket_task = None
     try:
@@ -310,6 +325,12 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
                     await prune_inactive_buckets()
                 except Exception:
                     logger.exception("Inbound safety bucket cleanup failed")
+            if now - last_connector_check >= 3600:
+                last_connector_check = now
+                try:
+                    await queue_health_checks()
+                except Exception:
+                    logger.exception("Connector health scheduling failed")
             job = await claim_next_job()
             if job:
                 await process_one_job(graph, job)

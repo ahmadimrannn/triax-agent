@@ -25,16 +25,34 @@ async def confidence_gate_node(state: AgentState):
         assembled, _ = assemble_ticket_reply(issues, proposals, decisions, state.get("tenant_config"),
                                              language=language, violations=style_reasons, fingerprints=fingerprints,
                                              evidence=retrieved_evidence(state), name=customer_name(state.get("sender")))
-    result = gate_node(state)
+    commerce_local = state.get("commerce") or {}
+    if commerce_local:
+        try:
+            from connectors.order_snapshot import load_order_snapshot
+            orders = await load_order_snapshot(state)
+            commerce_local = {**commerce_local, "order": orders[0].model_dump(mode="json")} if len(orders) == 1 else {}
+        except Exception:
+            commerce_local = {}
+    result = gate_node({**state, "commerce": commerce_local})
     decision = result["gate_decision"]
     connector_reasons = list(state.get("connector_holds") or [])
     # A connected CRM with an indeterminate VIP classification is never auto-sent.
     crm_vip = state.get("crm_vip")
     if isinstance(crm_vip, dict) and crm_vip.get("connected") and crm_vip.get("status") not in {"yes", "no"}:
         connector_reasons.append("vip_requires_review")
-    if state.get("connector_context"):
-        # Fact verification is a later phase, so connector-informed replies require review.
+    commerce_draft = bool(len(drafts) == 1 and drafts[0].get("grounding_type") == "connector_data" and state.get("commerce"))
+    generic_connector_data = set((state.get("connector_context") or {}).keys()) - {"orders", "crm"}
+    if state.get("connector_context") and (not commerce_draft or generic_connector_data):
         connector_reasons.append("connector_facts_require_review")
+    if commerce_draft:
+        try:
+            from connectors.orders import Order
+            from connectors.commerce_rules import draft_facts_supported
+            order = Order.model_validate(commerce_local["order"])
+            if not assembled or not draft_facts_supported(assembled, order):
+                connector_reasons.append("connector_facts_unverified")
+        except Exception:
+            connector_reasons.append("connector_facts_unverified")
     if connector_reasons:
         decision = {**decision, "route": "human_review", "reasons": [*decision.get("reasons", []), *connector_reasons]}
         result = {"gate_decision": decision}

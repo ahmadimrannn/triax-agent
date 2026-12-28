@@ -20,12 +20,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/lib/api/client";
 import { useReviewQueue, useUsage } from "@/lib/api/queries";
 import { formatCurrency, formatRelativeTime } from "@/lib/format";
 
 export default function OverviewPage() {
   const usage = useUsage();
   const queue = useReviewQueue();
+  const connectors = useQuery({ queryKey: ["connectors"], queryFn: apiClient.listConnectors });
+  const unhealthy = (connectors.data?.connectors || []).filter((item) => item.enabled && item.health === "unhealthy" && !["rest", "sql"].includes(item.kind));
 
   const pendingItems = queue.data?.items ?? [];
   const topAttention = [...pendingItems]
@@ -54,6 +58,8 @@ export default function OverviewPage() {
           </>
         }
       />
+
+      {unhealthy.length > 0 && <div role="alert" className="rounded-lg border p-3 text-sm">Connector needs attention: {unhealthy.map((item) => item.name).join(", ")}. <Link className="underline" href="/dashboard/connectors">Review connections</Link></div>}
 
       {usage.isError && (
         <ErrorState

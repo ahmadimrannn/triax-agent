@@ -42,33 +42,42 @@ class ShopifyReadClient:
             raise ValueError("Shopify query failed")
         return result["data"]
 
+    async def health(self):
+        return await self._query("query { shop { id } }", {})
+
     async def find_customers(self, email: str):
         if not re.fullmatch(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+", email):
             raise ValueError("Invalid customer email")
-        return await self._query("query($q: String!) { customers(first: 2, query: $q) { nodes { id email } } }",
-                                 {"q": "email:" + email})
+        return await self._query("query($q: String!) { customers(first: 2, query: $q) { nodes { id defaultEmailAddress { emailAddress } } } }",
+                                 {"q": 'email:"' + email + '"'})
 
     async def orders_for_customer(self, customer_id: str):
         if not re.fullmatch(r"gid://shopify/Customer/[0-9]+", customer_id):
             raise ValueError("Invalid customer identifier")
-        query = """query($id: ID!) { customer(id: $id) { email orders(first: 10, reverse: true) {
-          nodes { id name createdAt displayFinancialStatus displayFulfillmentStatus currencyCode
+        query = """query($id: ID!) { customer(id: $id) { defaultEmailAddress { emailAddress } orders(first: 10, reverse: true) {
+          nodes { id name email createdAt disputes { id } shippingAddress { city province country } displayFinancialStatus displayFulfillmentStatus currencyCode
             totalPriceSet { shopMoney { amount currencyCode } }
             totalDiscountsSet { shopMoney { amount currencyCode } }
             lineItems(first: 50) { nodes { name quantity originalUnitPriceSet { shopMoney { amount } } } }
-            fulfillments { status trackingInfo { number company } }
+            fulfillments { displayStatus estimatedDeliveryAt trackingInfo(first: 10) { number company } fulfillmentLineItems(first: 20) { nodes { quantity lineItem { name originalUnitPriceSet { shopMoney { amount } } } } } }
+            transactions(first: 10) { paymentId }
           } } } }"""
         return await self._query(query, {"id": customer_id})
 
 
 
 class StripeReadClient:
-    ALLOWED_RESOURCES = frozenset({"charges", "payment_intents", "refunds", "subscriptions", "invoices"})
+    ALLOWED_RESOURCES = frozenset({"customers", "charges", "payment_intents", "refunds", "subscriptions", "invoices"})
 
     def __init__(self, restricted_key: str):
         if not restricted_key.startswith("rk_"):
             raise ValueError("A Stripe restricted key is required")
         self._key = restricted_key
+
+    async def health(self):
+        async with aiohttp.ClientSession(trust_env=False) as session:
+            async with session.get("https://api.stripe.com/v1/balance", auth=aiohttp.BasicAuth(self._key, ""), allow_redirects=False) as response:
+                return await _json(response)
 
     async def get(self, resource: str, identifier: str):
         if resource not in self.ALLOWED_RESOURCES or not re.fullmatch(r"[A-Za-z0-9_]+", identifier):
@@ -76,4 +85,16 @@ class StripeReadClient:
         url = f"https://api.stripe.com/v1/{resource}/{quote(identifier, safe='')}"
         async with aiohttp.ClientSession(trust_env=False) as session:
             async with session.get(url, auth=aiohttp.BasicAuth(self._key, ""), allow_redirects=False) as response:
+                return await _json(response)
+
+    async def list_for_customer(self, resource: str, *, customer: str | None = None, email: str | None = None):
+        if resource == "customers" and email and not customer:
+            params = {"email": email, "limit": 10}
+        elif resource == "charges" and customer and re.fullmatch(r"cus_[A-Za-z0-9]+", customer) and not email:
+            params = {"customer": customer, "limit": 10}
+        else:
+            raise ValueError("Invalid customer lookup")
+        async with aiohttp.ClientSession(trust_env=False) as session:
+            async with session.get(f"https://api.stripe.com/v1/{resource}", params=params,
+                                   auth=aiohttp.BasicAuth(self._key, ""), allow_redirects=False) as response:
                 return await _json(response)

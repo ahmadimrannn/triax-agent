@@ -9,11 +9,31 @@ from langgraph.types import Command
 from config.langfuse_config.handler import langfuse_handler
 from integrations.base import NormalizedTicket
 from integrations.auth_failure import OutboundAuthenticationFailure
+from tools import db_pool
 from tools.database.conversations import fail_turn
 from tools.database.ticket_actions import mark_ticket_failed
 from utils.safety import redact_pii
 
 logger = logging.getLogger(__name__)
+
+
+async def _safe_trace_callbacks(tenant_id):
+    """Do not export provider facts until trace masking is proven end to end."""
+    if not tenant_id or db_pool.pool is None:
+        return []
+    try:
+        connected = await db_pool.fetch_one("""SELECT 1 FROM connector_configs WHERE tenant_id = %s AND enabled
+            AND kind IN ('shopify', 'stripe', 'hubspot', 'ship24') LIMIT 1""", (tenant_id,))
+        return [] if connected else [langfuse_handler]
+    except Exception:
+        return []
+
+
+async def _resume_trace_callbacks(thread_id):
+    # A saved checkpoint can contain earlier provider-informed drafts even if
+    # the provider was disabled after the checkpoint was created.
+    return []
+
 
 
 async def execute_graph(
@@ -77,11 +97,13 @@ async def execute_graph(
             provider_timestamp=delivery.provider_timestamp,
         )
 
+    trace_callbacks = await _safe_trace_callbacks(tenant_id)
+    initial_state["provider_context_allowed"] = not bool(trace_callbacks)
     config = {
         "configurable": {
             "thread_id": active_thread_id,
         },
-        "callbacks": [langfuse_handler],
+        "callbacks": trace_callbacks,
         "metadata": {
             "langfuse_tags": [f"tenant:{tenant_id}", f"source:{source or 'api'}"],
             "tenant_id": str(tenant_id),
@@ -201,7 +223,7 @@ async def resume_graph(
     """Resume a paused HITL graph checkpoint via Command(resume=...)."""
     config = {
         "configurable": {"thread_id": thread_id},
-        "callbacks": [langfuse_handler],
+        "callbacks": await _resume_trace_callbacks(thread_id),
     }
     payload: dict[str, Any] = {"action": action, "reviewer": reviewer}
     if edited_text is not None:

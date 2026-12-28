@@ -1,0 +1,195 @@
+"""Seed test-only Shopify and Stripe data. Never run with production credentials.
+
+The provider connectors remain read-only; this explicit developer utility requires
+separate write credentials. Run with --execute only against a disposable dev store.
+"""
+import argparse
+import base64
+import json
+import os
+import sys
+import time
+from decimal import Decimal
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from connectors.commerce_clients import validate_shop_domain
+
+SHOP_QUERY = "query { shop { plan { partnerDevelopment } } locations(first: 1) { nodes { id } } }"
+SEARCH = "query($q: String!) { orders(first: 2, query: $q) { nodes { id name } } }"
+CREATE = """mutation($order: OrderCreateOrderInput!, $options: OrderCreateOptionsInput) {
+ orderCreate(order: $order, options: $options) { order { id name } userErrors { field message } } }"""
+PARTIAL_QUERY = """query($id: ID!) { order(id: $id) { displayFulfillmentStatus
+ fulfillmentOrders(first: 10) { nodes { id lineItems(first: 20) { nodes { id remainingQuantity } } } } } }"""
+FULFILL = """mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) {
+ fulfillment { id } userErrors { field message } } }"""
+
+
+def request(url, *, headers=None, data=None, method="GET"):
+    req = Request(url, data=data, headers=headers or {}, method=method)
+    with urlopen(req, timeout=30) as response:
+        return json.load(response)
+
+
+def graphql(shop, token, query, variables=None):
+    body = json.dumps({"query": query, "variables": variables or {}}).encode()
+    result = request(f"https://{shop}/admin/api/2026-10/graphql.json", method="POST", data=body,
+                     headers={"Content-Type": "application/json", "X-Shopify-Access-Token": token})
+    if result.get("errors"):
+        raise RuntimeError("Shopify request failed; inspect the dev store before retrying")
+    return result["data"]
+
+
+def stripe(key, path, *, fields=None, idempotency=None):
+    headers = {"Authorization": "Basic " + base64.b64encode((key + ":").encode()).decode()}
+    data = None
+    if fields is not None:
+        data = urlencode(fields).encode()
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        headers["Idempotency-Key"] = idempotency
+    try:
+        return request("https://api.stripe.com/v1/" + path, headers=headers, data=data, method="POST" if data else "GET")
+    except HTTPError as exc:
+        if exc.code == 402:
+            response = json.load(exc)
+            return response.get("error", {}).get("payment_intent") or {}
+        raise RuntimeError("Stripe test request failed; inspect test mode before retrying") from None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--execute", action="store_true", help="create records in the verified development store and Stripe test mode")
+    args = parser.parse_args()
+    if not args.execute:
+        print("Dry run: no provider records created. Use --execute with dev/test credentials.")
+        return
+    shop = validate_shop_domain(os.environ["SHOPIFY_DEV_SHOP"])
+    token, key = os.environ["SHOPIFY_DEV_SEED_TOKEN"], os.environ["STRIPE_TEST_SEED_KEY"]
+    if not key.startswith("sk_test_"):
+        raise RuntimeError("Stripe seed key must be a test-mode secret key")
+    shop_info = graphql(shop, token, SHOP_QUERY)
+    if shop_info["shop"]["plan"]["partnerDevelopment"] is not True:
+        raise RuntimeError("Refusing to seed a non-development Shopify store")
+    locations = shop_info["locations"]["nodes"]
+    if not locations:
+        raise RuntimeError("A development-store location is required")
+    location_id = locations[0]["id"]
+    account_id = stripe(key, "account").get("id")
+    if not account_id:
+        raise RuntimeError("Unable to verify the Stripe test account")
+    ledger_path = Path(os.environ.get("TRIAX_SEED_LEDGER", str(Path(__file__).with_name(".triax_seed_ledger.json"))))
+    ledger = json.loads(ledger_path.read_text(encoding="utf-8")) if ledger_path.exists() else {}
+    def persist():
+        temporary = ledger_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+        os.replace(temporary, ledger_path)
+    def begin(record):
+        prior = ledger.get(record)
+        if prior and prior.get("state") == "pending":
+            raise RuntimeError("A previous seed write has an uncertain outcome; inspect the test provider before retrying")
+        ledger[record] = {"state": "pending"}
+        persist()
+    def complete(record, identifier):
+        ledger[record] = {"state": "done", "id": identifier}
+        persist()
+    fixture_dir = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "commerce"
+    truth = json.loads((fixture_dir / "ground_truth.json").read_text())
+    for index in range(20):
+        seed_id = f"triax-seed-{index + 1:02d}"
+        template = truth[index % 10]
+        customer = template["email"] if index < 10 else f"extra{index + 1:02d}@example.test"
+        source = json.loads((fixture_dir / template["fixture"]).read_text())
+        search = graphql(shop, token, SEARCH, {"q": f"tag:{seed_id}"})["orders"]["nodes"]
+        if len(search) > 1:
+            raise RuntimeError("Duplicate seed tags found; inspect the dev store")
+        shop_record = f"shopify:{shop}:{seed_id}"
+        if not search and ledger.get(shop_record, {}).get("state") == "done":
+            search = [{"id": ledger[shop_record]["id"]}]
+        if not search:
+            line_items = [{"title": item["name"], "quantity": item["quantity"], "priceSet": {"shopMoney": {"amount": item["price"], "currencyCode": "USD"}}} for item in source["line_items"]]
+            financial = {"paid": "PAID", "failed": "PENDING", "refunded": "REFUNDED"}[template["payment_status"]]
+            transaction = {"kind": "SALE", "status": "FAILURE" if template["payment_status"] == "failed" else "SUCCESS",
+                           "gateway": "Bogus Gateway", "test": True,
+                           "amountSet": {"shopMoney": {"amount": template["price"], "currencyCode": "USD"}}}
+            transactions = [transaction]
+            if template["payment_status"] == "refunded":
+                transactions.append({**transaction, "kind": "REFUND", "status": "SUCCESS"})
+            order = {"email": customer, "customer": {"toUpsert": {"email": customer}}, "currency": "USD", "lineItems": line_items, "financialStatus": financial,
+                     "transactions": transactions, "tags": ["triax_seed_id", seed_id], "test": True,
+                     "fulfillmentStatus": "FULFILLED" if template["fulfilment_status"] == "fulfilled" else None}
+            order = {k: v for k, v in order.items() if v is not None}
+            if source["fulfillments"] and template["fulfilment_status"] == "fulfilled":
+                order["fulfillment"] = {"locationId": location_id, "trackingCompany": "USPS", "trackingNumber": source["fulfillments"][0]["tracking_number"], "shipmentStatus": "IN_TRANSIT" if template["late"] else "DELIVERED", "notifyCustomer": False}
+            begin(shop_record)
+            result = graphql(shop, token, CREATE, {"order": order, "options": {"sendReceipt": False, "sendFulfillmentReceipt": False}})["orderCreate"]
+            if result.get("userErrors") or not result.get("order"):
+                raise RuntimeError("Shopify rejected a seed order; inspect the dev store")
+            shopify_order_id = result["order"]["id"]
+            complete(shop_record, shopify_order_id)
+            time.sleep(13)
+        else:
+            shopify_order_id = search[0]["id"]
+            complete(shop_record, shopify_order_id)
+        if template["fulfilment_status"] == "partial":
+            details = graphql(shop, token, PARTIAL_QUERY, {"id": shopify_order_id})["order"]
+            if details["displayFulfillmentStatus"] != "PARTIALLY_FULFILLED":
+                fulfillment_orders = details["fulfillmentOrders"]["nodes"]
+                candidates = [(group["id"], item["id"]) for group in fulfillment_orders for item in group["lineItems"]["nodes"] if item["remainingQuantity"] > 0]
+                if len(candidates) < 2:
+                    raise RuntimeError("Partial-shipment seed needs routed fulfillment orders; inspect and rerun later")
+                group_id, line_id = candidates[0]
+                fulfillment_record = f"fulfillment:{shop}:{seed_id}"
+                begin(fulfillment_record)
+                outcome = graphql(shop, token, FULFILL, {"fulfillment": {"lineItemsByFulfillmentOrder": [{"fulfillmentOrderId": group_id,
+                    "fulfillmentOrderLineItems": [{"id": line_id, "quantity": 1}]}], "trackingInfo": {"company": "USPS", "number": "TRACK00003"},
+                    "notifyCustomer": False}})["fulfillmentCreate"]
+                if outcome.get("userErrors") or not outcome.get("fulfillment"):
+                    raise RuntimeError("Could not seed the partial shipment; inspect the dev store")
+                complete(fulfillment_record, outcome["fulfillment"]["id"])
+        search_query = urlencode({"query": f"metadata['triax_seed_id']:'{seed_id}'", "limit": 2})
+        stripe_customers = stripe(key, "customers/search?" + search_query).get("data", [])
+        if len(stripe_customers) > 1:
+            raise RuntimeError("Duplicate Stripe seed customers found; inspect test mode")
+        customer_record = f"stripe-customer:{account_id}:{seed_id}"
+        if not stripe_customers and ledger.get(customer_record, {}).get("state") == "done":
+            stripe_customers = [{"id": ledger[customer_record]["id"]}]
+        if stripe_customers:
+            stripe_customer = stripe_customers[0]
+        else:
+            begin(customer_record)
+            stripe_customer = stripe(key, "customers", fields={"email": customer,
+                "metadata[triax_seed_id]": seed_id}, idempotency=seed_id + "-customer")
+        complete(customer_record, stripe_customer["id"])
+        existing = stripe(key, "payment_intents/search?" + search_query).get("data", [])
+        if len(existing) > 1:
+            raise RuntimeError("Duplicate Stripe seed metadata found; inspect test mode")
+        payment_record = f"stripe-payment:{account_id}:{seed_id}"
+        if not existing and ledger.get(payment_record, {}).get("state") == "done":
+            existing = [stripe(key, "payment_intents/" + ledger[payment_record]["id"])]
+        if not existing:
+            amount = int(Decimal(template["price"]) * 100)
+            declined = template["payment_status"] == "failed"
+            begin(payment_record)
+            intent = stripe(key, "payment_intents", fields={"amount": amount, "currency": "usd", "confirm": "true",
+                "payment_method": "pm_card_chargeDeclined" if declined else "pm_card_visa", "automatic_payment_methods[enabled]": "false",
+                "metadata[triax_seed_id]": seed_id, "customer": stripe_customer["id"], "receipt_email": customer}, idempotency=seed_id + "-payment")
+        else:
+            intent = existing[0]
+        if not intent.get("id"):
+            raise RuntimeError("Stripe test payment result is unknown; inspect test mode")
+        complete(payment_record, intent["id"])
+        if template["payment_status"] == "refunded" and intent.get("id"):
+            refunds = stripe(key, "refunds?" + urlencode({"payment_intent": intent["id"], "limit": 10})).get("data", [])
+            refund_record = f"stripe-refund:{account_id}:{seed_id}"
+            if not any(r.get("metadata", {}).get("triax_seed_id") == seed_id for r in refunds) and ledger.get(refund_record, {}).get("state") != "done":
+                begin(refund_record)
+                refund = stripe(key, "refunds", fields={"payment_intent": intent["id"], "metadata[triax_seed_id]": seed_id}, idempotency=seed_id + "-refund")
+                complete(refund_record, refund["id"])
+        print(f"Processed {seed_id}")
+
+
+if __name__ == "__main__":
+    main()
