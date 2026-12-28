@@ -26,6 +26,52 @@ PARTIAL_QUERY = """query($id: ID!) { order(id: $id) { displayFulfillmentStatus
  fulfillmentOrders(first: 10) { nodes { id lineItems(first: 20) { nodes { id remainingQuantity } } } } } }"""
 FULFILL = """mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) {
  fulfillment { id } userErrors { field message } } }"""
+DRAFT_CREATE = """mutation($input: DraftOrderInput!) { draftOrderCreate(input: $input) {
+ draftOrder { id invoiceUrl } userErrors { field message } } }"""
+DRAFT_GET = """query($id: ID!) { draftOrder(id: $id) { id invoiceUrl status } }"""
+
+
+def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, complete):
+    """Prepare a hosted checkout and require an operator to verify the actual decline.
+
+    Shopify does not expose abandoned-checkout payment timeline events through the
+    Admin GraphQL abandonedCheckout object. An abandoned checkout alone is not
+    proof of an attempted payment, so completion is explicitly operator-verified.
+    """
+    record = f"shopify-draft:{shop}:{seed_id}"
+    verification = f"shopify-decline-verified:{shop}:{seed_id}"
+    if ledger.get(verification, {}).get("state") == "done":
+        return
+    prior = ledger.get(record, {})
+    if prior.get("state") == "done":
+        draft = graphql(shop, token, DRAFT_GET, {"id": prior["id"]})["draftOrder"]
+        if not draft or draft.get("status") != "OPEN":
+            raise RuntimeError("Seed draft is missing or no longer open; inspect the dev store before retrying")
+    else:
+        line_items = [{"title": item["name"], "quantity": item["quantity"],
+                       "originalUnitPriceWithCurrency": {"amount": item["price"], "currencyCode": "USD"}}
+                      for item in source["line_items"]]
+        begin(record)
+        result = graphql(shop, token, DRAFT_CREATE, {"input": {"email": customer,
+            "lineItems": line_items, "tags": ["triax_seed_id", seed_id]}})["draftOrderCreate"]
+        draft = result.get("draftOrder")
+        if result.get("userErrors") or not draft or not draft.get("id"):
+            raise RuntimeError("Could not create the seed draft; inspect the dev store before retrying")
+        complete(record, draft["id"])
+    if not draft.get("invoiceUrl"):
+        raise RuntimeError("Seed draft has no checkout URL; inspect the dev store before retrying")
+    print(f"\n{seed_id}: open this private checkout URL: {draft['invoiceUrl']}")
+    print("Confirm Shopify's Test payment gateway (formerly Bogus Gateway) is active. "
+          "At checkout use card number 2, name Test payment gateway, any future expiry, and CVV 111.")
+    print("Submit the payment, then inspect Orders > Abandoned checkouts for this email "
+          "and confirm its timeline shows a declined payment. Do not share the checkout URL.")
+    try:
+        answer = input("Type DECLINED only after verifying the gateway and payment event: ")
+    except EOFError:
+        raise RuntimeError("Hosted checkout requires interactive operator verification; rerun to resume") from None
+    if answer.strip() != "DECLINED":
+        raise RuntimeError("Decline not verified; rerun to resume the existing draft")
+    complete(verification, draft["id"])
 
 
 def request(url, *, headers=None, data=None, method="GET"):
@@ -39,6 +85,10 @@ def graphql(shop, token, query, variables=None):
     result = request(f"https://{shop}/admin/api/2026-10/graphql.json", method="POST", data=body,
                      headers={"Content-Type": "application/json", "X-Shopify-Access-Token": token})
     if result.get("errors"):
+        if query == SHOP_QUERY and any(error.get("extensions", {}).get("code") == "ACCESS_DENIED"
+                                       and (error.get("path") or [None])[0] == "locations"
+                                       for error in result["errors"]):
+            raise RuntimeError("Shopify seed token cannot read locations; grant read_locations and refresh the token")
         raise RuntimeError("Shopify request failed; inspect the dev store before retrying")
     return result["data"]
 
@@ -102,17 +152,23 @@ def main():
         template = truth[index % 10]
         customer = template["email"] if index < 10 else f"extra{index + 1:02d}@example.test"
         source = json.loads((fixture_dir / template["fixture"]).read_text())
-        search = graphql(shop, token, SEARCH, {"q": f"tag:{seed_id}"})["orders"]["nodes"]
+        if template["payment_status"] == "failed":
+            failed_checkout(shop, token, seed_id, customer, source, ledger, begin, complete)
+            search = []
+        else:
+            search = graphql(shop, token, SEARCH, {"q": f"tag:{seed_id}"})["orders"]["nodes"]
         if len(search) > 1:
             raise RuntimeError("Duplicate seed tags found; inspect the dev store")
         shop_record = f"shopify:{shop}:{seed_id}"
-        if not search and ledger.get(shop_record, {}).get("state") == "done":
+        if template["payment_status"] != "failed" and not search and ledger.get(shop_record, {}).get("state") == "done":
             search = [{"id": ledger[shop_record]["id"]}]
-        if not search:
+        if template["payment_status"] == "failed":
+            shopify_order_id = None
+        elif not search:
             line_items = [{"title": item["name"], "quantity": item["quantity"], "priceSet": {"shopMoney": {"amount": item["price"], "currencyCode": "USD"}}} for item in source["line_items"]]
             financial = {"paid": "PAID", "failed": "PENDING", "refunded": "REFUNDED"}[template["payment_status"]]
-            transaction = {"kind": "SALE", "status": "FAILURE" if template["payment_status"] == "failed" else "SUCCESS",
-                           "gateway": "Bogus Gateway", "test": True,
+            transaction = {"kind": "SALE", "status": "SUCCESS",
+                           "gateway": "Triax imported fixture", "test": True,
                            "amountSet": {"shopMoney": {"amount": template["price"], "currencyCode": "USD"}}}
             transactions = [transaction]
             if template["payment_status"] == "refunded":
