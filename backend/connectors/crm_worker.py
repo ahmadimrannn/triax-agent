@@ -1,6 +1,7 @@
 """Queue worker for one HubSpot note with at-most-once ambiguous delivery."""
 from uuid import UUID
 import aiohttp
+from config.slack_config import get_dashboard_root
 from connectors.crm_rules import build_note
 from connectors.crm_writebacks import claim_writeback, finish_writeback, mark_retryable
 from connectors.hubspot_clients import HubSpotNoteClient
@@ -30,8 +31,7 @@ async def process_crm_note(tenant_id, payload):
     current = await db_pool.fetch_one("SELECT health_generation FROM connector_configs WHERE tenant_id = %s AND id = %s AND kind = 'hubspot' AND enabled", (tenant_id, connector_id))
     if not current or current["health_generation"] != payload.get("connector_generation"):
         raise RuntimeError("CRM connector changed; contact must be reverified")
-    from os import environ
-    ticket_base = environ.get("DASHBOARD_URL", "").rstrip("/")
+    ticket_base = get_dashboard_root()
     import re
     category = re.sub(r"[^A-Za-z0-9 _-]", "", str(row.get("category") or "support"))[:80] or "support"
     note = build_note(tenant=row["tenant_name"], ticket_id=str(ticket_id), when=row["created_at"].isoformat(),

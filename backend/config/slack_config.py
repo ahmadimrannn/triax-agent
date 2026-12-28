@@ -127,5 +127,10 @@ def get_dashboard_url() -> str:
     return _env("DASHBOARD_URL").rstrip("/")
 
 
+def get_dashboard_root() -> str:
+    """Accept the existing Slack dashboard URL or a frontend origin."""
+    return get_dashboard_url().removesuffix("/dashboard")
+
+
 def get_signing_secret() -> str:
     return _env("SLACK_SIGNING_SECRET")

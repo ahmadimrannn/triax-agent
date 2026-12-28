@@ -149,10 +149,18 @@ async def test_hubspot_unknown_and_unique_note_claim(monkeypatch):
     await crm_worker.process_crm_note(tenant_id, payload)
     await crm_worker.process_crm_note(tenant_id, payload)
     assert len(writes) == 1 and writes[0][1].startswith("Written by Triax AI assistant")
+    assert f"https://dashboard.example.test/dashboard/tickets/{ticket_id}" in writes[0][1]
     with pytest.raises(RuntimeError):
         await crm_worker.process_crm_note(tenant_id, {**payload, "connector_generation": 2})
     assert len(writes) == 1
     assert "alice@example.test" not in redact_summary("Contact alice@example.test or 4242 4242 4242 4242")
+
+
+@pytest.mark.parametrize("configured", ["https://example.test", "https://example.test/dashboard/"])
+def test_provider_dashboard_root_accepts_existing_slack_url(monkeypatch, configured):
+    from config.slack_config import get_dashboard_root
+    monkeypatch.setenv("DASHBOARD_URL", configured)
+    assert get_dashboard_root() + "/dashboard/connectors" == "https://example.test/dashboard/connectors"
 
 
 @pytest.mark.asyncio

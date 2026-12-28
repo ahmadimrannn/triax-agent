@@ -14,6 +14,7 @@ from connectors.commerce_clients import _json, validate_shop_domain
 from connectors.shopify_auth import verify_callback, verify_webhook
 from connectors.provider_health import mark_healthy
 from connectors.vault_store import set_secret
+from config.slack_config import get_dashboard_root
 from integrations.slack.oauth_state import create_oauth_state, verify_oauth_state
 from tools import db_pool
 from utils.auth import AuthenticatedAdmin, get_current_admin
@@ -116,7 +117,7 @@ async def callback(provider: str, request: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Provider connection failed") from None
     await mark_healthy(row["tenant_id"], row["connector_id"], expected_generation=generation)
-    return RedirectResponse(_env("DASHBOARD_URL").rstrip("/") + "/dashboard/connectors?connected=" + provider, status_code=303)
+    return RedirectResponse(get_dashboard_root() + "/dashboard/connectors?connected=" + provider, status_code=303)
 
 
 @router.post("/shopify/uninstalled")
