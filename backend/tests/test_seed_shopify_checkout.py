@@ -114,3 +114,20 @@ def test_completed_draft_requires_real_bogus_test_failure(monkeypatch, test_flag
     else:
         with pytest.raises(RuntimeError, match="no longer open"):
             run()
+
+
+@pytest.mark.parametrize("event,expected", [
+    ({"__typename": "BasicEvent", "action": "payment_failure", "message": "Payment using a Bogus ending in 2 failed"}, True),
+    ({"__typename": "BasicEvent", "action": "payment_failure", "message": "Payment using another gateway failed"}, False),
+    ({"__typename": "CommentEvent", "action": "payment_failure", "message": "Bogus failed"}, False),
+])
+def test_open_draft_reconciles_only_bogus_payment_failure(monkeypatch, event, expected):
+    ledger = {"shopify-draft:dev.myshopify.com:triax-seed-05": {"state": "done", "id": "draft"}}
+    monkeypatch.setattr(seed, "graphql", lambda *args: {"draftOrder": {"id": "draft", "status": "OPEN",
+        "email": "test@example.com", "invoiceUrl": "https://example.test/private", "events": {"nodes": [event]}}})
+    def complete(key, identifier):
+        ledger[key] = {"state": "done", "id": identifier}
+    result = seed.failed_checkout("dev.myshopify.com", "token", "triax-seed-05", "test@example.com",
+                                  {"line_items": []}, ledger, lambda key: None, complete, defer=True)
+    assert result is expected
+    assert ("shopify-decline-verified:dev.myshopify.com:triax-seed-05" in ledger) is expected
