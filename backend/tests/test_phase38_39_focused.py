@@ -164,6 +164,46 @@ def test_provider_dashboard_root_accepts_existing_slack_url(monkeypatch, configu
 
 
 @pytest.mark.asyncio
+async def test_hubspot_property_metadata_has_bounded_larger_response(monkeypatch):
+    from connectors.base import ConnectorResponseTooLarge
+    from connectors import hubspot_clients
+
+    class Response:
+        status = 200
+        content = None
+        def __init__(self, size):
+            self.payload = b'{"results":["' + b'a' * size + b'"]}'
+            self.content = self
+        def raise_for_status(self):
+            pass
+        async def iter_chunked(self, size):
+            for offset in range(0, len(self.payload), size):
+                yield self.payload[offset:offset + size]
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            pass
+
+    class Session:
+        size = 60000
+        def __init__(self, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            pass
+        def get(self, *args, **kwargs):
+            return Response(self.size)
+
+    monkeypatch.setattr(hubspot_clients.aiohttp, "ClientSession", Session)
+    client = hubspot_clients.HubSpotReadClient("test-token")
+    assert len((await client.contact_properties())["results"][0]) == 60000
+    Session.size = 2 * 1024 * 1024
+    with pytest.raises(ConnectorResponseTooLarge):
+        await client.contact_properties()
+
+
+@pytest.mark.asyncio
 async def test_ten_ground_truth_scenarios():
     fake = FakeTrackingProvider({"TRACK00001": {"status": "in_transit", "estimated_arrival": "2026-11-15"}})
     for scenario in sample("ground_truth.json"):

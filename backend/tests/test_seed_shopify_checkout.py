@@ -95,3 +95,39 @@ def test_deferred_checkout_does_not_record_verification(monkeypatch):
     assert result is False
     assert calls[0][0] == seed.DRAFT_CREATE
     assert not any(key.startswith("shopify-decline-verified:") for key in ledger)
+
+
+@pytest.mark.parametrize("test_flag,expected", [(True, True), (False, False)])
+def test_completed_draft_requires_real_bogus_test_failure(monkeypatch, test_flag, expected):
+    ledger = {"shopify-draft:dev.myshopify.com:triax-seed-05": {"state": "done", "id": "draft"}}
+    monkeypatch.setattr(seed, "graphql", lambda *args: {"draftOrder": {"id": "draft", "status": "COMPLETED",
+        "order": {"email": "test@example.com", "transactions": [
+            {"kind": "SALE", "status": "FAILURE", "gateway": "bogus", "test": test_flag}]}}})
+    def complete(key, identifier):
+        ledger[key] = {"state": "done", "id": identifier}
+    def run():
+        return seed.failed_checkout("dev.myshopify.com", "token", "triax-seed-05", "test@example.com",
+                                    {"line_items": []}, ledger, lambda key: None, complete)
+    if expected:
+        assert run() is True
+        assert ledger["shopify-decline-verified:dev.myshopify.com:triax-seed-05"]["state"] == "done"
+    else:
+        with pytest.raises(RuntimeError, match="no longer open"):
+            run()
+
+
+@pytest.mark.parametrize("event,expected", [
+    ({"__typename": "BasicEvent", "action": "payment_failure", "message": "Payment using a Bogus ending in 2 failed"}, True),
+    ({"__typename": "BasicEvent", "action": "payment_failure", "message": "Payment using another gateway failed"}, False),
+    ({"__typename": "CommentEvent", "action": "payment_failure", "message": "Bogus failed"}, False),
+])
+def test_open_draft_reconciles_only_bogus_payment_failure(monkeypatch, event, expected):
+    ledger = {"shopify-draft:dev.myshopify.com:triax-seed-05": {"state": "done", "id": "draft"}}
+    monkeypatch.setattr(seed, "graphql", lambda *args: {"draftOrder": {"id": "draft", "status": "OPEN",
+        "email": "test@example.com", "invoiceUrl": "https://example.test/private", "events": {"nodes": [event]}}})
+    def complete(key, identifier):
+        ledger[key] = {"state": "done", "id": identifier}
+    result = seed.failed_checkout("dev.myshopify.com", "token", "triax-seed-05", "test@example.com",
+                                  {"line_items": []}, ledger, lambda key: None, complete, defer=True)
+    assert result is expected
+    assert ("shopify-decline-verified:dev.myshopify.com:triax-seed-05" in ledger) is expected

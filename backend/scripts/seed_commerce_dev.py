@@ -28,7 +28,9 @@ FULFILL = """mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfi
  fulfillment { id } userErrors { field message } } }"""
 DRAFT_CREATE = """mutation($input: DraftOrderInput!) { draftOrderCreate(input: $input) {
  draftOrder { id invoiceUrl } userErrors { field message } } }"""
-DRAFT_GET = """query($id: ID!) { draftOrder(id: $id) { id invoiceUrl status } }"""
+DRAFT_GET = """query($id: ID!) { draftOrder(id: $id) { id invoiceUrl status email
+ events(first: 30, reverse: true) { nodes { __typename ... on BasicEvent { action message } } }
+ order { id email transactions(first: 20) { kind status gateway test } } } }"""
 
 
 def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, complete, *, defer=False):
@@ -45,6 +47,21 @@ def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, compl
     prior = ledger.get(record, {})
     if prior.get("state") == "done":
         draft = graphql(shop, token, DRAFT_GET, {"id": prior["id"]})["draftOrder"]
+        events = ((draft or {}).get("events") or {}).get("nodes", [])
+        if (draft and draft.get("status") == "OPEN" and draft.get("email") == customer
+                and any(event.get("__typename") == "BasicEvent" and event.get("action") == "payment_failure"
+                        and "bogus" in str(event.get("message", "")).lower() for event in events)):
+            complete(verification, draft["id"])
+            print(f"{seed_id}: verified a Bogus Gateway failure on the open draft")
+            return True
+        order = (draft or {}).get("order") or {}
+        if (draft and draft.get("status") == "COMPLETED" and order.get("email") == customer
+                and any(tx.get("status") == "FAILURE" and tx.get("kind") == "SALE"
+                        and str(tx.get("gateway", "")).lower() == "bogus" and tx.get("test") is True
+                        for tx in order.get("transactions", []))):
+            complete(verification, draft["id"])
+            print(f"{seed_id}: verified a test-gateway decline on the completed order")
+            return True
         if not draft or draft.get("status") != "OPEN":
             raise RuntimeError("Seed draft is missing or no longer open; inspect the dev store before retrying")
     else:

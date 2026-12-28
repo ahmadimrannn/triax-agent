@@ -7,14 +7,14 @@ from connectors.base import ConnectorResponseTooLarge
 MAX_RESPONSE = 51200
 
 
-async def _json(response):
+async def _json(response, *, max_bytes=MAX_RESPONSE):
     if 300 <= response.status < 400:
         raise ValueError("Provider redirect rejected")
     response.raise_for_status()
     data = bytearray()
     async for chunk in response.content.iter_chunked(8192):
         data.extend(chunk)
-        if len(data) > MAX_RESPONSE:
+        if len(data) > max_bytes:
             raise ConnectorResponseTooLarge(len(data))
     import json
     return json.loads(data)
