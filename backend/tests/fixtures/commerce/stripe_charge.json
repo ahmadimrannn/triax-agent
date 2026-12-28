@@ -1,0 +1,13 @@
+{
+  "id": "ch_example001",
+  "created": 1760000000,
+  "amount": 4850,
+  "currency": "usd",
+  "status": "succeeded",
+  "refunded": false,
+  "amount_refunded": 0,
+  "disputed": false,
+  "billing_details": {
+    "email": "scenario01@example.test"
+  }
+}

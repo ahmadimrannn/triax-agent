@@ -1,0 +1,92 @@
+[
+  {
+    "email": "scenario01@example.test",
+    "fixture": "shopify_01.json",
+    "order": "#T0001",
+    "price": "48.00",
+    "payment_status": "paid",
+    "fulfilment_status": "fulfilled",
+    "late": true
+  },
+  {
+    "email": "scenario02@example.test",
+    "fixture": "shopify_02.json",
+    "order": "#T0002",
+    "price": "18.50",
+    "payment_status": "paid",
+    "fulfilment_status": "fulfilled",
+    "late": false
+  },
+  {
+    "email": "scenario03@example.test",
+    "fixture": "shopify_03.json",
+    "order": "#T0003",
+    "price": "44.00",
+    "payment_status": "paid",
+    "fulfilment_status": "partial",
+    "late": false
+  },
+  {
+    "email": "scenario04@example.test",
+    "fixture": "shopify_04.json",
+    "order": "#T0004",
+    "price": "54.00",
+    "payment_status": "paid",
+    "fulfilment_status": "unfulfilled",
+    "late": false
+  },
+  {
+    "email": "scenario05@example.test",
+    "fixture": "shopify_05.json",
+    "order": "#T0005",
+    "price": "24.00",
+    "payment_status": "failed",
+    "fulfilment_status": "fulfilled",
+    "late": false
+  },
+  {
+    "email": "scenario06@example.test",
+    "fixture": "shopify_06.json",
+    "order": "#T0006",
+    "price": "39.00",
+    "payment_status": "refunded",
+    "fulfilment_status": "fulfilled",
+    "late": false
+  },
+  {
+    "email": "scenario07@example.test",
+    "fixture": "shopify_07.json",
+    "order": "#T0007",
+    "price": "89.00",
+    "payment_status": "paid",
+    "fulfilment_status": "unfulfilled",
+    "late": false
+  },
+  {
+    "email": "scenario08@example.test",
+    "fixture": "shopify_08.json",
+    "order": "#T0008",
+    "price": "22.00",
+    "payment_status": "paid",
+    "fulfilment_status": "fulfilled",
+    "late": false
+  },
+  {
+    "email": "scenario09@example.test",
+    "fixture": "shopify_09.json",
+    "order": "#T0009",
+    "price": "16.00",
+    "payment_status": "paid",
+    "fulfilment_status": "fulfilled",
+    "late": false
+  },
+  {
+    "email": "scenario10@example.test",
+    "fixture": "shopify_10.json",
+    "order": "#T0010",
+    "price": "29.00",
+    "payment_status": "paid",
+    "fulfilment_status": "fulfilled",
+    "late": false
+  }
+]

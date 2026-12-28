@@ -318,7 +318,7 @@ async def admit_delivery(state, config):
         return ticket_id, safety, turn_id, revision, proceed
 
 
-async def reserve_turn_send(ticket_id, tenant_id, turn_id, revision, final_text, final_hash, *, route=None):
+async def reserve_turn_send(ticket_id, tenant_id, turn_id, revision, final_text, final_hash, *, route=None, commerce=None):
     """Only the current turn revision can claim a provider send."""
     async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
         await cur.execute(
@@ -336,6 +336,11 @@ async def reserve_turn_send(ticket_id, tenant_id, turn_id, revision, final_text,
             return "intake_blocks_send"
         if not row["safety_conversation"] or not row["safety_source_scope"]:
             return "missing_conversation_key"
+        if commerce:
+            from connectors.commerce_rules import validate_commerce_claim
+            blocked = await validate_commerce_claim(cur, tenant_id, ticket_id, final_text, commerce)
+            if blocked:
+                return blocked
         blocked = await reserve_send_attempt(
             cur, ticket_id, tenant_id, row["safety_source_scope"], row["safety_conversation"], turn_id,
         )
@@ -458,7 +463,10 @@ async def publish_turn_review(state, draft_hash):
                    processing_lease_until = NULL WHERE id = %s""",
             (draft_hash, state["turn_id"]),
         )
-        await conn.execute("UPDATE tickets SET status = 'draft_pending' WHERE id = %s AND tenant_id = %s", (state["ticket_id"], state["tenant_id"]))
+        connector_reason = next((reason for reason in state.get("connector_holds", []) if reason.startswith("held_connector:")), None)
+        await conn.execute("""UPDATE tickets SET status = %s, connector_hold_reason = %s, connector_hold_id = %s
+            WHERE id = %s AND tenant_id = %s""", ("held_connector" if connector_reason else "draft_pending",
+            connector_reason, state.get("connector_hold_id") if connector_reason else None, state["ticket_id"], state["tenant_id"]))
         return "new"
 
 
@@ -636,6 +644,14 @@ async def finish_turn_send(state, reply_text, provider_message_id, *, confirmed_
              None if provider_message_id else "Provider delivery could not be confirmed.",
              bool(provider_message_id and not waiting and delivered_status == "resolved"), ticket_id, turn_id, tenant_id),
         )
+        if provider_message_id and not waiting:
+            await cur.execute("""INSERT INTO jobs (tenant_id, job_type, idempotency_key, payload, status, max_attempts)
+                SELECT t.tenant_id, 'crm_note', 'crm-note:' || t.id::text || ':' || (t.crm_context->>'connector_id'),
+                       jsonb_build_object('ticket_id', t.id, 'outcome', %s, 'connector_id', t.crm_context->>'connector_id', 'connector_generation', t.crm_context->'connector_generation', 'contact_id', t.crm_context->>'contact_id'), 'pending', 3
+                FROM tickets t WHERE t.tenant_id = %s AND t.id = %s
+                  AND t.crm_context->>'connector_id' IS NOT NULL AND t.crm_context->>'contact_id' IS NOT NULL
+                ON CONFLICT (tenant_id, idempotency_key) DO NOTHING""",
+                ("human-approved" if state.get("human_review_reason") else "auto-answered", tenant_id, ticket_id))
         return True
 
 
@@ -681,6 +697,12 @@ async def reserve_delivery_retry(ticket_id, tenant_id, turn_id, lookup_id, revie
         row = await cur.fetchone()
         if not row:
             return None, "retry_requires_current_no_match"
+        commerce = (row.get("delivery_route") or {}).get("commerce")
+        if commerce:
+            from connectors.commerce_rules import validate_commerce_claim
+            blocked = await validate_commerce_claim(cur, tenant_id, ticket_id, expected_text, commerce)
+            if blocked:
+                return None, blocked
         blocked = await reserve_send_attempt(
             cur, ticket_id, tenant_id, row["safety_source_scope"], row["safety_conversation"], turn_id, attempt_no=2,
         )

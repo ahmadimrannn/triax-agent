@@ -76,7 +76,7 @@ def draft_fingerprint(draft_results):
     return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
 
 
-def _check_issue(key, issue, chunks, draft, config):
+def _check_issue(key, issue, chunks, draft, config, commerce=None):
     tag = f"issue {key}"
     reasons = []
     score = None
@@ -110,12 +110,27 @@ def _check_issue(key, issue, chunks, draft, config):
     if banned:
         reasons.append(f"{tag}: draft contains banned phrase(s): {', '.join(banned)}")
 
+    connector_grounded = False
+    if commerce and draft.get("grounding_type") == "connector_data":
+        try:
+            from connectors.orders import Order
+            from connectors.commerce_rules import render_order_facts, order_auto_send_holds
+            order = Order.model_validate(commerce.get("order"))
+            intent = commerce.get("intent")
+            expected = render_order_facts(order, intent)
+            connector_grounded = bool(expected and text == expected and commerce.get("recipient_verified") is True and
+                not order_auto_send_holds(intent=intent, verified=True, matched=[order], healthy=True,
+                                          required_fields=("order_id", "placed_at", "items", "totals", "currency", "payment_status", "fulfilment_status", "refund_status"), draft=text))
+        except Exception:
+            connector_grounded = False
+        if not connector_grounded:
+            reasons.append(f"{tag}: connector_facts_unverified")
     cited = [str(c) for c in (draft["citations"] or [])]
-    if not cited:
+    if not cited and not connector_grounded:
         reasons.append(f"{tag}: no citations")
 
     distance_by_id = {str(c["chunk_id"]): c["distance"] for c in chunks}
-    if not distance_by_id:
+    if not distance_by_id and not connector_grounded:
         reasons.append(f"{tag}: no retrieved chunks")
     if any(c not in distance_by_id for c in cited):
         reasons.append(f"{tag}: cites a chunk that was not retrieved")
@@ -138,6 +153,7 @@ def decide(
     ticket_text: str | None = None,
     sender: str | None = None,
     has_attachments: bool = False,
+    commerce: dict | None = None,
 ) -> GateDecision:
     reasons = []
     scores = []
@@ -182,7 +198,7 @@ def decide(
         # Real issues use the existing gate checks.
         if intent == "real_issue":
             # Run existing checks.
-            issue_reasons, score = _check_issue(key, issue, retrieved_results.get(key, []), drafts.get(key), config)
+            issue_reasons, score = _check_issue(key, issue, retrieved_results.get(key, []), drafts.get(key), config, commerce if len(issues) == 1 else None)
             # Add the new no evidence code when grounding is insufficient.
             issue_draft = drafts.get(key)
             # Read grounding only when a draft exists.
@@ -257,6 +273,7 @@ def run_gate(
     ticket_text: str | None = None,
     sender: str | None = None,
     has_attachments: bool = False,
+    commerce: dict | None = None,
 ) -> GateDecision:
     try:
         return decide(
@@ -267,6 +284,7 @@ def run_gate(
             ticket_text=ticket_text,
             sender=sender,
             has_attachments=has_attachments,
+            commerce=commerce,
         )
     except Exception as e:
         return {
@@ -299,6 +317,7 @@ def gate_node(state):
         ticket_text=state.get("ticket_text"),
         sender=state.get("sender"),
         has_attachments=bool(state.get("has_attachments")),
+        commerce=state.get("commerce"),
     )
     return {"gate_decision": decision}
 

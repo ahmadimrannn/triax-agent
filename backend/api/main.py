@@ -40,6 +40,7 @@ from tools.database.token_usage import get_tenant_token_rollup, get_ticket_token
 from api.dashboard_routes import router as dashboard_router
 from api.customer_routes import router as customer_router
 from api.connector_routes import router as connector_router
+from api.provider_routes import router as provider_router
 from api.slack_routes import router as slack_router
 from config.slack_config import validate_slack_config
 from connectors.network import _private_hosts_allowed, allow_insecure_sql
@@ -107,6 +108,7 @@ app.add_middleware(
 app.include_router(dashboard_router)
 app.include_router(customer_router)
 app.include_router(connector_router)
+app.include_router(provider_router)
 app.include_router(slack_router)
 
 

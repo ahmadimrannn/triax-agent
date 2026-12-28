@@ -27,7 +27,7 @@ export interface CustomerSummary {
 
 export interface ConnectorSettings {
   name: string;
-  kind: "rest" | "sql";
+  kind: "rest" | "sql" | "shopify" | "stripe" | "hubspot" | "ship24";
   config: Record<string, unknown>;
   allowed_fields: string[];
   enabled: boolean;
@@ -42,6 +42,9 @@ export interface ConnectorInfo extends ConnectorSettings {
   last_error: string | null;
   circuit_state: string;
   healthy: boolean;
+  health: "healthy" | "degraded" | "unhealthy";
+  health_checked_at: string | null;
+  has_full_history: boolean;
 }
 
 export interface CustomerDetail {
@@ -93,6 +96,11 @@ export const apiClient = {
   me: () => apiFetch<AdminProfile>("/auth/me"),
 
   listConnectors: () => apiFetch<{ connectors: ConnectorInfo[]; outbound_ip: string | null }>("/dashboard/connectors"),
+  startProviderConnect: (provider: "shopify" | "hubspot", id: string) => apiFetch<{ authorize_url: string }>(`/integrations/${provider}/connect/${encodeURIComponent(id)}`),
+  hubspotProperties: (id: string) => apiFetch<{ properties: { name: string; label: string; type: string }[] }>(`/dashboard/connectors/${encodeURIComponent(id)}/hubspot-properties`),
+  crmWritebacks: () => apiFetch<{ writebacks: { ticket_id: string; connector_id: string; status: string }[]; dead_letters: { id: string; last_error: string }[] }>("/dashboard/connectors/crm/writebacks"),
+  reconcileCrmWriteback: (ticketId: string, connectorId: string, outcome: "present" | "absent", noteId?: string) => apiFetch<{ ok: boolean }>(`/dashboard/connectors/crm/writebacks/${encodeURIComponent(ticketId)}/${encodeURIComponent(connectorId)}/reconcile`, { method: "POST", body: JSON.stringify({ outcome, note_id: noteId }) }),
+  retryCrmDeadLetter: (id: string) => apiFetch<{ ok: boolean }>(`/dashboard/connectors/crm/dead-letters/${encodeURIComponent(id)}/retry`, { method: "POST" }),
   createConnector: (settings: ConnectorSettings) => apiFetch<{ id: string }>("/dashboard/connectors", { method: "POST", body: JSON.stringify(settings) }),
   updateConnector: (id: string, settings: ConnectorSettings) => apiFetch<{ id: string }>(`/dashboard/connectors/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(settings) }),
   saveConnectorCredentials: (id: string, credentials: Record<string, string>) => apiFetch<{ ok: boolean }>(`/dashboard/connectors/${encodeURIComponent(id)}/credentials`, { method: "PUT", body: JSON.stringify({ credentials }) }),

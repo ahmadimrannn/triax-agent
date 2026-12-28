@@ -10,6 +10,7 @@ from graph.nodes.human_review import human_review_node
 from graph.nodes.inbound_admission import inbound_admission_node, route_after_admission
 from graph.nodes.identity_node import identity_node
 from graph.nodes.context_node import context_node
+from graph.nodes.provider_context_node import provider_context_node, manual_crm_context_node
 
 from graph.router.router import route_after_gate
 from tools import db_pool
@@ -27,7 +28,9 @@ def build_graph():
     builder.add_node("identity", identity_node)
     builder.add_node("context", context_node)
     builder.add_node("manual_identity", identity_node)
+    builder.add_node("manual_crm_context", manual_crm_context_node)
     builder.add_node("triage_agent", triage_agent_node)
+    builder.add_node("provider_context", provider_context_node)
     builder.add_node("retrieval_node", retrieval_node)
     builder.add_node("draft_agent", draft_agent_node)
     builder.add_node("confidence_gate", confidence_gate_node)
@@ -40,8 +43,10 @@ def build_graph():
     )
     builder.add_edge("identity", "context")
     builder.add_edge("context", "triage_agent")
-    builder.add_edge("manual_identity", END)
-    builder.add_edge("triage_agent", "retrieval_node")
+    builder.add_edge("manual_identity", "manual_crm_context")
+    builder.add_edge("manual_crm_context", END)
+    builder.add_edge("triage_agent", "provider_context")
+    builder.add_edge("provider_context", "retrieval_node")
     builder.add_edge("retrieval_node", "draft_agent")
     builder.add_edge("draft_agent", "confidence_gate")
     builder.add_conditional_edges(

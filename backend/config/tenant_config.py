@@ -69,6 +69,7 @@ class TenantConfig(BaseModel):
     auto_send_max_distance: float = 0.50
     never_auto_send_categories: list[str] = Field(default_factory=lambda: ["billing", "security"])
     categories: list[str] = Field(default_factory=lambda: list(DEFAULT_CATEGORIES))
+    late_parcel_grace_days: int = Field(default=2, ge=0, le=30)
     retrieval_top_k: int = TOP_K
     retrieval_max_distance: float = MAX_DISTANCE
     vip_senders: list[str] = Field(default_factory=list)

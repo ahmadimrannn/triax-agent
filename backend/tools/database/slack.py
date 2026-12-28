@@ -249,7 +249,7 @@ async def consume_oauth_state(nonce: str) -> dict[str, Any] | None:
         """
         UPDATE oauth_states
         SET used_at = now()
-        WHERE nonce = %s
+        WHERE nonce = %s AND provider = 'slack'
           AND used_at IS NULL
           AND expires_at > now()
         RETURNING tenant_id, admin_id

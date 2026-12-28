@@ -350,6 +350,7 @@ export default function ReviewQueuePage() {
                       {!ticketDetail.data?.transcript?.messages.length && selected.subject && (
                         <p className="text-sm font-medium text-foreground">{selected.subject}</p>
                       )}
+                      {selected.connector_hold_reason && <p role="alert" className="mb-3 rounded-md border p-3 text-sm">{selected.connector_hold_reason}</p>}
                       <TicketThread
                         key={selected.ticket_id}
                         ticketId={selected.ticket_id}

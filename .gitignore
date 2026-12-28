@@ -25,3 +25,6 @@ tools/reference_order_api/README.md
 backend/phase35_baseline_results.json
 backend/phase35_final_focused_results.json
 docs/log/PROJECT_MAP.md
+
+backend/scripts/.triax_seed_ledger.json
+backend/scripts/.triax_seed_ledger.tmp

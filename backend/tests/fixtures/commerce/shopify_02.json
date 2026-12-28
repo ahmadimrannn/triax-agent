@@ -1,0 +1,38 @@
+{
+  "id": 10002,
+  "name": "#T0002",
+  "email": "scenario02@example.test",
+  "created_at": "2026-11-02T10:00:00Z",
+  "currency": "USD",
+  "total_price": "18.50",
+  "total_discounts": "0.00",
+  "financial_status": "paid",
+  "fulfillment_status": "fulfilled",
+  "shipping_address": {
+    "city": "Portland",
+    "province": "OR",
+    "country": "US"
+  },
+  "line_items": [
+    {
+      "name": "Ceramic Mug",
+      "quantity": 1,
+      "price": "18.50"
+    }
+  ],
+  "fulfillments": [
+    {
+      "tracking_number": "TRACK00002",
+      "tracking_company": "Example Parcel",
+      "shipment_status": "delivered",
+      "estimated_delivery_at": "2026-11-15",
+      "line_items": [
+        {
+          "name": "Ceramic Mug",
+          "quantity": 1,
+          "price": "18.50"
+        }
+      ]
+    }
+  ]
+}

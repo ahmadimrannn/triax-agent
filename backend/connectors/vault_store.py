@@ -6,7 +6,7 @@ from connectors.vault import create_tenant_key, encrypt_secret, rotate_secrets, 
 from tools import db_pool
 
 
-async def set_secret(tenant_id: UUID, connector_id: UUID, secret: bytes) -> None:
+async def set_secret(tenant_id: UUID, connector_id: UUID, secret: bytes, *, expected_kind: str | None = None, expected_shop: str | None = None) -> int:
     """Encrypt a secret and save it without returning it to the caller."""
     async with db_pool.get_db_connection() as conn:
         async with conn.transaction():
@@ -19,10 +19,16 @@ async def set_secret(tenant_id: UUID, connector_id: UUID, secret: bytes) -> None
                 else:
                     key, wrapped = create_tenant_key(tenant_id)
                     await cur.execute("INSERT INTO connector_tenant_keys (tenant_id, encrypted_key) VALUES (%s, %s)", (tenant_id, wrapped))
+                await cur.execute("SELECT kind, config FROM connector_configs WHERE tenant_id = %s AND id = %s FOR UPDATE", (tenant_id, connector_id))
+                connector = await cur.fetchone()
+                if not connector or (expected_kind is not None and connector["kind"] != expected_kind) or (expected_shop is not None and connector["config"].get("shop") != expected_shop):
+                    raise LookupError("Connector changed during authorization")
                 encrypted = encrypt_secret(tenant_id, connector_id, key, secret)
-                await cur.execute("UPDATE connector_configs SET encrypted_secret = %s WHERE tenant_id = %s AND id = %s RETURNING id", (encrypted, tenant_id, connector_id))
-                if not await cur.fetchone():
+                await cur.execute("UPDATE connector_configs SET encrypted_secret = %s, health_generation = health_generation + 1 WHERE tenant_id = %s AND id = %s RETURNING health_generation", (encrypted, tenant_id, connector_id))
+                updated = await cur.fetchone()
+                if not updated:
                     raise LookupError("Connector not found")
+                return updated["health_generation"]
 
 
 async def rotate_tenant_secrets(tenant_id: UUID) -> None:

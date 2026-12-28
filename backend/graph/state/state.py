@@ -26,6 +26,14 @@ class AgentState(TypedDict):
     identity_reason: str
     connector_context: dict[str, Any]
     connector_holds: list[str]
+    connector_hold_id: str | None
+    crm_vip: dict[str, Any]
+    customer: dict[str, Any]
+    customer_context: dict[str, Any]
+    commerce: dict[str, Any]
+    order_prompt_allowed: bool
+    provider_context_allowed: bool
+    crm_contact: dict[str, Any]
     ticket_text: str
     thread_id: str
     source: str | None
