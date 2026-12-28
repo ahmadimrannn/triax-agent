@@ -12,6 +12,7 @@ backend/.env
 backend/.env.eval
 .gemini/rules/docs-sync.md
 DOCS/
+docs/
 backend/evals/results/
 frontend/AGENTS.md
 frontend/README.md
