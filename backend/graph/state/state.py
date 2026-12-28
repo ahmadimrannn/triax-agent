@@ -26,6 +26,7 @@ class AgentState(TypedDict):
     identity_reason: str
     connector_context: dict[str, Any]
     connector_holds: list[str]
+    crm_vip: dict[str, Any]
     ticket_text: str
     thread_id: str
     source: str | None

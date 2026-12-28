@@ -28,6 +28,10 @@ async def confidence_gate_node(state: AgentState):
     result = gate_node(state)
     decision = result["gate_decision"]
     connector_reasons = list(state.get("connector_holds") or [])
+    # A connected CRM with an indeterminate VIP classification is never auto-sent.
+    crm_vip = state.get("crm_vip")
+    if isinstance(crm_vip, dict) and crm_vip.get("connected") and crm_vip.get("status") not in {"yes", "no"}:
+        connector_reasons.append("vip_requires_review")
     if state.get("connector_context"):
         # Fact verification is a later phase, so connector-informed replies require review.
         connector_reasons.append("connector_facts_require_review")
