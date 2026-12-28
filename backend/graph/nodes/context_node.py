@@ -32,13 +32,13 @@ async def context_node(state: dict) -> dict:
         if not configs:
             return {"connector_context": {}, "connector_holds": []}
         ticket = await db_pool.fetch_one(
-            """SELECT t.customer_id, t.identity_level, t.active_turn_id, v.revision AS active_revision
+            """SELECT t.customer_id, t.identity_level, t.identity_source, t.active_turn_id, v.revision AS active_revision
                FROM tickets t LEFT JOIN conversation_turns v ON v.id = t.active_turn_id AND v.ticket_id = t.id
                WHERE t.tenant_id = %s AND t.id = %s""",
             (tenant_id, ticket_id),
         )
         current_turn = not state.get("turn_id") or (ticket and str(ticket["active_turn_id"]) == str(state["turn_id"]) and ticket["active_revision"] == state.get("turn_revision"))
-        verified = bool(ticket and ticket["identity_level"] == "verified" and
+        verified = bool(ticket and ticket["identity_level"] == "verified" and ticket.get("identity_source") in {"slack_signed"} and
                         ticket["customer_id"] and str(ticket["customer_id"]) == str(state.get("customer_id")) and
                         state.get("identity_level") == "verified" and current_turn)
         identity = {}

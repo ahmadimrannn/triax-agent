@@ -91,6 +91,7 @@ class RestConnector(Connector):
         if "{{" in config["base_url"] or "}}" in config["base_url"]:
             raise ValueError("Placeholders are not allowed in the base URL")
         base = urlsplit(config["base_url"])
+        self._registered_origin = (base.scheme.lower(), base.hostname, base.port or (443 if base.scheme.lower() == "https" else 80))
         check_url(config["base_url"])
         if base.query or base.fragment or base.path not in {"", "/"}:
             raise ValueError("Base URL must be an origin")
@@ -133,6 +134,9 @@ class RestConnector(Connector):
 
     async def _request(self, url: str, method: str, headers: dict, body: Any = None) -> Any:
         check_url(url)
+        parts = urlsplit(url)
+        if (parts.scheme.lower(), parts.hostname, parts.port or (443 if parts.scheme.lower() == "https" else 80)) != self._registered_origin:
+            raise ValueError("Connector host is not registered")
         connector = aiohttp.TCPConnector(resolver=CheckedResolver(), use_dns_cache=False)
         async with aiohttp.ClientSession(connector=connector, trust_env=False) as session:
             async with session.request(method, URL(url, encoded=True), headers=headers, json=body, allow_redirects=False) as response:

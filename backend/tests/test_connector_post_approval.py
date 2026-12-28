@@ -80,7 +80,7 @@ async def test_post_requires_verified_single_use_approval_and_never_retries(monk
             await setup.execute("CREATE TABLE tenants (id UUID PRIMARY KEY)")
             await setup.execute("CREATE TABLE customers (id UUID PRIMARY KEY, tenant_id UUID NOT NULL, merged_into_id UUID)")
             await setup.execute("CREATE TABLE customer_identifiers (tenant_id UUID, customer_id UUID, type TEXT, system TEXT, value TEXT)")
-            await setup.execute("CREATE TABLE tickets (id UUID PRIMARY KEY, tenant_id UUID, customer_id UUID, identity_level TEXT, active_turn_id UUID)")
+            await setup.execute("CREATE TABLE tickets (id UUID PRIMARY KEY, tenant_id UUID, customer_id UUID, identity_level TEXT, identity_source TEXT, active_turn_id UUID)")
             await setup.execute("CREATE TABLE conversation_turns (id UUID PRIMARY KEY, ticket_id UUID, revision INTEGER)")
             for filename in ("024_phase36_connectors.sql", "025_phase37_post_approvals.sql"):
                 migration = (Path(__file__).resolve().parents[1] / "migrations" / filename).read_text(encoding="utf-8")
@@ -90,7 +90,7 @@ async def test_post_requires_verified_single_use_approval_and_never_retries(monk
             await setup.execute("INSERT INTO tenants (id) VALUES (%s)", (tenant,))
             await setup.execute("INSERT INTO customers VALUES (%s, %s, NULL)", (customer, tenant))
             await setup.execute("INSERT INTO customer_identifiers VALUES (%s, %s, 'email', '', %s)", (tenant, customer, "buyer@example.com"))
-            await setup.execute("INSERT INTO tickets VALUES (%s, %s, %s, 'verified', NULL)", (ticket, tenant, customer))
+            await setup.execute("INSERT INTO tickets VALUES (%s, %s, %s, 'verified', 'slack_signed', NULL)", (ticket, tenant, customer))
             config = {"base_url": "https://example.test", "endpoint": {"method": "POST", "path": "/lookup",
                       "body": {"email": "{{customer.email}}"}}, "mapping": {"status": {"path": "$.status", "type": "string"}}}
             await setup.execute("INSERT INTO connector_configs (id, tenant_id, name, kind, config, allowed_fields, enabled) VALUES (%s,%s,%s,'rest',%s,%s,true)",
