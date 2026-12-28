@@ -28,7 +28,8 @@ FULFILL = """mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfi
  fulfillment { id } userErrors { field message } } }"""
 DRAFT_CREATE = """mutation($input: DraftOrderInput!) { draftOrderCreate(input: $input) {
  draftOrder { id invoiceUrl } userErrors { field message } } }"""
-DRAFT_GET = """query($id: ID!) { draftOrder(id: $id) { id invoiceUrl status } }"""
+DRAFT_GET = """query($id: ID!) { draftOrder(id: $id) { id invoiceUrl status
+ order { id email transactions(first: 20) { kind status gateway test } } } }"""
 
 
 def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, complete, *, defer=False):
@@ -45,6 +46,14 @@ def failed_checkout(shop, token, seed_id, customer, source, ledger, begin, compl
     prior = ledger.get(record, {})
     if prior.get("state") == "done":
         draft = graphql(shop, token, DRAFT_GET, {"id": prior["id"]})["draftOrder"]
+        order = (draft or {}).get("order") or {}
+        if (draft and draft.get("status") == "COMPLETED" and order.get("email") == customer
+                and any(tx.get("status") == "FAILURE" and tx.get("kind") == "SALE"
+                        and str(tx.get("gateway", "")).lower() == "bogus" and tx.get("test") is True
+                        for tx in order.get("transactions", []))):
+            complete(verification, draft["id"])
+            print(f"{seed_id}: verified a test-gateway decline on the completed order")
+            return True
         if not draft or draft.get("status") != "OPEN":
             raise RuntimeError("Seed draft is missing or no longer open; inspect the dev store before retrying")
     else:
