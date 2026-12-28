@@ -11,7 +11,7 @@ wheels/
 backend/.env
 backend/.env.eval
 .gemini/rules/docs-sync.md
-docs/
+DOCS/
 backend/evals/results/
 frontend/AGENTS.md
 frontend/README.md
@@ -23,3 +23,4 @@ tools/demo_postgres/README.md
 tools/reference_order_api/README.md
 backend/phase35_baseline_results.json
 backend/phase35_final_focused_results.json
+docs/log/PROJECT_MAP.md
