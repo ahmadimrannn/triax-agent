@@ -73,3 +73,11 @@ def test_preflight_explains_missing_location_scope(monkeypatch):
         "path": ["locations"], "extensions": {"code": "ACCESS_DENIED"}}]})
     with pytest.raises(RuntimeError, match="grant read_locations"):
         seed.graphql("dev.myshopify.com", "token", seed.SHOP_QUERY)
+
+
+def test_protected_data_denial_is_actionable_without_disclosing_response(monkeypatch):
+    monkeypatch.setattr(seed, "request", lambda *args, **kwargs: {"errors": [{
+        "message": "This app is not approved to access the Order object.",
+        "extensions": {"code": "ACCESS_DENIED"}}]})
+    with pytest.raises(RuntimeError, match="lacks protected customer data access"):
+        seed.graphql("dev.myshopify.com", "token", seed.SEARCH)

@@ -89,6 +89,10 @@ def graphql(shop, token, query, variables=None):
                                        and (error.get("path") or [None])[0] == "locations"
                                        for error in result["errors"]):
             raise RuntimeError("Shopify seed token cannot read locations; grant read_locations and refresh the token")
+        if any(error.get("extensions", {}).get("code") == "ACCESS_DENIED"
+               and "not approved to access" in error.get("message", "").lower()
+               for error in result["errors"]):
+            raise RuntimeError("Shopify seed app lacks protected customer data access; configure it in the Dev Dashboard")
         raise RuntimeError("Shopify request failed; inspect the dev store before retrying")
     return result["data"]
 
