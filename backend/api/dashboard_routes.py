@@ -59,7 +59,7 @@ router = APIRouter()
 
 class LoginRequest(BaseModel):
     email: str
-    password: str
+    password: str = Field(repr=False)
 
 
 class DashboardDecisionRequest(BaseModel):
