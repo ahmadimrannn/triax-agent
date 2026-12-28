@@ -26,13 +26,13 @@ async def _snapshot(cur, tenant_id: UUID, connector_id: UUID, ticket_id: UUID, o
     if not await cur.fetchone():
         raise ApprovalError("Customer identity is no longer current")
     await cur.execute("""SELECT c.config, c.allowed_fields, c.encrypted_secret, k.encrypted_key,
-                         t.customer_id, t.identity_level, t.active_turn_id
+                         t.customer_id, t.identity_level, t.identity_source, t.active_turn_id
                   FROM connector_configs c JOIN tickets t ON t.tenant_id = c.tenant_id
                   LEFT JOIN connector_tenant_keys k ON k.tenant_id = c.tenant_id
                   WHERE c.tenant_id = %s AND c.id = %s AND c.kind = 'rest' AND c.enabled AND t.id = %s
                   FOR UPDATE OF c, t""", (tenant_id, connector_id, ticket_id))
     row = await cur.fetchone()
-    if not row or row["identity_level"] != "verified" or row["customer_id"] != candidate["customer_id"]:
+    if not row or row["identity_level"] != "verified" or row.get("identity_source") not in {"slack_signed"} or row["customer_id"] != candidate["customer_id"]:
         raise ApprovalError("A verified ticket and enabled REST connector are required")
     revision = None
     if row["active_turn_id"]:

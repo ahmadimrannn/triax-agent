@@ -51,7 +51,7 @@ async def test_named_operations_use_namespaced_resolved_identity(monkeypatch):
                    {"type": "external_id", "system": "other", "value": "other"}]
     monkeypatch.setattr("graph.nodes.context_node.db_pool.fetch_all", AsyncMock(side_effect=[configs, identifiers]))
     monkeypatch.setattr("graph.nodes.context_node.db_pool.fetch_one", AsyncMock(return_value={"customer_id": customer,
-        "identity_level": "verified", "active_turn_id": None, "active_revision": None}))
+        "identity_level": "verified", "identity_source": "slack_signed", "active_turn_id": None, "active_revision": None}))
     call = AsyncMock(return_value=ConnectorResult({"status": "ready"}, "success"))
     monkeypatch.setattr("graph.nodes.context_node.runner.run", call)
     result = await context_node({"tenant_id": tenant, "ticket_id": ticket, "customer_id": customer, "identity_level": "verified"})

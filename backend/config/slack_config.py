@@ -1,7 +1,7 @@
 """Slack configuration, validation, and token helpers (D3, section 3 of the Slack spec)."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from cryptography.fernet import Fernet
 from dotenv import load_dotenv
@@ -48,12 +48,12 @@ def _env(name: str) -> str:
 class SlackSettings:
     enabled: bool
     socket_mode: bool
-    app_token: str
+    app_token: str = field(repr=False)
     client_id: str
-    client_secret: str
-    signing_secret: str
-    state_secret: str
-    token_encryption_key: str
+    client_secret: str = field(repr=False)
+    signing_secret: str = field(repr=False)
+    state_secret: str = field(repr=False)
+    token_encryption_key: str = field(repr=False)
     public_base_url: str
     dashboard_url: str
 

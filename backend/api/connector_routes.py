@@ -1,6 +1,7 @@
 """Manage tenant connector settings without returning credentials."""
 
 import json
+import importlib
 import os
 import re
 from uuid import UUID
@@ -26,7 +27,7 @@ class ConnectorSettings(BaseModel):
 
     name: str = Field(min_length=1, max_length=100)
     kind: str
-    config: dict
+    config: dict = Field(repr=False)
     allowed_fields: list[str] = Field(default_factory=list)
     enabled: bool = False
 
@@ -47,11 +48,22 @@ async def _settings(request: Request) -> ConnectorSettings:
         body = ConnectorSettings.model_validate_json(raw)
         _validate(body)
         return body
+    except MysqlDriverUnavailable:
+        raise HTTPException(status_code=400, detail="MySQL connector requires aiomysql in the backend environment") from None
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid connector configuration") from None
 
 
+class MysqlDriverUnavailable(ValueError):
+    """MySQL cannot be enabled without its backend driver."""
+
+
 def _validate(body: ConnectorSettings) -> None:
+    if body.enabled and body.kind == "sql" and body.config.get("dialect") == "mysql":
+        try:
+            importlib.import_module("aiomysql")
+        except ImportError:
+            raise MysqlDriverUnavailable("MySQL connector requires aiomysql in the backend environment") from None
     def reject_secret_fields(value):
         if isinstance(value, dict):
             for key, item in value.items():
