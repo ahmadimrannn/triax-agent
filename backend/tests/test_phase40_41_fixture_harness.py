@@ -128,6 +128,31 @@ def test_run_budget_stays_capped_across_date_change(monkeypatch):
         quota.count_embedding()
 
 
+def test_durable_budget_preserves_attempts_across_instances(monkeypatch):
+    import sqlite3
+    from evals.eval_core.durable_budget import DurableRunBudgetQuota
+
+    original_connect = sqlite3.connect
+    uri = "file:phase41-budget-test?mode=memory&cache=shared"
+    anchor = original_connect(uri, uri=True)
+    monkeypatch.setattr(sqlite3, "connect", lambda *args, **kwargs: original_connect(uri, uri=True, **kwargs))
+    monkeypatch.setattr("evals.eval_core.quota.QuotaManager._load", lambda self: ("2026-12-29", 0, 0))
+    monkeypatch.setattr("evals.eval_core.quota.QuotaManager._save", lambda self: None)
+    kwargs = dict(ledger="ignored", chat_budget=3, embedding_budget=2, chat_limit=100,
+                  embedding_limit=100, reserve=0, today_fn=lambda: "2026-12-29")
+    first = DurableRunBudgetQuota(initial_chat=1, initial_embedding=1, **kwargs)
+    first.count_chat()
+    second = DurableRunBudgetQuota(**kwargs)
+    assert (second.run_chat, second.run_embedding) == (2, 1)
+    second.count_chat()
+    second.count_embedding()
+    with pytest.raises(QuotaExceededError):
+        first.count_chat()
+    with pytest.raises(QuotaExceededError):
+        first.count_embedding()
+    anchor.close()
+
+
 def test_gemini_smoke_uses_one_wrapped_invocation(monkeypatch):
     from contextlib import nullcontext
     import config.llm
