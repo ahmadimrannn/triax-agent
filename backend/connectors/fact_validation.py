@@ -55,3 +55,27 @@ def validate_order_claims(text: str, order: Order) -> list[str]:
         if currency != order.currency.upper() or Decimal(match.group("amount") or match.group("amount2")) not in amounts:
             reasons.append("unverified_fact:price")
     return list(dict.fromkeys(reasons))
+
+
+def score_reply_facts(text, facts, customer_id, citations):
+    """Separate unsupported claims from supported claims lacking citations."""
+    from connectors.commerce_rules import draft_facts_supported
+    from connectors.tool_facts import ToolFact
+
+    parsed = [ToolFact.model_validate(item) for item in facts if str(item.get("source_id") or "").startswith("order:")]
+    wrong = unverified = False
+    for part in re.split(r"(?<=[;.!?])\s+", text or ""):
+        if not (_statuses(part) or _DATE.search(part) or _MONEY.search(part) or _ORDER.search(part) or _TRACKING.search(part)):
+            continue
+        matches = []
+        for fact in parsed:
+            if fact.customer_id != str(customer_id):
+                continue
+            order = Order.model_validate(fact.fields)
+            if not validate_order_claims(part, order) and draft_facts_supported(part, order):
+                matches.append(fact)
+        if not matches:
+            wrong = True
+        elif not any(fact.source_id in citations for fact in matches):
+            unverified = True
+    return {"wrong": wrong, "unverified": unverified}

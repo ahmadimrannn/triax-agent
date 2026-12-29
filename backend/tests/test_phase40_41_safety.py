@@ -211,6 +211,39 @@ def test_fact_scoring_distinguishes_wrong_and_uncited_values():
     assert score_reply_facts("Order #1 is paid.", facts, "customer-a", ["order:1"]) == {"wrong": True, "unverified": False}
 
 
+def test_shadow_comparison_handles_empty_and_multiple_orders(monkeypatch):
+    import connectors.shadow_report as shadow
+
+    writes = []
+
+    async def execute(*args):
+        writes.append(args)
+
+    monkeypatch.setattr(shadow.db_pool, "execute", execute)
+    orders = [Order(order_id="#1", placed_at="2026-01-01", items=[{"name": "First"}], payment_status="pending"),
+              Order(order_id="#2", placed_at="2026-01-02", items=[{"name": "Second"}], payment_status="paid")]
+    facts = [order_fact(order, "customer-a").model_dump(mode="json") for order in orders]
+    state = {"tenant_id": "tenant-a", "ticket_id": "ticket-a", "customer_id": "customer-a",
+             "shadow_original_drafts": [{"issue_id": "0", "draft_text": "I could not find an order.", "tool_citations": []}],
+             "tool_facts": []}
+    asyncio.run(shadow.record_shadow_comparison(state, "I could not find an order."))
+    assert writes[-1][1][0] == "correct"
+    reply = "Which order? 2026-01-01: First; 2026-01-02: Second."
+    state["tool_facts"] = facts
+    state["shadow_original_drafts"][0].update(draft_text=reply, tool_citations=["order:1", "order:2"])
+    asyncio.run(shadow.record_shadow_comparison(state, reply))
+    assert writes[-1][1][0] == "correct"
+    state["shadow_original_drafts"][0].update(draft_text="Order #1 is paid.", tool_citations=["order:1"])
+    asyncio.run(shadow.record_shadow_comparison(state, "Order #1 is pending."))
+    assert writes[-1][1][0] == "wrong"
+    count = len(writes)
+    state["shadow_original_drafts"][0].update(draft_text="Order #1 is pending.", tool_citations=[])
+    asyncio.run(shadow.record_shadow_comparison(state, "Order #1 is pending."))
+    state["shadow_original_drafts"][0].update(draft_text="I can help.", tool_citations=[])
+    asyncio.run(shadow.record_shadow_comparison(state, "Order #1 is pending."))
+    assert len(writes) == count
+
+
 def test_timeout_produces_a_holding_draft(monkeypatch):
     import graph.nodes.draft_agent_node as node
 

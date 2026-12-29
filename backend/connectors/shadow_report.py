@@ -2,7 +2,7 @@
 import re
 
 from connectors.commerce_rules import _statuses
-from connectors.tool_facts import ToolFact, check_order_fact
+from connectors.fact_validation import score_reply_facts
 from tools import db_pool
 
 
@@ -68,15 +68,20 @@ async def record_shadow_comparison(state, human_text):
         return
     drafts = state.get("shadow_original_drafts") or []
     facts = [f for f in state.get("tool_facts") or [] if str(f.get("source_id") or "").startswith("order:")]
-    if len(drafts) != 1 or len(facts) != 1:
+    if len(drafts) != 1:
         return
     try:
         agent = str(drafts[0].get("draft_text") or "")
         agent_claims, human_claims = extracted_claims(agent), extracted_claims(human_text)
         conflict = any(agent_claims[key] and human_claims[key] and agent_claims[key] != human_claims[key]
                        for key in agent_claims)
-        fact = ToolFact.model_validate(facts[0])
-        wrong = bool(check_order_fact(agent, fact, str(state.get("customer_id")), drafts[0].get("tool_citations") or [])) or conflict
+        support = score_reply_facts(agent, facts, str(state.get("customer_id")), drafts[0].get("tool_citations") or [])
+        if support["unverified"]:
+            return
+        if not support["wrong"] and not conflict and (not agent.strip() or not human_text.strip() or
+                any(human_claims[key] and not agent_claims[key] for key in agent_claims)):
+            return
+        wrong = support["wrong"] or conflict
         await db_pool.execute("""UPDATE proposals SET shadow_verdict = %s, shadow_compared_at = now(), updated_at = now()
             WHERE tenant_id = %s AND ticket_id = %s AND issue_id = %s AND category_autonomy = 'shadow'
               AND turn_revision IS NOT DISTINCT FROM %s AND (%s::uuid IS NULL OR turn_id = %s::uuid)""",

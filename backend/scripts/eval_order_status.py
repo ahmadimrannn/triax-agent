@@ -2,9 +2,9 @@
 import argparse
 import json
 from pathlib import Path
-import re
 
 from connectors.commerce_rules import draft_facts_supported
+from connectors.fact_validation import score_reply_facts
 from connectors.orders import Order
 from connectors.tool_facts import select_order
 
@@ -34,31 +34,6 @@ def main():
     print(json.dumps({"cases": len(cases), "correct_cases": correct, "incorrect_cases": wrong,
                       "supported_drafts": supported, "wrong_facts_accepted": unsupported_accepted}))
     return 1 if wrong else 0
-
-
-def score_reply_facts(text, facts, customer_id, citations):
-    from connectors.fact_validation import _DATE, _MONEY, _ORDER, _TRACKING
-    from connectors.fact_validation import validate_order_claims
-    from connectors.commerce_rules import _statuses
-    from connectors.tool_facts import ToolFact
-
-    parsed = [ToolFact.model_validate(item) for item in facts if str(item.get("source_id") or "").startswith("order:")]
-    wrong = unverified = False
-    for part in re.split(r"(?<=[;.!?])\s+", text or ""):
-        if not (_statuses(part) or _DATE.search(part) or _MONEY.search(part) or _ORDER.search(part) or _TRACKING.search(part)):
-            continue
-        matches = []
-        for fact in parsed:
-            if fact.customer_id != str(customer_id):
-                continue
-            order = Order.model_validate(fact.fields)
-            if not validate_order_claims(part, order) and draft_facts_supported(part, order):
-                matches.append(fact)
-        if not matches:
-            wrong = True
-        elif not any(fact.source_id in citations for fact in matches):
-            unverified = True
-    return {"wrong": wrong, "unverified": unverified}
 
 
 def score_graph_cases(cases, run_id):
