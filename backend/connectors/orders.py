@@ -30,6 +30,7 @@ class Shipment(BaseModel):
     carrier: str = UNKNOWN
     status: str = UNKNOWN
     estimated_arrival: str = UNKNOWN
+    estimate_source: str = UNKNOWN
     tracking_age_seconds: int | Literal["unknown"] = UNKNOWN
     tracking_stale: bool = False
     late: bool | Literal["unknown"] = UNKNOWN
@@ -75,7 +76,8 @@ def map_shopify(raw: dict) -> Order:
         for number in numbers or [None]:
             shipments.append(Shipment(items=[_item(i) for i in f.get("line_items", []) if isinstance(i, dict)],
                 tracking_number=_text(number), carrier=_text(f.get("tracking_company")), status=canonical_status(f.get("shipment_status")),
-                estimated_arrival=_text(f.get("estimated_delivery_at"))))
+                estimated_arrival=_text(f.get("estimated_delivery_at")),
+                estimate_source="shopify" if f.get("estimated_delivery_at") else UNKNOWN))
     financial = canonical_status(raw.get("financial_status"))
     values = dict(order_id=_text(raw.get("name") or raw.get("id")), placed_at=_text(raw.get("created_at")),
         items=[_item(i) for i in raw.get("line_items", []) if isinstance(i, dict)] if isinstance(raw.get("line_items"), list) else UNKNOWN, totals=_text(raw.get("total_price")),
@@ -128,7 +130,8 @@ def map_shopify_graphql(raw: dict) -> Order:
         for tracking in f.get("trackingInfo") or [{}]:
             shipments.append(Shipment(items=shipment_items, tracking_number=_text(tracking.get("number")),
                                       carrier=_text(tracking.get("company")), status=canonical_status(f.get("displayStatus")),
-                                      estimated_arrival=_text(f.get("estimatedDeliveryAt"))))
+                                      estimated_arrival=_text(f.get("estimatedDeliveryAt")),
+                                      estimate_source="shopify" if f.get("estimatedDeliveryAt") else UNKNOWN))
     financial = canonical_status(raw.get("displayFinancialStatus"))
     address = raw.get("shippingAddress") or {}
     masked = ", ".join(_text(address.get(k)) for k in ("city", "province", "country") if address.get(k)) or UNKNOWN

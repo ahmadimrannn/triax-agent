@@ -955,7 +955,15 @@ async def draft_agent_node(state: AgentState):
                 short_reply += " " + "; ".join(labels) + "."
     elif "parcel_late" in holds:
         from connectors.commerce_rules import late_parcel_reply
-        short_reply, reason = late_parcel_reply(), "parcel_late"
+        from connectors.order_snapshot import load_order_snapshot
+        late_orders = await load_order_snapshot(state)
+        late_order = late_orders[0] if len(late_orders) == 1 else None
+        short_reply, reason = late_parcel_reply(late_order), "parcel_late"
+        if late_order:
+            clarification_citations = [f.get("source_id") for f in state.get("tool_facts") or []
+                                       if str(f.get("customer_id")) == str(state.get("customer_id"))
+                                       and (str(f.get("source_id") or "").startswith("order:")
+                                            or str(f.get("source_id") or "").startswith("shipment:"))]
     elif "provider_context_unavailable" in holds or any(h.startswith(("connector_timeout:", "connector_error:", "held_connector:")) for h in holds):
         short_reply, reason = "A team member will check your order and follow up.", "connector_unavailable"
     if short_reply and len(issues) == 1:

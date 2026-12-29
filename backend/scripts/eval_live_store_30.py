@@ -9,7 +9,7 @@ from dotenv import dotenv_values
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from connectors.commerce_clients import ShopifyReadClient, StripeReadClient
-from connectors.commerce_rules import draft_facts_supported, render_order_facts
+from connectors.commerce_rules import draft_facts_supported, order_auto_send_holds, render_order_facts
 from connectors.fact_validation import validate_order_claims
 from connectors.orders import map_shopify_graphql, map_stripe
 
@@ -27,9 +27,12 @@ async def main():
         raise RuntimeError("Development store and restricted Stripe test credentials are required")
     scenarios = json.loads((Path(__file__).resolve().parents[1] / "tests/fixtures/commerce/ground_truth.json").read_text(encoding="utf-8"))
     shopify, stripe = ShopifyReadClient(shop, token), StripeReadClient(key)
-    answered = held = wrong = missing = 0
-    for scenario in scenarios[:10]:
+    answered = held = gate_holds = wrong = missing = 0
+    details = []
+    for index, scenario in enumerate(scenarios[:10], start=1):
         address = normalize_email(scenario["email"])
+        if scenario.get("payment_status") == "failed":
+            address = f"triax-seed-{index:02d}@example.com"
         found = await shopify.find_customers(address)
         customers = [row for row in (found.get("customers") or {}).get("nodes", [])
                      if normalize_email((row.get("defaultEmailAddress") or {}).get("emailAddress")) == address]
@@ -37,11 +40,13 @@ async def main():
         stripe_customers = [row for row in stripe_found.get("data", []) if normalize_email(row.get("email")) == address]
         if len(customers) != 1 or len(stripe_customers) != 1 or stripe_found.get("has_more"):
             missing += 3
+            details.append({"fixture": index, "reason": "customer_match_missing_or_ambiguous"})
             continue
         response = await shopify.orders_for_customer(customers[0]["id"])
         customer = response.get("customer") or {}
         if normalize_email((customer.get("defaultEmailAddress") or {}).get("emailAddress")) != address:
             missing += 3
+            details.append({"fixture": index, "reason": "shopify_identity_changed"})
             continue
         orders = [row for row in (customer.get("orders") or {}).get("nodes", []) if normalize_email(row.get("email")) == address]
         charges = await stripe.list_for_customer("charges", customer=stripe_customers[0]["id"])
@@ -51,6 +56,7 @@ async def main():
             matching_order = orders
         if len(matching_order) != 1:
             missing += 3
+            details.append({"fixture": index, "reason": "order_match_missing_or_ambiguous"})
             continue
         raw = matching_order[0]
         order = map_shopify_graphql(raw)
@@ -65,12 +71,23 @@ async def main():
             reply = render_order_facts(order, intent)
             if not reply:
                 held += 1
+                reason = "shipment_missing" if intent == "shipping_status" and not order.shipments else "required_field_unknown"
+                if intent == "shipping_status" and order.shipments:
+                    reason = "shipment_field_unknown" if any(
+                        value in ("", "unknown") for shipment in order.shipments
+                        for value in (shipment.tracking_number, shipment.carrier, shipment.status)) else reason
+                if order.payment_status not in {"paid", "succeeded", "pending"} or order.refund_status != "none" or order.dispute_status != "none":
+                    reason = "payment_refund_or_dispute_requires_review"
+                details.append({"fixture": index, "intent": intent, "reason": reason})
             elif validate_order_claims(reply, order) or not draft_facts_supported(reply, order):
                 wrong += 1
             else:
                 answered += 1
+                gate_holds += bool(order_auto_send_holds(intent=intent, verified=True, matched=[order],
+                                                        healthy=True, required_fields=(), draft=reply))
     print(json.dumps({"synthetic_requests": 30, "answered_with_supported_facts": answered,
-                      "held_for_review": held, "wrong_fact_replies": wrong, "missing_fixture": missing}))
+                      "draft_unavailable": held, "wrong_fact_replies": wrong, "missing_fixture": missing,
+                      "gate_holds_among_answered": gate_holds, "details": details}))
     return 0 if answered >= 28 and wrong == 0 and missing == 0 else 1
 
 

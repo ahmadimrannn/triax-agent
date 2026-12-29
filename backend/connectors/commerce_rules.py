@@ -28,7 +28,21 @@ def is_late(status: str, estimated_arrival: date | None, today: date, grace_days
     return today > estimated_arrival + timedelta(days=grace_days)
 
 
-def late_parcel_reply() -> str:
+def late_parcel_reply(order: Order | None = None) -> str:
+    if order:
+        shipment = next((s for s in order.shipments if s.late is True), None)
+        if shipment:
+            parts = []
+            if shipment.status in {"shipped", "in_transit", "out_for_delivery", "pending", "failed", "unfulfilled"}:
+                parts.append(f"Your parcel status is {shipment.status.replace('_', ' ')}.")
+            if shipment.estimate_source in {"ship24", "carrier"}:
+                try:
+                    estimate = date.fromisoformat(shipment.estimated_arrival[:10]).isoformat()
+                    parts.append(f"The carrier's estimate is {estimate}.")
+                except (TypeError, ValueError):
+                    pass
+            parts.append("Your parcel is past its estimated date. A team member will review the next steps.")
+            return " ".join(parts)
     return "Your parcel is delayed. A team member will review the next steps."
 
 
@@ -128,7 +142,7 @@ def render_order_facts(order: Order, intent: str) -> str | None:
                 order.payment_status, order.fulfilment_status, order.refund_status, order.dispute_status)
     if any(v in (None, "", UNKNOWN) for v in required) or not isinstance(order.items, list) or not order.items:
         return None
-    if order.payment_status.lower() not in {"paid", "succeeded", "pending"} or order.refund_status.lower() != "none" or order.dispute_status.lower() != "none":
+    if order.payment_status.lower() not in {"paid", "succeeded", "pending", "failed", "refunded", "partially_refunded"} or order.refund_status.lower() not in {"none", "refunded", "partially_refunded"} or order.dispute_status.lower() != "none":
         return None
     if any(item.name == UNKNOWN or item.quantity == UNKNOWN or item.unit_price == UNKNOWN for item in order.items):
         return None
@@ -137,18 +151,24 @@ def render_order_facts(order: Order, intent: str) -> str | None:
     facts = (f"Order {order.order_id} was placed on {order.placed_at}. Items: {items}. "
              f"Total: {order.currency} {order.totals}. Payment: {order.payment_status}. "
              f"Fulfilment: {order.fulfilment_status}.")
+    if order.refund_status.lower() != "none":
+        facts += f" Refund: {order.refund_status}."
     if intent == "shipping_status":
         if not order.shipments:
-            return None
+            facts += " No carrier delivery date has been given yet."
         for shipment in order.shipments:
-            if any(value in ("", UNKNOWN) for value in (shipment.tracking_number, shipment.carrier, shipment.status)):
-                return None
-            facts += (f" Shipment: {shipment.carrier}, tracking {shipment.tracking_number}, "
-                      f"status {shipment.status}.")
-            if shipment.estimated_arrival not in ("", UNKNOWN):
+            known = []
+            if shipment.carrier not in ("", UNKNOWN):
+                known.append(shipment.carrier)
+            if shipment.tracking_number not in ("", UNKNOWN):
+                known.append(f"tracking {shipment.tracking_number}")
+            if shipment.status not in ("", UNKNOWN):
+                known.append(f"status {shipment.status}")
+            facts += f" Shipment: {', '.join(known)}." if known else " Shipment status is not available yet."
+            if shipment.estimate_source in {"ship24", "carrier"} and shipment.estimated_arrival not in ("", UNKNOWN):
                 facts += f" The carrier's estimate is {shipment.estimated_arrival}."
             else:
-                facts += " The carrier has not given a delivery date yet."
+                facts += " No carrier delivery date has been given yet."
             if shipment.tracking_stale:
                 if shipment.tracking_age_seconds == UNKNOWN:
                     return None
@@ -187,7 +207,7 @@ async def validate_commerce_claim(cur, tenant_id, ticket_id, final_text, commerc
         from datetime import datetime, timezone
         for shipment in order.shipments:
             try:
-                estimate = date.fromisoformat(shipment.estimated_arrival[:10])
+                estimate = date.fromisoformat(shipment.estimated_arrival[:10]) if shipment.estimate_source in {"ship24", "carrier"} else None
             except (TypeError, ValueError):
                 estimate = None
             if shipment.late is True or is_late(shipment.status, estimate, datetime.now(timezone.utc).date(), int(settings.get("late_after_days", 3))) is True:

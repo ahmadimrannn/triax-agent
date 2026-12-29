@@ -152,6 +152,37 @@ def test_pending_order_produces_an_honest_status_reply():
     assert draft_facts_supported(reply, order)
 
 
+def test_shipping_reply_does_not_invent_a_carrier_date():
+    order = Order(order_id="#1234", placed_at="2026-01-01", payment_status="paid", totals="10.00",
+                  currency="USD", fulfilment_status="unfulfilled", refund_status="none", dispute_status="none",
+                  items=[{"name": "Item", "quantity": 1, "unit_price": "10.00"}],
+                  shipments=[Shipment(status="in_transit", estimated_arrival="2026-01-05", estimate_source="shopify")])
+    reply = render_order_facts(order, "shipping_status")
+    assert reply and "No carrier delivery date has been given yet" in reply
+    assert "2026-01-05" not in reply
+    order.shipments[0].estimate_source = "carrier"
+    reply = render_order_facts(order, "shipping_status")
+    assert reply and "The carrier's estimate is 2026-01-05" in reply
+
+
+def test_refund_status_can_be_shown_but_stays_held():
+    order = Order(order_id="#1234", placed_at="2026-01-01", payment_status="paid", totals="10.00",
+                  currency="USD", fulfilment_status="unfulfilled", refund_status="refunded", dispute_status="none",
+                  items=[{"name": "Item", "quantity": 1, "unit_price": "10.00"}])
+    reply = render_order_facts(order, "order_status")
+    assert reply and "Refund: refunded" in reply
+    assert "connector_payment_requires_review" in order_auto_send_holds(
+        intent="order_status", verified=True, matched=[order], healthy=True, required_fields=(), draft=reply)
+
+
+def test_late_reply_uses_carrier_status_without_offering_action():
+    order = Order(shipments=[Shipment(status="in_transit", estimated_arrival="2026-01-05",
+                                      estimate_source="carrier", late=True)])
+    reply = late_parcel_reply(order)
+    assert "in transit" in reply and "The carrier's estimate is 2026-01-05" in reply
+    assert "refund" not in reply.lower() and "resend" not in reply.lower()
+
+
 def test_fact_scoring_distinguishes_wrong_and_uncited_values():
     from scripts.eval_order_status import score_reply_facts
     orders = [Order(order_id="#1", placed_at="2026-01-01", items=[{"name": "First"}], payment_status="pending"),

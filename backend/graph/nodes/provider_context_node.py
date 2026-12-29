@@ -213,13 +213,13 @@ async def _provider_context_node(state):
                 shipment.status = canonical_status(status)
                 shipment.tracking_age_seconds = age
                 shipment.tracking_stale = stale
-                if shipment.estimated_arrival == "unknown":
-                    shipment.estimated_arrival = arrival
+                shipment.estimated_arrival = arrival
+                shipment.estimate_source = "ship24" if arrival not in (None, "", "unknown") else "unknown"
                 order.source["shipments"] = "ship24_cached" if stale else "ship24"
         for order in orders:
             for shipment in order.shipments:
                 try:
-                    estimated = date.fromisoformat(shipment.estimated_arrival[:10])
+                    estimated = date.fromisoformat(shipment.estimated_arrival[:10]) if shipment.estimate_source in {"ship24", "carrier"} else None
                 except ValueError:
                     estimated = None
                 late = is_late(shipment.status, estimated, datetime.now(timezone.utc).date(),
