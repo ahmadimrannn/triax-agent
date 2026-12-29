@@ -201,6 +201,36 @@ class QuotaManager:
         }
 
 
+class RunBudgetQuota(QuotaManager):
+    """Enforce additional per-process limits even across a UTC date change."""
+    def __init__(self, *, chat_budget: int, embedding_budget: int, **kwargs):
+        super().__init__(**kwargs)
+        self.chat_budget = chat_budget
+        self.embedding_budget = embedding_budget
+        self.run_chat = 0
+        self.run_embedding = 0
+
+    def count_chat(self, calls: int = 1) -> int:
+        if self.run_chat + calls > self.chat_budget:
+            raise QuotaExceededError("Run chat call budget reached")
+        result = super().count_chat(calls)
+        self.run_chat += calls
+        return result
+
+    def count_embedding(self, calls: int = 1) -> int:
+        if self.run_embedding + calls > self.embedding_budget:
+            raise QuotaExceededError("Run embedding call budget reached")
+        result = super().count_embedding(calls)
+        self.run_embedding += calls
+        return result
+
+    def chat_available(self) -> int:
+        return min(super().chat_available(), self.chat_budget - self.run_chat)
+
+    def embedding_available(self) -> int:
+        return min(super().embedding_available(), self.embedding_budget - self.run_embedding)
+
+
 # Cached manager used by production hooks.
 _MANAGER: QuotaManager | None = None
 
