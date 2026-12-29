@@ -282,6 +282,21 @@ def test_timeout_produces_a_holding_draft(monkeypatch):
     assert "team member" in result["draft_text"]
 
 
+def test_unmatched_payment_produces_a_holding_draft(monkeypatch):
+    import graph.nodes.draft_agent_node as node
+
+    async def store(**kwargs):
+        return kwargs
+
+    monkeypatch.setattr(node, "_store_draft_result", store)
+    state = {"identity_level": "verified", "issues": [{"category": "order_status", "urgency": "low"}],
+             "connector_holds": ["unmatched_payment_requires_review"]}
+    result = asyncio.run(node.draft_agent_node(state))["draft_results"][0]
+    assert result["grounding_status"] == "insufficient_evidence"
+    assert result["reviewer_note"]["reason_code"] == "unmatched_payment_requires_review"
+    assert "team member" in result["draft_text"]
+
+
 def test_fake_provider_timeout_returns_hold(monkeypatch):
     import graph.nodes.provider_context_node as provider
 

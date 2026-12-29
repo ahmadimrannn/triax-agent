@@ -966,6 +966,8 @@ async def draft_agent_node(state: AgentState):
                                             or str(f.get("source_id") or "").startswith("shipment:"))]
     elif "provider_context_unavailable" in holds or any(h.startswith(("connector_timeout:", "connector_error:", "held_connector:")) for h in holds):
         short_reply, reason = "A team member will check your order and follow up.", "connector_unavailable"
+    elif "unmatched_payment_requires_review" in holds:
+        short_reply, reason = "A team member will check your order and follow up.", "unmatched_payment_requires_review"
     if short_reply and len(issues) == 1:
         issue = issues[0]
         result = await _store_draft_result(tenant_id=tenant_id, ticket_id=ticket_id, issue_id="0",
