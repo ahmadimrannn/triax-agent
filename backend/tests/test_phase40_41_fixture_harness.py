@@ -109,3 +109,25 @@ def test_run_budget_stays_capped_across_date_change(monkeypatch):
     quota.count_embedding()
     with pytest.raises(QuotaExceededError):
         quota.count_embedding()
+
+
+def test_gemini_smoke_uses_one_wrapped_invocation(monkeypatch):
+    from contextlib import nullcontext
+    import config.llm
+    import dotenv
+    from scripts import check_gemini_once
+
+    monkeypatch.setenv("GEMINI_API_KEY", "synthetic-test-key")
+    monkeypatch.setattr(dotenv, "load_dotenv", dotenv.load_dotenv)
+    monkeypatch.setattr(check_gemini_once.tempfile, "TemporaryDirectory", lambda **_kwargs: nullcontext("fixture"))
+    monkeypatch.setattr("evals.eval_core.quota.QuotaManager._load", lambda self: ("2026-01-01", 0, 0))
+    monkeypatch.setattr("evals.eval_core.quota.QuotaManager._save", lambda self: None)
+    calls = []
+
+    async def invoke(*args):
+        calls.append(args)
+        return "OK"
+
+    monkeypatch.setattr(config.llm, "rate_limited_ainvoke", invoke)
+    asyncio.run(check_gemini_once.main())
+    assert len(calls) == 1
