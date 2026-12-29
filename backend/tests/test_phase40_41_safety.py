@@ -92,3 +92,96 @@ def test_status_mapping_and_currency_pair_are_checked():
     fact = order_fact(order, "customer-a")
     reasons = check_order_fact("Order #1234 is paid. Total: EUR 10.00.", fact, "customer-a", [fact.source_id])
     assert "unverified_fact:price" in reasons
+
+
+def test_gate_rejects_paid_claim_on_pending_order():
+    from graph.gate import GateConfig, _check_issue
+    order = Order(order_id="#1234", payment_status="pending")
+    fact = order_fact(order, "customer-a").model_dump(mode="json")
+    issue = {"category": "order_status", "urgency": "low"}
+    draft = {"status": "ok", "category": "order_status", "grounding_status": "grounded", "uncovered_aspects": [],
+             "draft_text": "Order #1234 is paid.", "citations": [], "grounding_type": "connector_data",
+             "tool_citations": [fact["source_id"]]}
+    commerce = {"order": order.model_dump(), "tool_facts": [fact], "customer_id": "customer-a",
+                "recipient_verified": True, "intent": "order_status"}
+    reasons, _ = _check_issue("0", issue, [], draft, GateConfig(), commerce)
+    assert "unverified_fact:status:paid" in reasons
+
+
+def test_clarification_draft_lists_dates_and_products(monkeypatch):
+    import graph.nodes.draft_agent_node as node
+    import connectors.order_snapshot as snapshot
+    orders = [Order(order_id="#1234", placed_at="2026-01-01", fulfilment_status="unfulfilled",
+                    items=[{"name": "First item"}]),
+              Order(order_id="#5678", placed_at="2026-01-02", fulfilment_status="unfulfilled",
+                    items=[{"name": "Second item"}])]
+
+    async def load(_state):
+        return orders
+
+    async def store(**kwargs):
+        return kwargs
+
+    monkeypatch.setattr(snapshot, "load_order_snapshot", load)
+    monkeypatch.setattr(node, "_store_draft_result", store)
+    state = {"identity_level": "verified", "issues": [{"category": "order_status", "urgency": "low"}],
+             "connector_holds": ["needs_clarification"], "order_prompt_allowed": True}
+    result = asyncio.run(node.draft_agent_node(state))["draft_results"][0]
+    assert "Which order" in result["draft_text"]
+    assert "2026-01-01: First item" in result["draft_text"]
+    assert "2026-01-02: Second item" in result["draft_text"]
+    assert "#1234" not in result["draft_text"]
+
+
+def test_timeout_produces_a_holding_draft(monkeypatch):
+    import graph.nodes.draft_agent_node as node
+
+    async def store(**kwargs):
+        return kwargs
+
+    monkeypatch.setattr(node, "_store_draft_result", store)
+    state = {"identity_level": "verified", "issues": [{"category": "order_status", "urgency": "low"}],
+             "connector_holds": ["connector_timeout:shopify"]}
+    result = asyncio.run(node.draft_agent_node(state))["draft_results"][0]
+    assert result["grounding_status"] == "insufficient_evidence"
+    assert result["reviewer_note"]["reason_code"] == "connector_unavailable"
+    assert "team member" in result["draft_text"]
+
+
+def test_fake_provider_timeout_returns_hold(monkeypatch):
+    import graph.nodes.provider_context_node as provider
+
+    config = {"id": "connector-a", "kind": "shopify", "config": {"shop": "fixture"},
+              "health": "healthy", "health_generation": 1, "has_full_history": True}
+    ticket = {"customer_id": "customer-a", "identity_level": "verified", "identity_source": "gmail_dmarc_pass",
+              "source": "gmail", "active_turn_id": None, "active_revision": None}
+
+    async def fetch_all(query, _params):
+        return [config] if "connector_configs" in query else [{"value": "buyer@example.test"}]
+
+    async def fetch_one(_query, _params):
+        return ticket
+
+    async def execute(*_args, **_kwargs):
+        return None
+
+    async def token(*_args):
+        return "fixture"
+
+    async def slow_read(*_args, **_kwargs):
+        await asyncio.sleep(1)
+        return {}
+
+    monkeypatch.setattr(provider.db_pool, "fetch_all", fetch_all)
+    monkeypatch.setattr(provider.db_pool, "fetch_one", fetch_one)
+    monkeypatch.setattr(provider.db_pool, "execute", execute)
+    monkeypatch.setattr(provider, "access_token", token)
+    monkeypatch.setattr(provider, "audited_read", slow_read)
+    monkeypatch.setattr(provider, "ShopifyReadClient", lambda *_args: object())
+    state = {"tenant_id": "tenant-a", "ticket_id": "ticket-a", "customer_id": "customer-a",
+             "identity_level": "verified", "identity_source": "gmail_dmarc_pass", "source": "gmail",
+             "sender": "buyer@example.test", "ticket_text": "Where is my order?",
+             "issues": [{"category": "order_status", "intent": "real_issue"}],
+             "tenant_config": {"connector_timeout_seconds": 0.001}}
+    result = asyncio.run(provider.provider_context_node(state))
+    assert "connector_timeout:shopify" in result["connector_holds"]

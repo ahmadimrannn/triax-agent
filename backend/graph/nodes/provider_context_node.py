@@ -66,8 +66,8 @@ async def _provider_context_node(state):
         return {"commerce": {}, "tool_facts": [], "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
                 "connector_holds": [*(state.get("connector_holds") or []), "provider_context_requires_retry"],
                 "crm_vip": {"connected": True, "status": "unknown", "reasons": []}}
-    cfg = state.get("tenant_config") or {}
-    mapping = cfg.get("intent_connector_map", {"order_status": ["shopify", "shipping", "stripe"], "billing": ["stripe"]})
+    tenant_settings = state.get("tenant_config") or {}
+    mapping = tenant_settings.get("intent_connector_map", {"order_status": ["shopify", "shipping", "stripe"], "billing": ["stripe"]})
     categories = {str(i.get("category") or "") for i in state.get("issues", [])}
     text_for_intent = str(state.get("message_body") or state.get("ticket_text") or "")
     if classify_order_status_request(text_for_intent):
@@ -164,7 +164,7 @@ async def _provider_context_node(state):
             charges = [c for c in result.get("data", []) if _email((c.get("billing_details") or {}).get("email") or c.get("receipt_email")) == email]
             return charges
 
-        timeout = float(cfg.get("connector_timeout_seconds", 4.0))
+        timeout = float(tenant_settings.get("connector_timeout_seconds", 4.0))
         shop, stripe = await asyncio.gather(asyncio.wait_for(shopify_orders(), timeout),
                                             asyncio.wait_for(stripe_orders(), timeout), return_exceptions=True)
         if isinstance(shop, BaseException) or isinstance(stripe, BaseException):
@@ -292,7 +292,7 @@ async def _provider_context_node(state):
         return _section("ok", data)
 
     context = await fetch_customer_context(identity_fetch, orders_fetch, crm_fetch,
-        timeout_seconds=float(cfg.get("connector_total_timeout_seconds", 8.0)))
+        timeout_seconds=float(tenant_settings.get("connector_total_timeout_seconds", 8.0)))
     sections = {name: {"status": getattr(context, name).status, "fetched_at": getattr(context, name).fetched_at.isoformat()}
                 for name in ("identity", "orders", "crm")}
     holds = list(state.get("connector_holds") or [])
