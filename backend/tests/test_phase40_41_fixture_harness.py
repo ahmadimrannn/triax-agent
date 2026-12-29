@@ -171,6 +171,16 @@ def test_live_eval_embedding_cache_reuses_only_exact_queries(monkeypatch):
     assert len(cache) == len(calls) == 2
 
 
+def test_gmail_diagnostic_requires_explicit_database_flag(monkeypatch):
+    import sys
+    import scripts.inspect_phase41_gmail as diagnostic
+
+    monkeypatch.setattr(sys, "argv", ["inspect_phase41_gmail.py"])
+    monkeypatch.setattr(diagnostic.psycopg, "connect", lambda *_a, **_k: pytest.fail("Database access was attempted"))
+    with pytest.raises(RuntimeError, match="Explicit authorization"):
+        diagnostic.main()
+
+
 def test_gemini_smoke_uses_one_wrapped_invocation(monkeypatch):
     from contextlib import nullcontext
     import config.llm
