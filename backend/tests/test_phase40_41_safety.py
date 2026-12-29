@@ -104,10 +104,19 @@ def test_empty_order_reply_asks_for_number_without_banned_claims():
 def test_status_mapping_and_currency_pair_are_checked():
     assert canonical_status("OUT_FOR_DELIVERY") == "out_for_delivery"
     assert canonical_status("succeeded") == "paid"
+    assert canonical_status("info_received") == "pending"
+    assert canonical_status("failed_attempt") == "failed"
     order = Order(order_id="#1234", payment_status="paid", totals="10.00", currency="USD")
     fact = order_fact(order, "customer-a")
     reasons = check_order_fact("Order #1234 is paid. Total: EUR 10.00.", fact, "customer-a", [fact.source_id])
     assert "unverified_fact:price" in reasons
+
+
+def test_failed_delivery_is_held_for_review():
+    order = Order(order_id="#1234", payment_status="paid", refund_status="none", dispute_status="none",
+                  shipments=[Shipment(status="failed")])
+    assert "shipment_exception_requires_review" in order_auto_send_holds(
+        intent="shipping_status", verified=True, matched=[order], healthy=True, required_fields=(), draft="")
 
 
 def test_gate_rejects_paid_claim_on_pending_order():

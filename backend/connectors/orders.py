@@ -11,7 +11,8 @@ STATUS_MAP = {
     "processing": "pending", "refunded": "refunded", "partially_refunded": "partially_refunded",
     "shipped": "shipped", "in_transit": "in_transit", "out_for_delivery": "out_for_delivery",
     "delivered": "delivered", "cancelled": "cancelled", "canceled": "cancelled",
-    "failed": "failed", "failure": "failed", "unfulfilled": "unfulfilled",
+    "failed": "failed", "failure": "failed", "failed_attempt": "failed",
+    "info_received": "pending", "unfulfilled": "unfulfilled",
 }
 
 

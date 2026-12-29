@@ -116,6 +116,8 @@ def order_auto_send_holds(*, intent: str, verified: bool, matched: list[Order], 
         order = matched[0]
         if any(shipment.late is True for shipment in order.shipments):
             reasons.append("parcel_late")
+        if any(shipment.status.lower() == "failed" for shipment in order.shipments):
+            reasons.append("shipment_exception_requires_review")
         data = order.model_dump()
         if any(data.get(field) in (None, UNKNOWN, [], {}) for field in required_fields):
             reasons.append("connector_field_unknown")
