@@ -144,11 +144,18 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
 
 
 # Run one case through a compiled graph.
-async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False, fixture_graph: bool = False) -> dict:
+async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False, fixture_graph: bool = False, eval_verified_sender: bool = False) -> dict:
     from evals.eval_core.env import is_eval_mode
     fixture = case.connector_fixture
     if fixture is not None and (not is_eval_mode() or not fixture_graph):
         raise RuntimeError("Connector fixtures require the dedicated isolated eval graph")
+    if eval_verified_sender:
+        import os
+        import re
+        if (not is_eval_mode() or fixture is not None or
+                not re.fullmatch(r"eval_phase40_[a-z0-9_]+", os.getenv("EVAL_FIXTURE_SCHEMA", "")) or
+                not re.fullmatch(r"[a-z0-9._%+-]+@example\.(?:test|com)", case.ticket.from_email, re.I)):
+            raise RuntimeError("Synthetic verified identity requires the isolated eval schema and a reserved example address")
 
     # Reset captures for this case.
     reset_capture()
@@ -166,6 +173,11 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, c
         await create_customer(tenant_id, "Fixture customer", "email", sender)
         source = "gmail"
         safety_context = {"native_thread": thread_id, "account": "eval-fixture",
+                          "identity_facts": {"identifier_type": "email", "value": sender,
+                                             "proof_source": "gmail_dmarc_pass"}}
+    elif eval_verified_sender:
+        source = "gmail"
+        safety_context = {"native_thread": thread_id, "account": "eval-synthetic-identity",
                           "identity_facts": {"identifier_type": "email", "value": sender,
                                              "proof_source": "gmail_dmarc_pass"}}
     # Build initial state.

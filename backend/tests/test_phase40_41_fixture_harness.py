@@ -67,6 +67,23 @@ def test_fixture_case_refuses_regular_graph(monkeypatch):
         asyncio.run(run_graph_case(None, case, "tenant", {}))
 
 
+@pytest.mark.parametrize("eval_mode,schema,address", [
+    ("0", "eval_phase40_test", "buyer@example.test"),
+    ("1", "public", "buyer@example.test"),
+    ("1", "eval_phase40_test", "buyer@actual.example.org"),
+])
+def test_live_store_synthetic_identity_requires_isolation(monkeypatch, eval_mode, schema, address):
+    from evals.eval_core.runners import run_graph_case
+    from evals.eval_core.schema import Case
+
+    monkeypatch.setenv("EVAL_MODE", eval_mode)
+    monkeypatch.setenv("EVAL_FIXTURE_SCHEMA", schema)
+    case = Case(id="live", category="order_status", ticket={"body": "Where is my order?", "from_email": address},
+                expected={"issues": [], "outcome": "hold"})
+    with pytest.raises(RuntimeError, match="Synthetic verified identity"):
+        asyncio.run(run_graph_case(None, case, "tenant", {}, eval_verified_sender=True))
+
+
 def test_fixture_runner_passes_synthetic_identity_and_fixture(monkeypatch):
     from evals.eval_core.runners import run_graph_case
     from evals.eval_core.schema import Case
