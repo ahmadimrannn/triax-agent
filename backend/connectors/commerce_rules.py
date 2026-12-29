@@ -30,9 +30,37 @@ def is_late(status: str, estimated_arrival: date | None, today: date, grace_days
 
 _FACT = re.compile(r"(?<!\w)#?[A-Za-z]*\d[A-Za-z0-9]*(?:[./:-][A-Za-z0-9]+)*(?!\w)")
 
+_STATUS_PATTERNS = {
+    "paid": r"\b(?:paid|payment succeeded)\b",
+    "pending": r"\b(?:pending|awaiting payment)\b",
+    "refunded": r"\brefunded\b",
+    "partially_refunded": r"\bpartially[ _-]refunded\b",
+    "shipped": r"\bshipped\b",
+    "in_transit": r"\bin[ _-]transit\b",
+    "out_for_delivery": r"\bout[ _-]for[ _-]delivery\b",
+    "delivered": r"\bdelivered\b",
+    "cancelled": r"\bcancell?ed\b",
+    "failed": r"\bfailed\b",
+    "unfulfilled": r"\bunfulfilled\b",
+}
+
+
+def _statuses(text: str) -> set[str]:
+    # Remove the longer phrase first so it cannot also match "refunded".
+    text = text.lower()
+    partial = bool(re.search(_STATUS_PATTERNS["partially_refunded"], text))
+    text = re.sub(_STATUS_PATTERNS["partially_refunded"], "", text)
+    found = {name for name, pattern in _STATUS_PATTERNS.items()
+             if name != "partially_refunded" and re.search(pattern, text)}
+    if partial:
+        found.add("partially_refunded")
+    return found
+
 
 def draft_facts_supported(draft: str, order: Order) -> bool:
     """Require every numeric token to appear in normalized order data."""
+    if re.search(r"\b(?:not|never|isn't|wasn't|hasn't)\s+(?:yet\s+)?(?:paid|pending|refunded|shipped|delivered|cancelled|canceled|failed)\b", draft, re.I):
+        return False
     values = order.model_dump(exclude={"source"})
     def collect(value):
         if isinstance(value, dict):
@@ -41,7 +69,14 @@ def draft_facts_supported(draft: str, order: Order) -> bool:
             return " ".join(collect(item) for item in value)
         return str(value)
     facts = set(_FACT.findall(collect(values)))
-    return all(token in facts for token in _FACT.findall(draft))
+    if not all(token in facts for token in _FACT.findall(draft)):
+        return False
+    status_values = [order.payment_status, order.fulfilment_status, order.refund_status]
+    status_values.extend(shipment.status for shipment in order.shipments)
+    allowed = _statuses(" ".join(status_values))
+    if order.payment_status.lower() == "succeeded":
+        allowed.add("paid")
+    return _statuses(draft) <= allowed
 
 
 def order_auto_send_holds(*, intent: str, verified: bool, matched: list[Order], healthy: bool,
@@ -57,6 +92,8 @@ def order_auto_send_holds(*, intent: str, verified: bool, matched: list[Order], 
         reasons.append("connector_unhealthy")
     if len(matched) == 1:
         order = matched[0]
+        if any(shipment.late is True for shipment in order.shipments):
+            reasons.append("parcel_late")
         data = order.model_dump()
         if any(data.get(field) in (None, UNKNOWN, [], {}) for field in required_fields):
             reasons.append("connector_field_unknown")
