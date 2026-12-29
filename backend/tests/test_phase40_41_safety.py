@@ -5,7 +5,7 @@ from connectors.tool_facts import select_order
 from connectors.tool_facts import order_fact, check_order_fact
 from connectors.customer_context import connector_failure_reason
 from connectors.shadow_report import apply_autonomy, readiness
-from connectors.commerce_rules import is_late, late_parcel_reply, no_orders_reply
+from connectors.commerce_rules import is_late, late_parcel_reply, no_orders_reply, render_order_facts
 from utils.redaction import redact
 from datetime import date
 import asyncio
@@ -125,12 +125,34 @@ def test_clarification_draft_lists_dates_and_products(monkeypatch):
     monkeypatch.setattr(snapshot, "load_order_snapshot", load)
     monkeypatch.setattr(node, "_store_draft_result", store)
     state = {"identity_level": "verified", "issues": [{"category": "order_status", "urgency": "low"}],
-             "connector_holds": ["needs_clarification"], "order_prompt_allowed": True}
+             "connector_holds": ["needs_clarification"], "order_prompt_allowed": True, "customer_id": "customer-a",
+             "tool_facts": [order_fact(order, "customer-a").model_dump(mode="json") for order in orders]}
     result = asyncio.run(node.draft_agent_node(state))["draft_results"][0]
     assert "Which order" in result["draft_text"]
     assert "2026-01-01: First item" in result["draft_text"]
     assert "2026-01-02: Second item" in result["draft_text"]
     assert "#1234" not in result["draft_text"]
+    assert result["tool_citations"] == ["order:1234", "order:5678"]
+
+
+def test_pending_order_produces_an_honest_status_reply():
+    order = Order(order_id="#1234", placed_at="2026-01-01", payment_status="pending", totals="10.00",
+                  currency="USD", fulfilment_status="unfulfilled", refund_status="none", dispute_status="none",
+                  items=[{"name": "Item", "quantity": 1, "unit_price": "10.00"}])
+    reply = render_order_facts(order, "order_status")
+    assert reply and "Payment: pending" in reply and "Payment: paid" not in reply
+    assert draft_facts_supported(reply, order)
+
+
+def test_fact_scoring_distinguishes_wrong_and_uncited_values():
+    from scripts.eval_order_status import score_reply_facts
+    orders = [Order(order_id="#1", placed_at="2026-01-01", items=[{"name": "First"}], payment_status="pending"),
+              Order(order_id="#2", placed_at="2026-01-02", items=[{"name": "Second"}], payment_status="paid")]
+    facts = [order_fact(order, "customer-a").model_dump(mode="json") for order in orders]
+    reply = "Which order? 2026-01-01: First; 2026-01-02: Second."
+    assert score_reply_facts(reply, facts, "customer-a", ["order:1", "order:2"]) == {"wrong": False, "unverified": False}
+    assert score_reply_facts(reply, facts, "customer-a", []) == {"wrong": False, "unverified": True}
+    assert score_reply_facts("Order #1 is paid.", facts, "customer-a", ["order:1"]) == {"wrong": True, "unverified": False}
 
 
 def test_timeout_produces_a_holding_draft(monkeypatch):

@@ -128,7 +128,7 @@ def render_order_facts(order: Order, intent: str) -> str | None:
                 order.payment_status, order.fulfilment_status, order.refund_status, order.dispute_status)
     if any(v in (None, "", UNKNOWN) for v in required) or not isinstance(order.items, list) or not order.items:
         return None
-    if order.payment_status.lower() not in {"paid", "succeeded"} or order.refund_status.lower() != "none" or order.dispute_status.lower() != "none":
+    if order.payment_status.lower() not in {"paid", "succeeded", "pending"} or order.refund_status.lower() != "none" or order.dispute_status.lower() != "none":
         return None
     if any(item.name == UNKNOWN or item.quantity == UNKNOWN or item.unit_price == UNKNOWN for item in order.items):
         return None

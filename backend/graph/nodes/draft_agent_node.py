@@ -920,6 +920,7 @@ async def draft_agent_node(state: AgentState):
                           not re.search(r"\b(status|when|has|did|already)\b", message, re.I))
     short_reply = None
     reason = None
+    clarification_citations = []
     if handoff_refund:
         short_reply, reason = "A team member will review your refund request.", "refund_handoff"
     elif "order_email_mismatch" in holds or "order_recipient_mismatch" in holds:
@@ -942,6 +943,14 @@ async def draft_agent_node(state: AgentState):
                 name = " ".join(str(items[0].name).split())[:80] if items else "item unavailable"
                 if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
                     labels.append(f"{date}: {redact(name)}")
+                    source_id = f"order:{order.order_id.lstrip('#')}"
+                    fact = next((f for f in state.get("tool_facts") or [] if f.get("source_id") == source_id
+                                 and str(f.get("customer_id")) == str(state.get("customer_id"))), None)
+                    fields = (fact or {}).get("fields") or {}
+                    fact_items = fields.get("items") if isinstance(fields.get("items"), list) else []
+                    fact_name = " ".join(str(fact_items[0].get("name") or "").split())[:80] if fact_items else "item unavailable"
+                    if str(fields.get("placed_at") or "")[:10] == date and fact_name == redact(name):
+                        clarification_citations.append(source_id)
             if labels:
                 short_reply += " " + "; ".join(labels) + "."
     elif "parcel_late" in holds:
@@ -956,6 +965,8 @@ async def draft_agent_node(state: AgentState):
             grounding_status="insufficient_evidence", citations=[], uncovered_aspects=[], retrieved_chunk_ids=[],
             retrieved_distances={}, reviewer_note={"reason_code": reason, "suggested_action": "Review and follow up."},
             intent=str(issue.get("intent") or "real_issue"), **_proposal_scope(state))
+        if clarification_citations:
+            result["tool_citations"] = list(dict.fromkeys(clarification_citations))
         return {"draft_results": [result]}
 
     commerce = state.get("commerce") or {}
