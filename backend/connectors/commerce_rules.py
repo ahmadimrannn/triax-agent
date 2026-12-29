@@ -69,7 +69,7 @@ def draft_facts_supported(draft: str, order: Order) -> bool:
     """Require every numeric token to appear in normalized order data."""
     if re.search(r"\b(?:not|never|isn't|wasn't|hasn't)\s+(?:yet\s+)?(?:paid|pending|refunded|shipped|delivered|cancelled|canceled|failed)\b", draft, re.I):
         return False
-    values = order.model_dump(exclude={"source"})
+    values = order.model_dump(exclude={"source", "payment_ids"})
     def collect(value):
         if isinstance(value, dict):
             return " ".join(collect(item) for item in value.values())
@@ -162,6 +162,11 @@ async def validate_commerce_claim(cur, tenant_id, ticket_id, final_text, commerc
     """Recheck identity, current snapshot and connector health at send claim."""
     from email.utils import parseaddr
     try:
+        await cur.execute("SELECT config FROM tenants WHERE id = %s FOR SHARE", (tenant_id,))
+        tenant = await cur.fetchone()
+        settings = (tenant or {}).get("config") or {}
+        if (settings.get("category_autonomy") or {}).get("order_status", "shadow") != "auto":
+            return "autonomy_requires_review"
         connector_ids = commerce["connector_ids"]
         if not connector_ids or len(set(connector_ids)) != len(connector_ids):
             return "connector_unavailable"
@@ -179,6 +184,14 @@ async def validate_commerce_claim(cur, tenant_id, ticket_id, final_text, commerc
         if len(snapshot) != 1:
             return "connector_order_changed"
         order = Order.model_validate(snapshot[0])
+        from datetime import datetime, timezone
+        for shipment in order.shipments:
+            try:
+                estimate = date.fromisoformat(shipment.estimated_arrival[:10])
+            except (TypeError, ValueError):
+                estimate = None
+            if shipment.late is True or is_late(shipment.status, estimate, datetime.now(timezone.utc).date(), int(settings.get("late_after_days", 3))) is True:
+                return "parcel_late"
         expected = render_order_facts(order, commerce["intent"])
         if not expected or expected not in final_text or not draft_facts_supported(final_text, order):
             return "connector_facts_unverified"

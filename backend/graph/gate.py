@@ -120,8 +120,10 @@ def _check_issue(key, issue, chunks, draft, config, commerce=None):
             order = Order.model_validate(commerce.get("order"))
             from connectors.tool_facts import ToolFact, check_order_fact
             facts = [ToolFact.model_validate(f) for f in commerce.get("tool_facts", [])]
-            matches = [f for f in facts if f.source_id in (draft.get("tool_citations") or [])]
+            matches = [f for f in facts if f.source_id.startswith("order:") and f.source_id in (draft.get("tool_citations") or [])]
             fact_errors = check_order_fact(text, matches[0], commerce.get("customer_id"), draft.get("tool_citations") or []) if len(matches) == 1 else ["unverified_fact:source"]
+            if any(f.customer_id != str(commerce.get("customer_id")) for f in facts if f.source_id in (draft.get("tool_citations") or [])) or set(draft.get("tool_citations") or []) - {f.source_id for f in facts}:
+                fact_errors.append("unverified_fact:source")
             reasons.extend(fact_errors)
             intent = commerce.get("intent")
             expected = render_order_facts(order, intent)

@@ -51,7 +51,7 @@ class LanguageStyle(BaseModel):
 
 
 class TenantConfig(BaseModel):
-    intent_connector_map: dict[str, list[Literal["shopify", "shipping", "stripe", "hubspot"]]] = Field(
+    intent_connector_map: dict[str, list[str]] = Field(
         default_factory=lambda: {"order_status": ["shopify", "shipping", "stripe"], "billing": ["stripe"]})
     connector_timeout_seconds: float = Field(default=4.0, gt=0, le=30)
     connector_total_timeout_seconds: float = Field(default=8.0, gt=0, le=60)

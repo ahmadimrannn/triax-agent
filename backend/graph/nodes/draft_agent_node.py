@@ -947,7 +947,7 @@ async def draft_agent_node(state: AgentState):
     elif "parcel_late" in holds:
         from connectors.commerce_rules import late_parcel_reply
         short_reply, reason = late_parcel_reply(), "parcel_late"
-    elif any(h.startswith(("connector_timeout:", "connector_error:")) for h in holds):
+    elif "provider_context_unavailable" in holds or any(h.startswith(("connector_timeout:", "connector_error:", "held_connector:")) for h in holds):
         short_reply, reason = "A team member will check your order and follow up.", "connector_unavailable"
     if short_reply and len(issues) == 1:
         issue = issues[0]
@@ -977,7 +977,7 @@ async def draft_agent_node(state: AgentState):
                 reviewer_note={"reason_code": "connector_data", "suggested_action": "Verify the live order facts."},
                 intent="real_issue", **_proposal_scope(state))
             result["grounding_type"] = "connector_data"
-            result["tool_citations"] = [f"order:{order.order_id.lstrip('#')}"]
+            result["tool_citations"] = [f["source_id"] for f in state.get("tool_facts") or []]
             return {"draft_results": [result]}
 
     # Load templates once for all issues.

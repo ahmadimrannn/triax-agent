@@ -1,6 +1,7 @@
 """Redact common payment, address and credential patterns from data leaving tools."""
 import logging
 import re
+import traceback
 
 CARD = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
 TOKEN = re.compile(r"\b(?:Bearer\s+|sk_(?:live|test)_|sk-|pk_(?:live|test)_|shpat_|shpss_)[A-Za-z0-9._-]{8,}\b", re.I)
@@ -29,6 +30,9 @@ class RedactionFilter(logging.Filter):
         record.msg = redact(record.msg)
         if record.args:
             record.args = redact(record.args)
+        if record.exc_info:
+            record.exc_text = redact("".join(traceback.format_exception(*record.exc_info)))
+            record.exc_info = None
         return True
 
 

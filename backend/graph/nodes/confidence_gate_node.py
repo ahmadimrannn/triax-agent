@@ -37,8 +37,16 @@ async def confidence_gate_node(state: AgentState):
     result = gate_node({**state, "commerce": commerce_local})
     decision = result["gate_decision"]
     connector_reasons = list(state.get("connector_holds") or [])
+    from connectors.commerce_rules import classify_order_status_request
+    if (classify_order_status_request(state.get("message_body") or state.get("ticket_text") or "")
+            or any(i.get("category") == "order_status" for i in issues)) and not commerce_local:
+        connector_reasons.append("connector_order_match_requires_review")
+    import re
+    for draft in drafts:
+        text = str(draft.get("draft_text") or "")
+        if re.search(r"\byour\s+(?:order|parcel|shipment|payment|card|account)\b", text, re.I) and not draft.get("tool_citations"):
+            connector_reasons.append("unverified_fact:source")
     if "parcel_late" in connector_reasons:
-        import re
         if any(re.search(r"\b(?:refund|re[ -]?send|replacement|replace)\b", str(d.get("draft_text") or ""), re.I) for d in drafts):
             connector_reasons.append("late_parcel_banned_offer")
     # A confirmed VIP or an indeterminate connected CRM requires review.
@@ -98,14 +106,19 @@ async def confidence_gate_node(state: AgentState):
         result = {"gate_decision": decision}
     would_auto_send = decision.get("route") == "auto_send"
 
-    from connectors.commerce_rules import classify_order_status_request
-    order_status = bool(classify_order_status_request(state.get("message_body") or state.get("ticket_text") or "")
-                        or any(i.get("category") == "order_status" for i in issues))
-    autonomy = (state.get("tenant_config") or {}).get("category_autonomy", {}).get("order_status", "shadow")
-    if order_status and autonomy != "auto":
-        from connectors.shadow_report import apply_autonomy
-        decision = apply_autonomy(decision, autonomy)
-        result = {"gate_decision": decision}
+    simple_order = bool(classify_order_status_request(state.get("message_body") or state.get("ticket_text") or ""))
+    order_status = bool(simple_order or any(i.get("category") == "order_status" for i in issues))
+    autonomy_map = (state.get("tenant_config") or {}).get("category_autonomy", {})
+    categories = {str(issue.get("category") or "other") for issue in issues}
+    if order_status:
+        categories = {"order_status"} if simple_order and len(issues) == 1 else categories | {"order_status"}
+    autonomy = autonomy_map.get("order_status", "shadow")
+    from connectors.shadow_report import apply_autonomy
+    for category in categories:
+        level = autonomy_map.get(category, "shadow")
+        if level != "auto":
+            decision = apply_autonomy(decision, level)
+            result = {"gate_decision": decision}
 
     tenant_id = state.get("tenant_id")
     ticket_id = state.get("ticket_id")
@@ -113,15 +126,15 @@ async def confidence_gate_node(state: AgentState):
         try:
             scope = {"turn_id": state["turn_id"], "turn_revision": state["turn_revision"]} if state.get("turn_id") else {}
             await mark_proposals_would_auto_send(ticket_id, tenant_id, would_auto_send, **scope)
-            if order_status:
-                from psycopg.types.json import Jsonb
-                from tools import db_pool
-                for draft in drafts:
-                    await db_pool.execute("""UPDATE proposals SET tool_citations = %s, category_autonomy = %s,
-                        shadow_category = 'order_status' WHERE tenant_id = %s AND ticket_id = %s AND issue_id = %s
-                        AND turn_revision IS NOT DISTINCT FROM %s AND (%s::uuid IS NULL OR turn_id = %s::uuid)""",
-                        (Jsonb(draft.get("tool_citations") or []), autonomy, tenant_id, ticket_id,
-                         str(draft.get("issue_id")), state.get("turn_revision"), state.get("turn_id"), state.get("turn_id")))
+            from psycopg.types.json import Jsonb
+            from tools import db_pool
+            for draft in drafts:
+                category = "order_status" if order_status and len(drafts) == 1 else str(draft.get("category") or "other")
+                await db_pool.execute("""UPDATE proposals SET tool_citations = %s, category_autonomy = %s,
+                    shadow_category = %s WHERE tenant_id = %s AND ticket_id = %s AND issue_id = %s
+                    AND turn_revision IS NOT DISTINCT FROM %s AND (%s::uuid IS NULL OR turn_id = %s::uuid)""",
+                    (Jsonb(draft.get("tool_citations") or []), autonomy_map.get(category, "shadow"), category, tenant_id, ticket_id,
+                     str(draft.get("issue_id")), state.get("turn_revision"), state.get("turn_id"), state.get("turn_id")))
         except Exception:
             logger.debug("Skipped persisting would_auto_send", exc_info=True)
         if state.get("intake_proceed") and decision.get("route") == "human_review":

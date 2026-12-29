@@ -41,12 +41,12 @@ def build_graph():
     builder.add_conditional_edges(
         "inbound_admission", route_after_admission, {"triage": "identity", "manual_identity": "manual_identity", "stop": END}
     )
-    builder.add_edge("identity", "context")
-    builder.add_edge("context", "triage_agent")
+    builder.add_edge("identity", "triage_agent")
     builder.add_edge("manual_identity", "manual_crm_context")
     builder.add_edge("manual_crm_context", END)
     builder.add_edge("triage_agent", "retrieval_node")
-    builder.add_edge("retrieval_node", "provider_context")
+    builder.add_edge("retrieval_node", "context")
+    builder.add_edge("context", "provider_context")
     builder.add_edge("provider_context", "draft_agent")
     builder.add_edge("draft_agent", "confidence_gate")
     builder.add_conditional_edges(

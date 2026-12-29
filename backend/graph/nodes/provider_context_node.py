@@ -63,7 +63,7 @@ async def _provider_context_node(state):
     if configs and state.get("provider_context_allowed") is False:
         # A connection was enabled after this traced graph started. Hold rather
         # than export its customer data into the existing trace.
-        return {"commerce": {}, "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
+        return {"commerce": {}, "tool_facts": [], "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
                 "connector_holds": [*(state.get("connector_holds") or []), "provider_context_requires_retry"],
                 "crm_vip": {"connected": True, "status": "unknown", "reasons": []}}
     cfg = state.get("tenant_config") or {}
@@ -73,10 +73,10 @@ async def _provider_context_node(state):
     if classify_order_status_request(text_for_intent):
         categories.add("order_status")
     requested = {name for category in categories for name in mapping.get(category, [])}
-    order_configs = [c for c in configs if c["kind"] == "shopify" and "shopify" in requested]
-    stripe_configs = [c for c in configs if c["kind"] == "stripe" and "stripe" in requested]
+    order_configs = [c for c in configs if c["kind"] == "shopify" and ("shopify" in requested or str(c["id"]) in requested)]
+    stripe_configs = [c for c in configs if c["kind"] == "stripe" and ("stripe" in requested or str(c["id"]) in requested)]
     crm_configs = [c for c in configs if c["kind"] == "hubspot"]
-    tracking_configs = [c for c in configs if c["kind"] == "ship24" and "shipping" in requested]
+    tracking_configs = [c for c in configs if c["kind"] == "ship24" and ("shipping" in requested or str(c["id"]) in requested)]
     text = str(state.get("message_body") or state.get("ticket_text") or "")
     issue_text = " ".join(str(issue.get("category") or "") + " " + str(issue.get("summary") or "")
                           for issue in state.get("issues", []) if issue.get("intent", "real_issue") == "real_issue")
@@ -91,13 +91,13 @@ async def _provider_context_node(state):
                     and state.get("identity_level") == "verified" and str(ticket["customer_id"]) == str(state.get("customer_id"))
                     and (not state.get("turn_id") or (str(ticket["active_turn_id"]) == str(state["turn_id"]) and ticket["active_revision"] == state.get("turn_revision"))))
     if ticket and (not state.get("turn_id") or (str(ticket["active_turn_id"]) == str(state["turn_id"]) and ticket["active_revision"] == state.get("turn_revision"))):
-        await db_pool.execute("""UPDATE tickets t SET crm_context = NULL, order_snapshot = NULL, tool_facts = '[]'::jsonb,
+        await db_pool.execute("""UPDATE tickets t SET crm_context = NULL, order_snapshot = NULL, tool_facts = '[]'::jsonb, tool_facts_turn_id = NULL, tool_facts_turn_revision = NULL,
             needs_human_decision = false, human_decision_reason = NULL
             WHERE t.tenant_id = %s AND t.id = %s AND ((%s::uuid IS NULL AND t.active_turn_id IS NULL)
               OR (t.active_turn_id = %s AND EXISTS (SELECT 1 FROM conversation_turns v WHERE v.id = t.active_turn_id AND v.revision = %s)))""",
             (tenant_id, ticket_id, state.get("turn_id"), state.get("turn_id"), state.get("turn_revision")))
     if not configs:
-        return {"commerce": {}, "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
+        return {"commerce": {}, "tool_facts": [], "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
                 "crm_vip": {"connected": False, "status": "unknown", "reasons": []}, "customer_context": {}}
     email = ""
     if verified:
@@ -183,6 +183,7 @@ async def _provider_context_node(state):
                     continue
                 consumed.add(i)
                 payment = map_stripe(charge)
+                order.payment_ids = payment.payment_ids
                 order.payment_status = "disputed" if charge.get("disputed") else payment.payment_status
                 order.refund_status = payment.refund_status
                 dispute_states = {order.dispute_status, payment.dispute_status}
@@ -206,9 +207,10 @@ async def _provider_context_node(state):
                                              for o, shipment in jobs), return_exceptions=True)
             for (order, shipment), result in zip(jobs, results):
                 if isinstance(result, BaseException):
-                    return _section("unhealthy", {"connector_id": str(cfg["id"])})
+                    return _section("unhealthy", {"connector_id": str(cfg["id"]), "reason": connector_failure_reason("shipping", result)})
                 status, arrival, age, stale = result
-                shipment.status = status
+                from connectors.orders import canonical_status
+                shipment.status = canonical_status(status)
                 shipment.tracking_age_seconds = age
                 shipment.tracking_stale = stale
                 if shipment.estimated_arrival == "unknown":
@@ -334,9 +336,9 @@ async def _provider_context_node(state):
             recipient_matches = state.get("source") == "gmail" and _email(state.get("sender")) == email
             if recipient_matches:
                 order_prompt_allowed = True
-                from connectors.tool_facts import order_fact
+                from connectors.tool_facts import facts_for_order
                 from utils.redaction import redact
-                tool_facts = [redact(order_fact(o, str(ticket["customer_id"]), context.orders.fetched_at).model_dump(mode="json")) for o in snapshot_orders]
+                tool_facts = [redact(f.model_dump(mode="json")) for o in snapshot_orders for f in facts_for_order(o, str(ticket["customer_id"]), context.orders.fetched_at)]
             else:
                 snapshot = []
                 holds.append("order_recipient_mismatch")
@@ -393,8 +395,8 @@ async def _provider_context_node(state):
         late = any(s.get("late") is True for o in snapshot for s in o.get("shipments", []))
         if late:
             holds.append("parcel_late")
-        await db_pool.execute("UPDATE tickets SET order_snapshot = %s, tool_facts = %s, needs_human_decision = %s, human_decision_reason = %s WHERE tenant_id = %s AND id = %s AND ((%s::uuid IS NULL AND active_turn_id IS NULL) OR (active_turn_id = %s AND EXISTS (SELECT 1 FROM conversation_turns v WHERE v.id = active_turn_id AND v.revision = %s)))",
-                              (Jsonb(snapshot), Jsonb(tool_facts), late, "parcel_late" if late else None, tenant_id, ticket_id, state.get("turn_id"), state.get("turn_id"), state.get("turn_revision")))
+        await db_pool.execute("UPDATE tickets SET order_snapshot = %s, tool_facts = %s, tool_facts_turn_id = %s, tool_facts_turn_revision = %s, needs_human_decision = %s, human_decision_reason = %s WHERE tenant_id = %s AND id = %s AND ((%s::uuid IS NULL AND active_turn_id IS NULL) OR (active_turn_id = %s AND EXISTS (SELECT 1 FROM conversation_turns v WHERE v.id = active_turn_id AND v.revision = %s)))",
+                              (Jsonb(snapshot), Jsonb(tool_facts), state.get("turn_id"), state.get("turn_revision"), late, "parcel_late" if late else None, tenant_id, ticket_id, state.get("turn_id"), state.get("turn_id"), state.get("turn_revision")))
     issues = [{**issue, "urgency": "high" if vip_status == "yes" and issue.get("urgency") in {"low", "medium"} else issue.get("urgency")} for issue in state.get("issues", [])]
     return {"issues": issues, "commerce": commerce, "tool_facts": tool_facts, "order_prompt_allowed": order_prompt_allowed, "customer_context": sections, "connector_context": prompt_context, "connector_holds": list(dict.fromkeys(holds)),
             "crm_vip": {"connected": bool(crm_configs), "status": vip_status, "reasons": vip_reasons},
@@ -408,7 +410,7 @@ async def provider_context_node(state):
     try:
         return await _provider_context_node(state)
     except Exception:
-        return {"commerce": {}, "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
+        return {"commerce": {}, "tool_facts": [], "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
                 "connector_holds": [*(state.get("connector_holds") or []), "provider_context_unavailable"],
                 "crm_vip": {"connected": True, "status": "unknown", "reasons": []}}
 

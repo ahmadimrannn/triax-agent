@@ -1,5 +1,7 @@
 ALTER TABLE tickets
     ADD COLUMN IF NOT EXISTS tool_facts jsonb NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS tool_facts_turn_id uuid,
+    ADD COLUMN IF NOT EXISTS tool_facts_turn_revision integer,
     ADD COLUMN IF NOT EXISTS needs_human_decision boolean NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS human_decision_reason text,
     ADD COLUMN IF NOT EXISTS gate_reasons jsonb NOT NULL DEFAULT '[]'::jsonb;
@@ -7,7 +9,8 @@ ALTER TABLE tickets
 ALTER TABLE proposals
     ADD COLUMN IF NOT EXISTS tool_citations jsonb NOT NULL DEFAULT '[]'::jsonb,
     ADD COLUMN IF NOT EXISTS category_autonomy text,
-    ADD COLUMN IF NOT EXISTS shadow_category text;
+    ADD COLUMN IF NOT EXISTS shadow_category text,
+    ADD COLUMN IF NOT EXISTS shadow_compared_at timestamptz;
 
 UPDATE tenants SET config = coalesce(config, '{}'::jsonb)
     || CASE WHEN coalesce(config, '{}'::jsonb) ? 'intent_connector_map' THEN '{}'::jsonb ELSE
