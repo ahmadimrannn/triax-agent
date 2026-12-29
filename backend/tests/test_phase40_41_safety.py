@@ -214,6 +214,8 @@ def test_fact_scoring_distinguishes_wrong_and_uncited_values():
 def test_polite_order_status_request_is_not_treated_as_an_action():
     from connectors.commerce_rules import classify_order_status_request
     assert classify_order_status_request("Please tell me the status of my order.") == "order_status"
+    assert classify_order_status_request("Where is my order #1234?") == "order_status"
+    assert classify_order_status_request("Where is my order #1234 and cancel it?") is None
     assert classify_order_status_request("Please tell me the status of my order and cancel it.") is None
 
 

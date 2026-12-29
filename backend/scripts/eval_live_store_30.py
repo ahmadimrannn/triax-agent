@@ -1,4 +1,5 @@
 """Check 30 synthetic requests using current read-only development-store data."""
+import argparse
 import asyncio
 from email.utils import parseaddr
 import json
@@ -19,6 +20,9 @@ def normalize_email(value):
 
 
 async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--graph-run", help="Score saved graph drafts against current development-store reads")
+    args = parser.parse_args()
     config = dotenv_values(".env")
     shop = config.get("LIVE_SHOPIFY_DEV_SHOP")
     token = config.get("LIVE_SHOPIFY_DEV_TOKEN")
@@ -67,8 +71,22 @@ async def main():
             order.payment_status, order.refund_status = payment.payment_status, payment.refund_status
             states = {order.dispute_status, payment.dispute_status}
             order.dispute_status = "disputed" if "disputed" in states else "none" if states == {"none"} else "unknown"
-        for intent in ("order_status", "order_status", "shipping_status"):
-            reply = render_order_facts(order, intent)
+        for variant, intent in enumerate(("order_status", "order_status", "shipping_status"), 1):
+            if args.graph_run:
+                if args.graph_run != "phase41-live-store-graph-20261229":
+                    raise RuntimeError("Unrecognized graph evaluation run")
+                case_path = Path(__file__).resolve().parents[1] / "evals/results" / args.graph_run / "cases" / f"phase41_live_{index:02d}_{variant}.json"
+                if not case_path.is_file():
+                    missing += 1
+                    continue
+                record = json.loads(case_path.read_text(encoding="utf-8"))
+                reply = record.get("assembled_reply") or ""
+                if not reply or order.order_id not in reply:
+                    held += 1
+                    details.append({"fixture": index, "intent": intent, "reason": "draft_did_not_identify_order"})
+                    continue
+            else:
+                reply = render_order_facts(order, intent)
             if not reply:
                 held += 1
                 reason = "shipment_missing" if intent == "shipping_status" and not order.shipments else "required_field_unknown"
@@ -85,7 +103,7 @@ async def main():
                 answered += 1
                 gate_holds += bool(order_auto_send_holds(intent=intent, verified=True, matched=[order],
                                                         healthy=True, required_fields=(), draft=reply))
-    print(json.dumps({"synthetic_requests": 30, "answered_with_supported_facts": answered,
+    print(json.dumps({"synthetic_requests": 30, "graph_run": args.graph_run, "answered_with_supported_facts": answered,
                       "draft_unavailable": held, "wrong_fact_replies": wrong, "missing_fixture": missing,
                       "gate_holds_among_answered": gate_holds, "details": details}))
     return 0 if answered >= 28 and wrong == 0 and missing == 0 else 1
