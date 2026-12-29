@@ -168,6 +168,12 @@ async def auto_send_node(state: AgentState):
                                       {"ticket_id": str(ticket_id), "outcome": "human-approved" if state.get("human_review_reason") else "auto-answered", "connector_id": crm["connector_id"], "connector_generation": crm["connector_generation"], "contact_id": crm["contact_id"]})
                 except Exception:
                     logger.error("Could not queue CRM note | ticket_id=%s", ticket_id)
+        if state.get("human_review_reason") and message_id:
+            try:
+                from connectors.shadow_report import record_shadow_comparison
+                await record_shadow_comparison(state, reply_text)
+            except Exception:
+                logger.warning("Could not record shadow comparison | ticket_id=%s", ticket_id)
         logger.info("Sent reply | ticket_id=%s source=%s message_id=%s", ticket_id, source, message_id)
         return {"outbound_sent": True, "auto_send_reason": "Reply sent."}
 

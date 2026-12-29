@@ -30,12 +30,17 @@ async def confidence_gate_node(state: AgentState):
         try:
             from connectors.order_snapshot import load_order_snapshot
             orders = await load_order_snapshot(state)
-            commerce_local = {**commerce_local, "order": orders[0].model_dump(mode="json")} if len(orders) == 1 else {}
+            commerce_local = {**commerce_local, "order": orders[0].model_dump(mode="json"),
+                              "customer_id": str(state.get("customer_id")), "tool_facts": state.get("tool_facts") or []} if len(orders) == 1 else {}
         except Exception:
             commerce_local = {}
     result = gate_node({**state, "commerce": commerce_local})
     decision = result["gate_decision"]
     connector_reasons = list(state.get("connector_holds") or [])
+    if "parcel_late" in connector_reasons:
+        import re
+        if any(re.search(r"\b(?:refund|re[ -]?send|replacement|replace)\b", str(d.get("draft_text") or ""), re.I) for d in drafts):
+            connector_reasons.append("late_parcel_banned_offer")
     # A confirmed VIP or an indeterminate connected CRM requires review.
     crm_vip = state.get("crm_vip")
     if (isinstance(crm_vip, dict) and crm_vip.get("connected") and crm_vip.get("status") != "no"
@@ -93,12 +98,30 @@ async def confidence_gate_node(state: AgentState):
         result = {"gate_decision": decision}
     would_auto_send = decision.get("route") == "auto_send"
 
+    from connectors.commerce_rules import classify_order_status_request
+    order_status = bool(classify_order_status_request(state.get("message_body") or state.get("ticket_text") or "")
+                        or any(i.get("category") == "order_status" for i in issues))
+    autonomy = (state.get("tenant_config") or {}).get("category_autonomy", {}).get("order_status", "shadow")
+    if order_status and autonomy != "auto":
+        from connectors.shadow_report import apply_autonomy
+        decision = apply_autonomy(decision, autonomy)
+        result = {"gate_decision": decision}
+
     tenant_id = state.get("tenant_id")
     ticket_id = state.get("ticket_id")
     if tenant_id and ticket_id:
         try:
             scope = {"turn_id": state["turn_id"], "turn_revision": state["turn_revision"]} if state.get("turn_id") else {}
             await mark_proposals_would_auto_send(ticket_id, tenant_id, would_auto_send, **scope)
+            if order_status:
+                from psycopg.types.json import Jsonb
+                from tools import db_pool
+                for draft in drafts:
+                    await db_pool.execute("""UPDATE proposals SET tool_citations = %s, category_autonomy = %s,
+                        shadow_category = 'order_status' WHERE tenant_id = %s AND ticket_id = %s AND issue_id = %s
+                        AND turn_revision IS NOT DISTINCT FROM %s""",
+                        (Jsonb(draft.get("tool_citations") or []), autonomy, tenant_id, ticket_id,
+                         str(draft.get("issue_id")), state.get("turn_revision")))
         except Exception:
             logger.debug("Skipped persisting would_auto_send", exc_info=True)
         if state.get("intake_proceed") and decision.get("route") == "human_review":
@@ -126,6 +149,19 @@ async def confidence_gate_node(state: AgentState):
         }
         result = {"gate_decision": decision}
 
+    if tenant_id and ticket_id:
+        try:
+            from tools import db_pool
+            from psycopg.types.json import Jsonb
+            from utils.safety import redact_pii
+            await db_pool.execute("""UPDATE tickets SET gate_reasons = %s WHERE tenant_id = %s AND id = %s
+                AND ((%s::uuid IS NULL AND active_turn_id IS NULL) OR (active_turn_id = %s AND EXISTS
+                (SELECT 1 FROM conversation_turns v WHERE v.id = active_turn_id AND v.revision = %s)))""",
+                (Jsonb([redact_pii(str(r)) for r in decision.get("reasons", [])]), tenant_id, ticket_id,
+                 state.get("turn_id"), state.get("turn_id"), state.get("turn_revision")))
+        except Exception:
+            logger.warning("Could not persist gate reasons | ticket_id=%s", ticket_id)
+
     if decision.get("route") == "auto_send" and assembled:
         decision = {**decision, "draft_hash": fingerprints[0]}
         result = {"gate_decision": decision, "final_reply_text": assembled}
@@ -146,4 +182,6 @@ async def confidence_gate_node(state: AgentState):
     except Exception:
         logger.debug("Langfuse trace update skipped for confidence_gate", exc_info=True)
 
+    if order_status and autonomy == "shadow":
+        result["shadow_original_drafts"] = drafts
     return result

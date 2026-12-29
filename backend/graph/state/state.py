@@ -26,6 +26,7 @@ class AgentState(TypedDict):
     identity_reason: str
     connector_context: dict[str, Any]
     tool_facts: list[dict[str, Any]]
+    shadow_original_drafts: list[dict[str, Any]]
     connector_holds: list[str]
     connector_hold_id: str | None
     crm_vip: dict[str, Any]

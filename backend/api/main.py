@@ -16,7 +16,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from urllib.parse import parse_qs
-from fastapi import BackgroundTasks, Depends, FastAPI, Request, UploadFile, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from http import HTTPStatus
@@ -529,11 +529,23 @@ async def update_tenant_config_endpoint(
     tenant_id: UUID,
     config: dict,
     admin: AuthenticatedAdmin = Depends(get_current_admin),
+    x_promotion_confirmation: str | None = Header(default=None),
 ):
     """Phase 22: Update per-tenant config."""
     if tenant_id != admin.tenant_id:
         raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
-    updated = await update_tenant_config(tenant_id, config)
+    from config.tenant_config import TenantConfig
+    from connectors.shadow_report import validate_promotion
+    existing = await get_tenant(tenant_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+    previous = existing.get("config") or {}
+    try:
+        validated = TenantConfig(**{**previous, **config}).model_dump()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid tenant configuration.") from exc
+    await validate_promotion(tenant_id, previous, validated, x_promotion_confirmation)
+    updated = await update_tenant_config(tenant_id, validated)
     if not updated:
         raise HTTPException(status_code=404, detail="Tenant not found.")
     return updated
