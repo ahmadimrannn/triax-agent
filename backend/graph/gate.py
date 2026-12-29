@@ -154,6 +154,7 @@ def decide(
     sender: str | None = None,
     has_attachments: bool = False,
     commerce: dict | None = None,
+    crm_customer: dict | None = None,
 ) -> GateDecision:
     reasons = []
     scores = []
@@ -170,6 +171,7 @@ def decide(
             sender,
             vip_senders=config.vip_senders,
             escalation_keywords=config.escalation_keywords,
+            crm_customer=crm_customer,
         )
     )
 
@@ -274,6 +276,7 @@ def run_gate(
     sender: str | None = None,
     has_attachments: bool = False,
     commerce: dict | None = None,
+    crm_customer: dict | None = None,
 ) -> GateDecision:
     try:
         return decide(
@@ -285,6 +288,7 @@ def run_gate(
             sender=sender,
             has_attachments=has_attachments,
             commerce=commerce,
+            crm_customer=crm_customer,
         )
     except Exception as e:
         return {
@@ -298,6 +302,7 @@ def run_gate(
 
 def gate_node(state):
     tenant_cfg = state.get("tenant_config") or {}
+    crm_vip = state.get("crm_vip")
     config = GateConfig(
         auto_send_max_distance=float(tenant_cfg.get("auto_send_max_distance", 0.50)),
         never_auto_send_categories=frozenset(
@@ -318,6 +323,7 @@ def gate_node(state):
         sender=state.get("sender"),
         has_attachments=bool(state.get("has_attachments")),
         commerce=state.get("commerce"),
+        crm_customer=state.get("customer") if isinstance(crm_vip, dict) and crm_vip.get("connected") is True else None,
     )
     return {"gate_decision": decision}
 
