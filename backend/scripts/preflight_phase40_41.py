@@ -44,4 +44,14 @@ if __name__ == "__main__":
         main()
     except Exception as exc:
         print("Preflight failed:", type(exc).__name__)
+        text = str(exc).lower()
+        for label, terms in {
+            "timeout": ("timed out", "timeout"), "connection_refused": ("connection refused",),
+            "dns": ("name or service not known", "getaddrinfo", "could not translate host"),
+            "authentication": ("authentication failed", "password authentication"),
+            "connection_limit": ("too many connections",), "ssl": ("ssl", "tls"),
+            "server_unavailable": ("unavailable", "could not connect", "connection is closed"),
+        }.items():
+            if any(term in text for term in terms):
+                print("Failure category:", label)
         raise SystemExit(1) from None

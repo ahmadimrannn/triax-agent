@@ -7,6 +7,8 @@ CARD = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
 TOKEN = re.compile(r"\b(?:Bearer\s+|sk_(?:live|test)_|sk-|pk_(?:live|test)_|shpat_|shpss_)[A-Za-z0-9._-]{8,}\b", re.I)
 ASSIGNED_TOKEN = re.compile(r"\b(?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*['\"]?[^\s,;'\"}]{8,}", re.I)
 ADDRESS = re.compile(r"\b\d{1,6}\s+[A-Za-z0-9 .'-]+?\s+(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd)\b\.?", re.I)
+UUID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])", re.I)
+HEX_ID_PATTERN = re.compile(r"(?<![0-9a-f])[0-9a-f]{16,64}(?![0-9a-f])", re.I)
 
 
 def redact(value):
