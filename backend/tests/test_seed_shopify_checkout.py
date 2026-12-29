@@ -131,3 +131,67 @@ def test_open_draft_reconciles_only_bogus_payment_failure(monkeypatch, event, ex
                                   {"line_items": []}, ledger, lambda key: None, complete, defer=True)
     assert result is expected
     assert ("shopify-decline-verified:dev.myshopify.com:triax-seed-05" in ledger) is expected
+
+
+def test_supplemental_order_keeps_failed_draft_separate_and_is_idempotent(monkeypatch):
+    shop = "dev.myshopify.com"
+    ledger = {f"shopify:{shop}:triax-seed-{i:02d}": {"state": "done", "id": str(i)}
+              for i in range(1, 21) if i not in (5, 15)}
+    ledger[f"shopify-draft:{shop}:triax-seed-05"] = {"state": "done", "id": "completed"}
+    ledger[f"shopify-draft:{shop}:triax-seed-15"] = {"state": "done", "id": "open"}
+    fixture_dir = Path(__file__).parent / "fixtures" / "commerce"
+    truth = [{"fixture": "shopify_01.json", "price": "48.00"}]
+    created = []
+    def graphql(shop, token, query, variables):
+        if query == seed.DRAFT_GET:
+            return {"draftOrder": {"status": "COMPLETED", "order": {"id": "completed-order"}} if variables["id"] == "completed" else {"status": "OPEN"}}
+        if query == seed.ORDERS_GET:
+            return {"nodes": [{"id": value} for value in variables["ids"]]}
+        if query == seed.SEARCH:
+            return {"orders": {"nodes": []}}
+        if query == seed.ORDER_GET:
+            return {"order": {"id": variables["id"]}}
+        assert query == seed.CREATE
+        created.append(variables["order"])
+        return {"orderCreate": {"order": {"id": "supplement"}, "userErrors": []}}
+    def begin(key):
+        ledger[key] = {"state": "pending"}
+    def complete(key, identifier):
+        ledger[key] = {"state": "done", "id": identifier}
+    monkeypatch.setattr(seed, "graphql", graphql)
+    monkeypatch.setattr(seed.time, "sleep", lambda _: None)
+    for _ in range(2):
+        seed.ensure_twenty_shopify_orders(shop, "token", truth, fixture_dir, ledger, begin, complete)
+    assert len(created) == 1
+    assert "triax_seed_supplemental" in created[0]["tags"]
+    assert created[0]["transactions"][0]["gateway"] == "Triax imported fixture"
+    assert ledger[f"shopify-draft:{shop}:triax-seed-15"]["id"] == "open"
+
+
+def test_uncertain_supplemental_order_requires_reconciliation(monkeypatch):
+    shop = "dev.myshopify.com"
+    ledger = {f"shopify:{shop}:triax-seed-21": {"state": "pending"}}
+    monkeypatch.setattr(seed, "graphql", lambda shop, token, query, variables: {"orders": {"nodes": []}})
+    with pytest.raises(RuntimeError, match="uncertain outcome"):
+        seed.ensure_twenty_shopify_orders(shop, "token", [], Path('.'), ledger, lambda key: None, lambda key, value: None)
+
+
+def test_missing_provider_order_is_not_counted_from_ledger(monkeypatch):
+    shop = "dev.myshopify.com"
+    ledger = {f"shopify:{shop}:triax-seed-01": {"state": "done", "id": "deleted"}}
+    monkeypatch.setattr(seed, "graphql", lambda shop, token, query, variables: {"nodes": [None]})
+    with pytest.raises(RuntimeError, match="seed order is missing"):
+        seed.ensure_twenty_shopify_orders(shop, "token", [], Path('.'), ledger, lambda key: None, lambda key, value: None)
+
+
+def test_completed_draft_cannot_double_count_an_existing_order(monkeypatch):
+    shop = "dev.myshopify.com"
+    ledger = {f"shopify:{shop}:triax-seed-01": {"state": "done", "id": "same"},
+              f"shopify-draft:{shop}:triax-seed-05": {"state": "done", "id": "draft"}}
+    def graphql(shop, token, query, variables):
+        if query == seed.ORDERS_GET:
+            return {"nodes": [{"id": "same"}]}
+        return {"draftOrder": {"status": "COMPLETED", "order": {"id": "same"}}}
+    monkeypatch.setattr(seed, "graphql", graphql)
+    with pytest.raises(RuntimeError, match="Duplicate order IDs"):
+        seed.ensure_twenty_shopify_orders(shop, "token", [], Path('.'), ledger, lambda key: None, lambda key, value: None)
