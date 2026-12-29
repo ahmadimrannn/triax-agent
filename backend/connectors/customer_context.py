@@ -26,6 +26,11 @@ class CustomerContext:
     crm: ContextSection
 
 
+def connector_failure_reason(name: str, error: BaseException) -> str:
+    kind = "timeout" if isinstance(error, asyncio.TimeoutError) else "error"
+    return f"connector_{kind}:{name}"
+
+
 async def _fetch_section(fetch: Callable[[], Awaitable[ContextSection]] | None,
                          timeout_seconds: float) -> ContextSection:
     if fetch is None:

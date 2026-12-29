@@ -9,7 +9,7 @@ from email.utils import parseaddr
 
 from psycopg.types.json import Jsonb
 from connectors.commerce_clients import ShopifyReadClient, StripeReadClient
-from connectors.customer_context import ContextSection, fetch_customer_context
+from connectors.customer_context import ContextSection, connector_failure_reason, fetch_customer_context
 from connectors.crm_rules import is_vip
 from connectors.hubspot_clients import HubSpotReadClient
 from connectors.orders import map_shopify_graphql, map_stripe
@@ -171,7 +171,7 @@ async def _provider_context_node(state):
             failed = (order_configs if isinstance(shop, BaseException) else stripe_configs)
             exc = shop if isinstance(shop, BaseException) else stripe
             return _section("unhealthy", {"connector_id": str(failed[0]["id"]) if failed else None,
-                                        "reason": ("connector_timeout:" if isinstance(exc, asyncio.TimeoutError) else "connector_error:") + (failed[0]["kind"] if failed else "unknown")})
+                                        "reason": connector_failure_reason(failed[0]["kind"] if failed else "unknown", exc)})
         orders, payment_ids, full_history = shop
         consumed = set()
         for index, order in enumerate(orders):
@@ -327,8 +327,9 @@ async def _provider_context_node(state):
             from connectors.tool_facts import select_order
             all_orders = [Order.model_validate(o) for o in context.orders.data["orders"]]
             selected = select_order(all_orders, text)
-            details = bool(_DETAILS.search(text))
-            snapshot_orders = [selected] if selected else all_orders[:10 if details else 5]
+            asks_more = bool(re.search(r"\b(?:more|all)\s+orders\b", text, re.I))
+            ordered = sorted(all_orders, key=lambda o: o.placed_at, reverse=True)
+            snapshot_orders = [selected] if selected else ordered[:10 if asks_more else 5]
             snapshot = [o.model_dump(mode="json") for o in snapshot_orders]
             recipient_matches = state.get("source") == "gmail" and _email(state.get("sender")) == email
             if recipient_matches:

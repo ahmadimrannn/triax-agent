@@ -76,7 +76,7 @@ async def record_shadow_comparison(state, human_text):
         wrong = not draft_facts_supported(agent, order) or conflict
         await db_pool.execute("""UPDATE proposals SET shadow_verdict = %s, updated_at = now()
             WHERE tenant_id = %s AND ticket_id = %s AND issue_id = %s AND category_autonomy = 'shadow'
-              AND turn_revision IS NOT DISTINCT FROM %s""",
-            ("wrong" if wrong else "correct", state["tenant_id"], state["ticket_id"], str(drafts[0].get("issue_id", "0")), state.get("turn_revision")))
+              AND turn_revision IS NOT DISTINCT FROM %s AND (%s::uuid IS NULL OR turn_id = %s::uuid)""",
+            ("wrong" if wrong else "correct", state["tenant_id"], state["ticket_id"], str(drafts[0].get("issue_id", "0")), state.get("turn_revision"), state.get("turn_id"), state.get("turn_id")))
     except (ValueError, KeyError, TypeError):
         return

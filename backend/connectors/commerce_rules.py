@@ -28,6 +28,14 @@ def is_late(status: str, estimated_arrival: date | None, today: date, grace_days
     return today > estimated_arrival + timedelta(days=grace_days)
 
 
+def late_parcel_reply() -> str:
+    return "Your parcel is delayed. A team member will review the next steps."
+
+
+def no_orders_reply() -> str:
+    return "Could you share your order number? You may have used another email address when ordering."
+
+
 _FACT = re.compile(r"(?<!\w)#?[A-Za-z]*\d[A-Za-z0-9]*(?:[./:-][A-Za-z0-9]+)*(?!\w)")
 
 _STATUS_PATTERNS = {
@@ -133,10 +141,14 @@ def render_order_facts(order: Order, intent: str) -> str | None:
         if not order.shipments:
             return None
         for shipment in order.shipments:
-            if any(value in ("", UNKNOWN) for value in (shipment.tracking_number, shipment.carrier, shipment.status, shipment.estimated_arrival)):
+            if any(value in ("", UNKNOWN) for value in (shipment.tracking_number, shipment.carrier, shipment.status)):
                 return None
             facts += (f" Shipment: {shipment.carrier}, tracking {shipment.tracking_number}, "
-                      f"status {shipment.status}, estimated arrival {shipment.estimated_arrival}.")
+                      f"status {shipment.status}.")
+            if shipment.estimated_arrival not in ("", UNKNOWN):
+                facts += f" The carrier's estimate is {shipment.estimated_arrival}."
+            else:
+                facts += " The carrier has not given a delivery date yet."
             if shipment.tracking_stale:
                 if shipment.tracking_age_seconds == UNKNOWN:
                     return None

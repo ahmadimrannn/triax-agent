@@ -307,7 +307,8 @@ async def _draft_real_issue(
         details = bool(_DETAILS.search(str(state.get("message_body") or state.get("ticket_text") or "")))
         budget = int(tenant_cfg.get("order_context_token_budget", 1500)) * 4
         prompt_orders = []
-        for order in orders[:10 if details else 5]:
+        asks_more = bool(re.search(r"\b(?:more|all)\s+orders\b", str(state.get("message_body") or state.get("ticket_text") or ""), re.I))
+        for order in orders[:10 if asks_more else 5]:
             candidate = _prompt_order(order, details)
             candidate["source_id"] = f"order:{order.order_id.lstrip('#')}"
             if len(json.dumps([*prompt_orders, candidate], ensure_ascii=False)) > budget:
@@ -926,7 +927,8 @@ async def draft_agent_node(state: AgentState):
     elif "needs_human_lookup" in holds:
         short_reply, reason = "We are checking this for you.", "needs_human_lookup"
     elif "order_not_found" in holds or "no_orders_found" in holds:
-        short_reply, reason = "Could you share your order number? You may have used another email address when ordering.", "no_orders_found"
+        from connectors.commerce_rules import no_orders_reply
+        short_reply, reason = no_orders_reply(), "no_orders_found"
     elif "order_selection_requires_review" in holds or "needs_clarification" in holds:
         short_reply, reason = "Which order would you like us to check?", "needs_clarification"
         if state.get("order_prompt_allowed"):
@@ -943,7 +945,8 @@ async def draft_agent_node(state: AgentState):
             if labels:
                 short_reply += " " + "; ".join(labels) + "."
     elif "parcel_late" in holds:
-        short_reply, reason = "Your parcel is delayed. A team member will review the next steps.", "parcel_late"
+        from connectors.commerce_rules import late_parcel_reply
+        short_reply, reason = late_parcel_reply(), "parcel_late"
     elif any(h.startswith(("connector_timeout:", "connector_error:")) for h in holds):
         short_reply, reason = "A team member will check your order and follow up.", "connector_unavailable"
     if short_reply and len(issues) == 1:

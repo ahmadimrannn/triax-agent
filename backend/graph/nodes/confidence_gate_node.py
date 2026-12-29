@@ -119,9 +119,9 @@ async def confidence_gate_node(state: AgentState):
                 for draft in drafts:
                     await db_pool.execute("""UPDATE proposals SET tool_citations = %s, category_autonomy = %s,
                         shadow_category = 'order_status' WHERE tenant_id = %s AND ticket_id = %s AND issue_id = %s
-                        AND turn_revision IS NOT DISTINCT FROM %s""",
+                        AND turn_revision IS NOT DISTINCT FROM %s AND (%s::uuid IS NULL OR turn_id = %s::uuid)""",
                         (Jsonb(draft.get("tool_citations") or []), autonomy, tenant_id, ticket_id,
-                         str(draft.get("issue_id")), state.get("turn_revision")))
+                         str(draft.get("issue_id")), state.get("turn_revision"), state.get("turn_id"), state.get("turn_id")))
         except Exception:
             logger.debug("Skipped persisting would_auto_send", exc_info=True)
         if state.get("intake_proceed") and decision.get("route") == "human_review":

@@ -4,6 +4,7 @@ import re
 
 CARD = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
 TOKEN = re.compile(r"\b(?:Bearer\s+|sk_(?:live|test)_|sk-|pk_(?:live|test)_|shpat_|shpss_)[A-Za-z0-9._-]{8,}\b", re.I)
+ASSIGNED_TOKEN = re.compile(r"\b(?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*['\"]?[^\s,;'\"}]{8,}", re.I)
 ADDRESS = re.compile(r"\b\d{1,6}\s+[A-Za-z0-9 .'-]+?\s+(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd)\b\.?", re.I)
 
 
@@ -18,6 +19,7 @@ def redact(value):
     if not isinstance(value, str):
         return value
     value = TOKEN.sub("[REDACTED_TOKEN]", value)
+    value = ASSIGNED_TOKEN.sub("[REDACTED_TOKEN]", value)
     value = CARD.sub(lambda m: "****" + re.sub(r"\D", "", m.group())[-4:], value)
     return ADDRESS.sub("[REDACTED_ADDRESS]", value)
 
@@ -28,3 +30,17 @@ class RedactionFilter(logging.Filter):
         if record.args:
             record.args = redact(record.args)
         return True
+
+
+def install_logging_redaction():
+    previous = logging.getLogRecordFactory()
+    if getattr(previous, "_triax_redacting", False):
+        return
+
+    def factory(*args, **kwargs):
+        record = previous(*args, **kwargs)
+        RedactionFilter().filter(record)
+        return record
+
+    factory._triax_redacting = True
+    logging.setLogRecordFactory(factory)

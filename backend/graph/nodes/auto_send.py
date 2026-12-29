@@ -97,7 +97,7 @@ async def auto_send_node(state: AgentState):
             return {"outbound_blocked": "missing_send_state", "outbound_sent": False}
 
         turn_id = state.get("turn_id")
-        commerce = state.get("commerce") if any(d.get("grounding_type") == "connector_data" for d in (state.get("draft_results") or [])) else None
+        commerce = state.get("commerce") if not state.get("human_review_reason") and any(d.get("grounding_type") == "connector_data" for d in (state.get("draft_results") or [])) else None
         if turn_id:
             blocked = await reserve_turn_send(
                 ticket_id, tenant_id, turn_id, state["turn_revision"], reply_text, fingerprints[0],

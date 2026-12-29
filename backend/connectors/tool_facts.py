@@ -18,7 +18,7 @@ class ToolFact(BaseModel):
 
 def select_order(orders: list[Order], ticket_text: str) -> Order | None:
     """Select a named order or the single provably open order."""
-    numbers = set(re.findall(r"(?:#|\border\s*#?\s*)([a-z0-9-]+)", ticket_text or "", re.I))
+    numbers = set(re.findall(r"(?:#|\border\s*#?\s*)([a-z-]*\d[a-z0-9-]*)", ticket_text or "", re.I))
     if numbers:
         matches = [o for o in orders if o.order_id.lstrip("#").lower() in {n.lower() for n in numbers}]
         return matches[0] if len(matches) == 1 else None
