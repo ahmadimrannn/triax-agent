@@ -57,9 +57,16 @@ async def context_node(state: dict) -> dict:
                 candidates.setdefault(item["type"], set()).add(item["value"])
             identity = {kind: next(iter(values)) for kind, values in candidates.items() if len(values) == 1}
         output, holds = {}, []
+        mapping = (state.get("tenant_config") or {}).get("intent_connector_map", {"order_status": ["shopify", "shipping", "stripe"], "billing": ["stripe"]})
+        categories = {str(issue.get("category") or "") for issue in state.get("issues", [])}
+        from connectors.commerce_rules import classify_order_status_request
+        if classify_order_status_request(state.get("message_body") or state.get("ticket_text") or ""):
+            categories.add("order_status")
+        mapped_ids = {str(name) for category in categories for name in mapping.get(category, [])}
         for config in configs:
             selected = state.get("connector_ids")
-            if selected is not None and str(config["id"]) not in {str(item) for item in selected}:
+            allowed = {str(item) for item in selected} if selected is not None else mapped_ids
+            if str(config["id"]) not in allowed:
                 continue
             if not verified:
                 reason = "connector_skipped_unverified_identity"
@@ -117,7 +124,8 @@ async def context_node(state: dict) -> dict:
                         output.setdefault(str(config["id"]), {})[operation] = result.data
                     else:
                         output[str(config["id"])] = result.data
-        return {"connector_context": output, "connector_holds": list(dict.fromkeys(holds))}
+        from utils.redaction import redact
+        return {"connector_context": redact(output), "connector_holds": list(dict.fromkeys(holds))}
     except Exception:
         # A failed audit or configuration lookup must never permit an automatic reply.
         return {"connector_context": {}, "connector_holds": ["connector_unavailable"]}

@@ -3,7 +3,7 @@ import hashlib
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from config.tenant_config import TenantConfig, get_tenant_config
@@ -211,9 +211,16 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             p.status,
             p.created_at,
             p.reviewer_note,
+            p_extra.tool_citations,
+            p_extra.would_auto_send,
+            p_extra.category_autonomy,
             t.body AS ticket_body,
             t.source AS ticket_source,
             t.connector_hold_reason,
+            t.gate_reasons,
+            CASE WHEN t.tool_facts_turn_id IS NOT DISTINCT FROM t.active_turn_id AND
+                (t.active_turn_id IS NULL OR t.tool_facts_turn_revision = (SELECT revision FROM conversation_turns WHERE id = t.active_turn_id))
+                THEN t.tool_facts ELSE '[]'::jsonb END AS tool_facts,
             t.sender,
             t.subject,
             t.source_meta,
@@ -229,6 +236,7 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             d.decided_by,
             d.decided_at
         FROM active_ticket_proposals p
+        JOIN proposals p_extra ON p_extra.proposal_id = p.proposal_id AND p_extra.tenant_id = p.tenant_id
         JOIN tickets t ON t.id = p.ticket_id AND t.tenant_id = p.tenant_id
         LEFT JOIN active_ticket_issue_decisions d
           ON d.ticket_id = p.ticket_id AND d.issue_id = p.issue_id AND d.tenant_id = p.tenant_id
@@ -284,6 +292,8 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             "grounding_status": row.get("grounding_status"),
             "status": row.get("status"),
             "citations": cited_ids,
+            "tool_citations": row.get("tool_citations") or [],
+            "gate_passed": bool(row.get("would_auto_send") and row.get("category_autonomy") == "suggest"),
             "uncovered_aspects": normalize_uncovered_aspects(row.get("uncovered_aspects")),
             "retrieved_chunks": chunks,
             "decision": row.get("decision"),
@@ -301,6 +311,8 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
                 "ticket_body": row["ticket_body"],
                 "ticket_source": row.get("ticket_source"),
                 "connector_hold_reason": row.get("connector_hold_reason"),
+                "gate_reasons": row.get("gate_reasons") or [],
+                "tool_facts": row.get("tool_facts") or [],
                 "sender": row.get("sender"),
                 "subject": row.get("subject"),
                 "source_meta": source_meta,
@@ -687,11 +699,15 @@ async def update_intent_settings(
 async def update_dashboard_config(
     payload: TenantConfig,
     admin: AuthenticatedAdmin = Depends(get_current_admin),
+    x_promotion_confirmation: str | None = Header(default=None),
 ):
     """
     Phase 26 & 28: Run automated regression eval against candidate config before
     applying it live; blocks with 422 if quality regresses.
     """
+    from connectors.shadow_report import validate_promotion
+    existing = await get_tenant(admin.tenant_id)
+    await validate_promotion(admin.tenant_id, (existing or {}).get("config") or {}, payload.model_dump(), x_promotion_confirmation)
     eval_result = await run_tenant_regression_eval(admin.tenant_id, payload, trigger_type="config_update")
     if not eval_result["passed"]:
         raise HTTPException(
@@ -704,6 +720,12 @@ async def update_dashboard_config(
 
     await update_tenant_config(admin.tenant_id, payload.model_dump())
     return {"config": payload.model_dump(), "eval_run": eval_result}
+
+
+@router.get("/dashboard/shadow-report")
+async def get_shadow_report(admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    from connectors.shadow_report import shadow_report
+    return await shadow_report(admin.tenant_id)
 
 
 @router.get("/dashboard/usage")
@@ -733,7 +755,10 @@ async def get_dashboard_ticket_detail(
         SELECT t.id, t.tenant_id, t.body, t.category, t.urgency, t.status, t.source, t.external_id,
                t.thread_ref, t.thread_id, t.sender, t.subject, t.intake_safety, t.created_at, t.last_error,
                t.previous_ticket_id, t.customer_id, t.identity_level, t.identity_reason,
-               t.connector_hold_reason, t.order_snapshot, t.crm_context,
+               t.connector_hold_reason, t.order_snapshot, t.crm_context, t.gate_reasons,
+               CASE WHEN t.tool_facts_turn_id IS NOT DISTINCT FROM t.active_turn_id AND
+                 (t.active_turn_id IS NULL OR t.tool_facts_turn_revision = v.revision)
+                 THEN t.tool_facts ELSE '[]'::jsonb END AS tool_facts,
                v.status AS turn_status, v.pending_question
         FROM tickets t LEFT JOIN conversation_turns v ON v.ticket_id = t.id AND v.id = t.active_turn_id
         WHERE t.id = %s AND t.tenant_id = %s

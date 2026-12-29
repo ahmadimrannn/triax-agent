@@ -6,6 +6,20 @@ from pydantic import BaseModel, Field
 
 UNKNOWN = "unknown"
 
+STATUS_MAP = {
+    "paid": "paid", "succeeded": "paid", "success": "paid", "pending": "pending",
+    "processing": "pending", "refunded": "refunded", "partially_refunded": "partially_refunded",
+    "shipped": "shipped", "in_transit": "in_transit", "out_for_delivery": "out_for_delivery",
+    "delivered": "delivered", "cancelled": "cancelled", "canceled": "cancelled",
+    "failed": "failed", "failure": "failed", "failed_attempt": "failed",
+    "info_received": "pending", "unfulfilled": "unfulfilled",
+}
+
+
+def canonical_status(raw):
+    key = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return STATUS_MAP.get(key, UNKNOWN)
+
 class OrderItem(BaseModel):
     name: str = UNKNOWN
     quantity: int | Literal["unknown"] = UNKNOWN
@@ -17,6 +31,7 @@ class Shipment(BaseModel):
     carrier: str = UNKNOWN
     status: str = UNKNOWN
     estimated_arrival: str = UNKNOWN
+    estimate_source: str = UNKNOWN
     tracking_age_seconds: int | Literal["unknown"] = UNKNOWN
     tracking_stale: bool = False
     late: bool | Literal["unknown"] = UNKNOWN
@@ -31,6 +46,7 @@ class Order(BaseModel):
     payment_status: str = UNKNOWN
     fulfilment_status: Literal["unfulfilled", "partial", "fulfilled", "unknown"] = UNKNOWN
     shipments: list[Shipment] = Field(default_factory=list)
+    payment_ids: list[str] = Field(default_factory=list)
     masked_shipping_address: str = UNKNOWN
     refund_status: str = UNKNOWN
     dispute_status: str = UNKNOWN
@@ -60,9 +76,10 @@ def map_shopify(raw: dict) -> Order:
         numbers = f.get("tracking_numbers") or ([f.get("tracking_number")] if f.get("tracking_number") else [])
         for number in numbers or [None]:
             shipments.append(Shipment(items=[_item(i) for i in f.get("line_items", []) if isinstance(i, dict)],
-                tracking_number=_text(number), carrier=_text(f.get("tracking_company")), status=_text(f.get("shipment_status")),
-                estimated_arrival=_text(f.get("estimated_delivery_at"))))
-    financial = _text(raw.get("financial_status"))
+                tracking_number=_text(number), carrier=_text(f.get("tracking_company")), status=canonical_status(f.get("shipment_status")),
+                estimated_arrival=_text(f.get("estimated_delivery_at")),
+                estimate_source="shopify" if f.get("estimated_delivery_at") else UNKNOWN))
+    financial = canonical_status(raw.get("financial_status"))
     values = dict(order_id=_text(raw.get("name") or raw.get("id")), placed_at=_text(raw.get("created_at")),
         items=[_item(i) for i in raw.get("line_items", []) if isinstance(i, dict)] if isinstance(raw.get("line_items"), list) else UNKNOWN, totals=_text(raw.get("total_price")),
         currency=_text(raw.get("currency")), discounts=_text(raw.get("total_discounts")), payment_status=financial,
@@ -89,8 +106,8 @@ def map_stripe(raw: dict) -> Order:
         placed = UNKNOWN
     refunded_amount = raw.get("amount_refunded")
     refund = "refunded" if raw.get("refunded") is True else ("partially_refunded" if isinstance(refunded_amount, int) and refunded_amount > 0 else ("none" if raw.get("refunded") is False and refunded_amount == 0 else UNKNOWN))
-    values = dict(order_id=_text(raw.get("id")), placed_at=placed, totals=total,
-        currency=_text(raw.get("currency")), payment_status="disputed" if raw.get("disputed") is True else _text(raw.get("status")),
+    values = dict(order_id=_text(raw.get("id")), payment_ids=[str(raw["id"])] if raw.get("id") else [], placed_at=placed, totals=total,
+        currency=_text(raw.get("currency")), payment_status="disputed" if raw.get("disputed") is True else canonical_status(raw.get("status")),
         refund_status=refund, dispute_status="disputed" if raw.get("disputed") is True else "none" if raw.get("disputed") is False else UNKNOWN)
     values["source"] = {key: ("stripe" if key in values and values[key] != UNKNOWN else UNKNOWN) for key in Order.model_fields if key != "source"}
     return Order(**values)
@@ -113,9 +130,10 @@ def map_shopify_graphql(raw: dict) -> Order:
             shipment_items.append(_item({"name": line.get("name"), "quantity": entry.get("quantity"), "price": price}))
         for tracking in f.get("trackingInfo") or [{}]:
             shipments.append(Shipment(items=shipment_items, tracking_number=_text(tracking.get("number")),
-                                      carrier=_text(tracking.get("company")), status=_text(f.get("displayStatus")),
-                                      estimated_arrival=_text(f.get("estimatedDeliveryAt"))))
-    financial = _text(raw.get("displayFinancialStatus")).lower()
+                                      carrier=_text(tracking.get("company")), status=canonical_status(f.get("displayStatus")),
+                                      estimated_arrival=_text(f.get("estimatedDeliveryAt")),
+                                      estimate_source="shopify" if f.get("estimatedDeliveryAt") else UNKNOWN))
+    financial = canonical_status(raw.get("displayFinancialStatus"))
     address = raw.get("shippingAddress") or {}
     masked = ", ".join(_text(address.get(k)) for k in ("city", "province", "country") if address.get(k)) or UNKNOWN
     values = dict(order_id=_text(raw.get("name")), placed_at=_text(raw.get("createdAt")), items=items if isinstance(raw.get("lineItems"), dict) else UNKNOWN,

@@ -215,11 +215,14 @@ export const apiClient = {
 
   getConfig: () => apiFetch<TenantConfig>("/dashboard/config"),
 
-  updateConfig: (cfg: TenantConfig) =>
+  updateConfig: (cfg: TenantConfig, confirmation?: string) =>
     apiFetch<{ config: TenantConfig; eval_run: EvalRun }>("/dashboard/config", {
       method: "PUT",
+      headers: confirmation ? { "X-Promotion-Confirmation": confirmation } : {},
       body: JSON.stringify(cfg),
     }),
+
+  getShadowReport: () => apiFetch<{shadow_tickets: number; gate_passed: number; evaluated: number; wrong_send: number; approved: number; approved_unedited: number; unedited_approval_rate: number; ready_for_suggest: boolean; ready_for_auto: boolean}>("/dashboard/shadow-report"),
 
   getUsage: (startDate?: string, endDate?: string) => {
     const q = new URLSearchParams();

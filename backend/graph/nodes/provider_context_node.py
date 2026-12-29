@@ -9,7 +9,7 @@ from email.utils import parseaddr
 
 from psycopg.types.json import Jsonb
 from connectors.commerce_clients import ShopifyReadClient, StripeReadClient
-from connectors.customer_context import ContextSection, fetch_customer_context
+from connectors.customer_context import ContextSection, connector_failure_reason, fetch_customer_context
 from connectors.crm_rules import is_vip
 from connectors.hubspot_clients import HubSpotReadClient
 from connectors.orders import map_shopify_graphql, map_stripe
@@ -41,6 +41,50 @@ def _bounded(value, length=200):
     return str(value or "unknown")[:length]
 
 
+def _complete_shopify_history(configured, connection, all_nodes, matched_nodes, scopes):
+    return (bool(configured) and "read_all_orders" in scopes and (connection.get("pageInfo") or {}).get("hasNextPage") is False
+            and len(matched_nodes) == len(all_nodes))
+
+
+def _complete_stripe_charges(result, email):
+    if result.get("has_more") is not False:
+        raise RuntimeError("Stripe charge history is incomplete")
+    charges = result.get("data")
+    if not isinstance(charges, list) or any(
+            _email((charge.get("billing_details") or {}).get("email") or charge.get("receipt_email")) != email
+            for charge in charges):
+        raise RuntimeError("Stripe charge identity is ambiguous")
+    return charges
+
+
+def _merge_order_payments(orders, payment_ids, charges, *, has_shopify):
+    """Attach payments only by provider ID; never turn an unlinked charge into a Shopify order."""
+    consumed = set()
+    ambiguous = False
+    for index, order in enumerate(orders):
+        matches = [(i, charge) for i, charge in enumerate(charges)
+                   if {str(charge.get("id") or ""), str(charge.get("payment_intent") or "")} & payment_ids[index]]
+        if len(matches) == 1:
+            i, charge = matches[0]
+            if i in consumed:
+                ambiguous = True
+                continue
+            consumed.add(i)
+            payment = map_stripe(charge)
+            order.payment_ids = payment.payment_ids
+            order.payment_status = "disputed" if charge.get("disputed") else payment.payment_status
+            order.refund_status = payment.refund_status
+            dispute_states = {order.dispute_status, payment.dispute_status}
+            order.dispute_status = "disputed" if "disputed" in dispute_states else "none" if dispute_states == {"none"} else "unknown"
+            order.source.update(payment_status="stripe", refund_status="stripe", dispute_status="stripe")
+        elif len(matches) > 1:
+            ambiguous = True
+    unmatched = [charge for i, charge in enumerate(charges) if i not in consumed]
+    if not has_shopify:
+        orders.extend(map_stripe(charge) for charge in unmatched)
+    return orders, bool(has_shopify and (unmatched or ambiguous))
+
+
 def _prompt_order(order, details):
     result = {"date": _bounded(order.placed_at, 40), "total": _bounded(order.totals, 40),
               "currency": _bounded(order.currency, 8),
@@ -63,13 +107,20 @@ async def _provider_context_node(state):
     if configs and state.get("provider_context_allowed") is False:
         # A connection was enabled after this traced graph started. Hold rather
         # than export its customer data into the existing trace.
-        return {"commerce": {}, "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
+        return {"commerce": {}, "tool_facts": [], "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
                 "connector_holds": [*(state.get("connector_holds") or []), "provider_context_requires_retry"],
                 "crm_vip": {"connected": True, "status": "unknown", "reasons": []}}
-    order_configs = [c for c in configs if c["kind"] == "shopify"]
-    stripe_configs = [c for c in configs if c["kind"] == "stripe"]
+    tenant_settings = state.get("tenant_config") or {}
+    mapping = tenant_settings.get("intent_connector_map", {"order_status": ["shopify", "shipping", "stripe"], "billing": ["stripe"]})
+    categories = {str(i.get("category") or "") for i in state.get("issues", [])}
+    text_for_intent = str(state.get("message_body") or state.get("ticket_text") or "")
+    if classify_order_status_request(text_for_intent):
+        categories.add("order_status")
+    requested = {name for category in categories for name in mapping.get(category, [])}
+    order_configs = [c for c in configs if c["kind"] == "shopify" and ("shopify" in requested or str(c["id"]) in requested)]
+    stripe_configs = [c for c in configs if c["kind"] == "stripe" and ("stripe" in requested or str(c["id"]) in requested)]
     crm_configs = [c for c in configs if c["kind"] == "hubspot"]
-    tracking_configs = [c for c in configs if c["kind"] == "ship24"]
+    tracking_configs = [c for c in configs if c["kind"] == "ship24" and ("shipping" in requested or str(c["id"]) in requested)]
     text = str(state.get("message_body") or state.get("ticket_text") or "")
     issue_text = " ".join(str(issue.get("category") or "") + " " + str(issue.get("summary") or "")
                           for issue in state.get("issues", []) if issue.get("intent", "real_issue") == "real_issue")
@@ -84,12 +135,13 @@ async def _provider_context_node(state):
                     and state.get("identity_level") == "verified" and str(ticket["customer_id"]) == str(state.get("customer_id"))
                     and (not state.get("turn_id") or (str(ticket["active_turn_id"]) == str(state["turn_id"]) and ticket["active_revision"] == state.get("turn_revision"))))
     if ticket and (not state.get("turn_id") or (str(ticket["active_turn_id"]) == str(state["turn_id"]) and ticket["active_revision"] == state.get("turn_revision"))):
-        await db_pool.execute("""UPDATE tickets t SET crm_context = NULL, order_snapshot = NULL
+        await db_pool.execute("""UPDATE tickets t SET crm_context = NULL, order_snapshot = NULL, tool_facts = '[]'::jsonb, tool_facts_turn_id = NULL, tool_facts_turn_revision = NULL,
+            needs_human_decision = false, human_decision_reason = NULL
             WHERE t.tenant_id = %s AND t.id = %s AND ((%s::uuid IS NULL AND t.active_turn_id IS NULL)
               OR (t.active_turn_id = %s AND EXISTS (SELECT 1 FROM conversation_turns v WHERE v.id = t.active_turn_id AND v.revision = %s)))""",
             (tenant_id, ticket_id, state.get("turn_id"), state.get("turn_id"), state.get("turn_revision")))
     if not configs:
-        return {"commerce": {}, "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
+        return {"commerce": {}, "tool_facts": [], "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
                 "crm_vip": {"connected": False, "status": "unknown", "reasons": []}, "customer_context": {}}
     email = ""
     if verified:
@@ -132,9 +184,13 @@ async def _provider_context_node(state):
             customer = raw.get("customer") or {}
             if _email((customer.get("defaultEmailAddress") or {}).get("emailAddress")) != email:
                 raise RuntimeError("Customer email changed")
-            nodes = [n for n in ((customer.get("orders") or {}).get("nodes") or []) if _email(n.get("email")) == email]
+            connection = customer.get("orders") or {}
+            all_nodes = connection.get("nodes") or []
+            nodes = [n for n in all_nodes if _email(n.get("email")) == email]
             ids = [{str(t.get("paymentId")) for t in n.get("transactions") or [] if t.get("paymentId")} for n in nodes]
-            return [map_shopify_graphql(n) for n in nodes], ids, bool(cfg["has_full_history"])
+            scopes = {item.get("handle") for item in (raw.get("currentAppInstallation") or {}).get("accessScopes") or []}
+            complete = _complete_shopify_history(cfg["has_full_history"], connection, all_nodes, nodes, scopes)
+            return [map_shopify_graphql(n) for n in nodes], ids, complete
 
         async def stripe_orders():
             if not stripe_configs:
@@ -147,36 +203,24 @@ async def _provider_context_node(state):
             result = await audited_read(runner, state, cfg["id"], email,
                 lambda: client.list_for_customer("customers", email=email), (key,), expected_generation=cfg["health_generation"])
             customers = [c for c in result.get("data", []) if _email(c.get("email")) == email]
-            if len(customers) > 1 or result.get("has_more"):
+            if len(customers) > 1 or result.get("has_more") is not False:
                 raise RuntimeError("Multiple Stripe customers")
             if not customers:
                 return []
             result = await audited_read(runner, state, cfg["id"], email,
                 lambda: client.list_for_customer("charges", customer=customers[0]["id"]), (key,), expected_generation=cfg["health_generation"])
-            charges = [c for c in result.get("data", []) if _email((c.get("billing_details") or {}).get("email") or c.get("receipt_email")) == email]
-            return charges
+            return _complete_stripe_charges(result, email)
 
-        shop, stripe = await asyncio.gather(shopify_orders(), stripe_orders(), return_exceptions=True)
+        timeout = float(tenant_settings.get("connector_timeout_seconds", 4.0))
+        shop, stripe = await asyncio.gather(asyncio.wait_for(shopify_orders(), timeout),
+                                            asyncio.wait_for(stripe_orders(), timeout), return_exceptions=True)
         if isinstance(shop, BaseException) or isinstance(stripe, BaseException):
             failed = (order_configs if isinstance(shop, BaseException) else stripe_configs)
-            return _section("unhealthy", {"connector_id": str(failed[0]["id"]) if failed else None})
+            exc = shop if isinstance(shop, BaseException) else stripe
+            return _section("unhealthy", {"connector_id": str(failed[0]["id"]) if failed else None,
+                                        "reason": connector_failure_reason(failed[0]["kind"] if failed else "unknown", exc)})
         orders, payment_ids, full_history = shop
-        consumed = set()
-        for index, order in enumerate(orders):
-            matches = [(i, charge) for i, charge in enumerate(stripe)
-                       if {str(charge.get("id") or ""), str(charge.get("payment_intent") or "")} & payment_ids[index]]
-            if len(matches) == 1:
-                i, charge = matches[0]
-                if i in consumed:
-                    continue
-                consumed.add(i)
-                payment = map_stripe(charge)
-                order.payment_status = "disputed" if charge.get("disputed") else payment.payment_status
-                order.refund_status = payment.refund_status
-                dispute_states = {order.dispute_status, payment.dispute_status}
-                order.dispute_status = "disputed" if "disputed" in dispute_states else "none" if dispute_states == {"none"} else "unknown"
-                order.source.update(payment_status="stripe", refund_status="stripe", dispute_status="stripe")
-        orders.extend(map_stripe(c) for i, c in enumerate(stripe) if i not in consumed)
+        orders, unmatched_payments = _merge_order_payments(orders, payment_ids, stripe, has_shopify=bool(order_configs))
         tracking_requested = bool(re.search(r"\b(track|tracking|shipping|shipment|parcel|package|deliver|delivery|late)\b", text, re.I))
         if tracking_requested and tracking_configs:
             if len(tracking_configs) != 1:
@@ -194,25 +238,26 @@ async def _provider_context_node(state):
                                              for o, shipment in jobs), return_exceptions=True)
             for (order, shipment), result in zip(jobs, results):
                 if isinstance(result, BaseException):
-                    return _section("unhealthy", {"connector_id": str(cfg["id"])})
+                    return _section("unhealthy", {"connector_id": str(cfg["id"]), "reason": connector_failure_reason("shipping", result)})
                 status, arrival, age, stale = result
-                shipment.status = status
+                from connectors.orders import canonical_status
+                shipment.status = canonical_status(status)
                 shipment.tracking_age_seconds = age
                 shipment.tracking_stale = stale
-                if shipment.estimated_arrival == "unknown":
-                    shipment.estimated_arrival = arrival
+                shipment.estimated_arrival = arrival
+                shipment.estimate_source = "ship24" if arrival not in (None, "", "unknown") else "unknown"
                 order.source["shipments"] = "ship24_cached" if stale else "ship24"
         for order in orders:
             for shipment in order.shipments:
                 try:
-                    estimated = date.fromisoformat(shipment.estimated_arrival[:10])
+                    estimated = date.fromisoformat(shipment.estimated_arrival[:10]) if shipment.estimate_source in {"ship24", "carrier"} else None
                 except ValueError:
                     estimated = None
                 late = is_late(shipment.status, estimated, datetime.now(timezone.utc).date(),
-                               int((state.get("tenant_config") or {}).get("late_parcel_grace_days", 2)))
+                               int((state.get("tenant_config") or {}).get("late_after_days", 3)))
                 shipment.late = late if late is not None else "unknown"
         return _section("ok" if orders else "not_found", {"orders": [o.model_dump(mode="json") for o in orders],
-                         "has_full_history": full_history and not stripe_configs})
+                         "unmatched_payments": unmatched_payments, "has_full_history": bool(order_configs) and full_history})
 
     async def crm_fetch():
         if not crm_configs:
@@ -277,12 +322,14 @@ async def _provider_context_node(state):
                 "last_activity": _bounded(props.get("hs_lastactivitydate"), 80)}
         return _section("ok", data)
 
-    context = await fetch_customer_context(identity_fetch, orders_fetch, crm_fetch)
+    context = await fetch_customer_context(identity_fetch, orders_fetch, crm_fetch,
+        timeout_seconds=float(tenant_settings.get("connector_total_timeout_seconds", 8.0)))
     sections = {name: {"status": getattr(context, name).status, "fetched_at": getattr(context, name).fetched_at.isoformat()}
                 for name in ("identity", "orders", "crm")}
     holds = list(state.get("connector_holds") or [])
     prompt_context = dict(state.get("connector_context") or {})
     snapshot = []
+    tool_facts = []
     commerce = {}
     order_prompt_allowed = False
     failed_connector_id = (context.orders.data or {}).get("connector_id")
@@ -291,7 +338,8 @@ async def _provider_context_node(state):
             holds.append("order_email_mismatch")
         elif not email:
             holds.append("order_identity_unverified")
-        elif context.orders.status == "unhealthy":
+        elif context.orders.status in {"unhealthy", "timeout"}:
+            holds.append((context.orders.data or {}).get("reason") or ("connector_timeout:orders" if context.orders.status == "timeout" else "connector_error:orders"))
             if not failed_connector_id and (order_configs or stripe_configs or tracking_configs):
                 cfg = (order_configs + stripe_configs + tracking_configs)[0]
                 failed_connector_id = str(cfg["id"])
@@ -306,23 +354,31 @@ async def _provider_context_node(state):
         elif context.orders.status == "not_found":
             data = context.orders.data or {}
             holds.append("connector_selection_requires_review" if data.get("reason") == "multiple_order_connectors" else
-                         "needs_human_lookup" if not data.get("has_full_history") else "order_not_found")
+                         "no_orders_found")
         elif context.orders.status == "ok":
+            if (context.orders.data or {}).get("unmatched_payments"):
+                holds.append("unmatched_payment_requires_review")
             from connectors.orders import Order
+            from connectors.tool_facts import redacted_order_snapshot, select_order
             all_orders = [Order.model_validate(o) for o in context.orders.data["orders"]]
-            details = bool(_DETAILS.search(text))
-            snapshot = [o.model_dump(mode="json") for o in all_orders[:10 if details else 5]]
+            selected = select_order(all_orders, text, history_complete=(context.orders.data or {}).get("has_full_history") is True)
+            asks_more = bool(re.search(r"\b(?:more|all)\s+orders\b", text, re.I))
+            ordered = sorted(all_orders, key=lambda o: o.placed_at, reverse=True)
+            snapshot_orders = [selected] if selected else ordered[:10 if asks_more else 5]
+            snapshot = [redacted_order_snapshot(o) for o in snapshot_orders]
             recipient_matches = state.get("source") == "gmail" and _email(state.get("sender")) == email
             if recipient_matches:
                 order_prompt_allowed = True
+                from connectors.tool_facts import facts_for_order, redacted_tool_fact
+                tool_facts = [redacted_tool_fact(f) for o in snapshot_orders for f in facts_for_order(o, str(ticket["customer_id"]), context.orders.fetched_at)]
             else:
                 snapshot = []
                 holds.append("order_recipient_mismatch")
-            if len(all_orders) != 1:
-                holds.append("order_selection_requires_review")
+            if selected is None:
+                holds.append("needs_clarification")
             elif not mismatch and recipient_matches:
                 intent = classify_order_status_request(text)
-                facts = render_order_facts(all_orders[0], intent) if intent else None
+                facts = render_order_facts(selected, intent) if intent else None
                 if facts:
                     commerce = {"intent": intent,
                                 "connector_ids": [str(c["id"]) for c in order_configs + stripe_configs + (tracking_configs if any(o.source.get("shipments", "").startswith("ship24") for o in all_orders) else [])],
@@ -368,10 +424,13 @@ async def _provider_context_node(state):
         await db_pool.execute("UPDATE tickets SET crm_context = %s WHERE tenant_id = %s AND id = %s AND ((%s::uuid IS NULL AND active_turn_id IS NULL) OR (active_turn_id = %s AND EXISTS (SELECT 1 FROM conversation_turns v WHERE v.id = active_turn_id AND v.revision = %s)))",
                               (Jsonb(crm_snapshot), tenant_id, ticket_id, state.get("turn_id"), state.get("turn_id"), state.get("turn_revision")))
     if snapshot:
-        await db_pool.execute("UPDATE tickets SET order_snapshot = %s WHERE tenant_id = %s AND id = %s AND ((%s::uuid IS NULL AND active_turn_id IS NULL) OR (active_turn_id = %s AND EXISTS (SELECT 1 FROM conversation_turns v WHERE v.id = active_turn_id AND v.revision = %s)))",
-                              (Jsonb(snapshot), tenant_id, ticket_id, state.get("turn_id"), state.get("turn_id"), state.get("turn_revision")))
+        late = any(s.get("late") is True for o in snapshot for s in o.get("shipments", []))
+        if late:
+            holds.append("parcel_late")
+        await db_pool.execute("UPDATE tickets SET order_snapshot = %s, tool_facts = %s, tool_facts_turn_id = %s, tool_facts_turn_revision = %s, needs_human_decision = %s, human_decision_reason = %s WHERE tenant_id = %s AND id = %s AND ((%s::uuid IS NULL AND active_turn_id IS NULL) OR (active_turn_id = %s AND EXISTS (SELECT 1 FROM conversation_turns v WHERE v.id = active_turn_id AND v.revision = %s)))",
+                              (Jsonb(snapshot), Jsonb(tool_facts), state.get("turn_id"), state.get("turn_revision"), late, "parcel_late" if late else None, tenant_id, ticket_id, state.get("turn_id"), state.get("turn_id"), state.get("turn_revision")))
     issues = [{**issue, "urgency": "high" if vip_status == "yes" and issue.get("urgency") in {"low", "medium"} else issue.get("urgency")} for issue in state.get("issues", [])]
-    return {"issues": issues, "commerce": commerce, "order_prompt_allowed": order_prompt_allowed, "customer_context": sections, "connector_context": prompt_context, "connector_holds": list(dict.fromkeys(holds)),
+    return {"issues": issues, "commerce": commerce, "tool_facts": tool_facts, "order_prompt_allowed": order_prompt_allowed, "customer_context": sections, "connector_context": prompt_context, "connector_holds": list(dict.fromkeys(holds)),
             "crm_vip": {"connected": bool(crm_configs), "status": vip_status, "reasons": vip_reasons},
             "customer": {"vip": vip_status, "vip_reasons": vip_reasons},
             "connector_hold_id": failed_connector_id if any(h.startswith("held_connector:") for h in holds) else None,
@@ -383,7 +442,7 @@ async def provider_context_node(state):
     try:
         return await _provider_context_node(state)
     except Exception:
-        return {"commerce": {}, "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
+        return {"commerce": {}, "tool_facts": [], "order_prompt_allowed": False, "crm_contact": {}, "customer": {},
                 "connector_holds": [*(state.get("connector_holds") or []), "provider_context_unavailable"],
                 "crm_vip": {"connected": True, "status": "unknown", "reasons": []}}
 

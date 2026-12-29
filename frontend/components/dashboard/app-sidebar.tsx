@@ -68,6 +68,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
       { href: "/dashboard/evals", label: "Evals", icon: CheckCircle2 },
+      { href: "/dashboard/shadow-report", label: "Shadow Report", icon: BarChart3 },
     ],
   },
   {

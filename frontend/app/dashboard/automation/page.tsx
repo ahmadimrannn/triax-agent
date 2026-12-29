@@ -33,6 +33,9 @@ export default function AutomationPage() {
   const [keywordText, setKeywordText] = useState<string | null>(null);
   const [bannedText, setBannedText] = useState<string | null>(null);
   const [sampleText, setSampleText] = useState<string | null>(null);
+  const [promotionConfirmation, setPromotionConfirmation] = useState("");
+  const [orderConnectors, setOrderConnectors] = useState<string | null>(null);
+  const [billingConnectors, setBillingConnectors] = useState<string | null>(null);
   const [evalFeedback, setEvalFeedback] = useState<{
     passed: boolean;
     message: string;
@@ -42,7 +45,7 @@ export default function AutomationPage() {
   const draft = edits ?? cfgQuery.data ?? null;
 
   const isDirty =
-    vipText !== null || keywordText !== null || bannedText !== null || sampleText !== null ||
+    vipText !== null || keywordText !== null || bannedText !== null || sampleText !== null || orderConnectors !== null || billingConnectors !== null ||
     (Boolean(edits && cfgQuery.data) &&
     JSON.stringify(edits) !== JSON.stringify(cfgQuery.data));
 
@@ -78,18 +81,23 @@ export default function AutomationPage() {
     setEvalFeedback(null);
     try {
       const list = (text: string) => text.split(",").map((value) => value.trim()).filter(Boolean);
-      const res = await updateMutation.mutateAsync({
+      const res = await updateMutation.mutateAsync({cfg: {
         ...draft,
+        intent_connector_map: {...draft.intent_connector_map,
+          ...(orderConnectors !== null ? {order_status: list(orderConnectors)} : {}),
+          ...(billingConnectors !== null ? {billing: list(billingConnectors)} : {})},
         ...(vipText !== null ? { vip_senders: list(vipText) } : {}),
         ...(keywordText !== null ? { escalation_keywords: list(keywordText) } : {}),
         ...(bannedText !== null ? { banned_words: list(bannedText) } : {}),
         ...(sampleText !== null ? { style_samples: sampleText.split("\n").map((value) => value.trim()).filter(Boolean) } : {}),
-      });
+      }, confirmation: promotionConfirmation});
       setEdits(null);
       setVipText(null);
       setKeywordText(null);
       setBannedText(null);
       setSampleText(null);
+      setOrderConnectors(null);
+      setBillingConnectors(null);
       setEvalFeedback({
         passed: true,
         message: `Saved! Eval passed (${res.eval_run.candidate_correct} correct, ${res.eval_run.candidate_wrong} wrong).`,
@@ -133,6 +141,14 @@ export default function AutomationPage() {
         <Skeleton className="h-96 rounded-xl" />
       ) : (
         <form onSubmit={handleSave} className="space-y-6">
+          <Card><CardHeader><CardTitle>Order status</CardTitle></CardHeader><CardContent className="space-y-4">
+            <label>Autonomy level <select value={draft.category_autonomy?.order_status ?? "shadow"} onChange={(e) => setEdits({...draft, category_autonomy: {...draft.category_autonomy, order_status: e.target.value as "shadow" | "suggest" | "auto"}})}><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option></select></label>
+            {draft.categories.filter(category => category !== "order_status").map(category => <label key={category} className="block">{category.replaceAll("_", " ")} autonomy <select value={draft.category_autonomy?.[category] ?? "shadow"} onChange={(e) => setEdits({...draft, category_autonomy: {...draft.category_autonomy, [category]: e.target.value as "shadow" | "suggest" | "auto"}})}><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option></select></label>)}
+            <label> Days after carrier estimate <Input type="number" min={0} max={30} value={draft.late_after_days ?? 3} onChange={(e) => setEdits({...draft, late_after_days: Number(e.target.value)})} /></label>
+            <label>Order status connectors, comma separated <Input value={orderConnectors ?? (draft.intent_connector_map?.order_status ?? []).join(", ")} onChange={(e) => setOrderConnectors(e.target.value)} /></label>
+            <label>Billing connectors, comma separated <Input value={billingConnectors ?? (draft.intent_connector_map?.billing ?? []).join(", ")} onChange={(e) => setBillingConnectors(e.target.value)} /></label>
+            <label>Early promotion confirmation <Input value={promotionConfirmation} onChange={(e) => setPromotionConfirmation(e.target.value)} placeholder="PROMOTE order_status TO auto" /></label>
+          </CardContent></Card>
           <Card>
             <CardHeader>
               <CardTitle>Language and brand voice</CardTitle>

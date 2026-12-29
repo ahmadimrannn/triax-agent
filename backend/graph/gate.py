@@ -102,6 +102,8 @@ def _check_issue(key, issue, chunks, draft, config, commerce=None):
         reasons.append(f"{tag}: has uncovered aspects")
 
     text = draft["draft_text"] or ""
+    if re.search(r"\b(?:we found nothing|we could not find (?:any|your) orders?|no orders? found)\b", text, re.I):
+        reasons.append("banned_empty_result_phrase")
     if not text.strip():
         reasons.append(f"{tag}: empty draft text")
     if UUID_PATTERN.search(text):
@@ -116,9 +118,16 @@ def _check_issue(key, issue, chunks, draft, config, commerce=None):
             from connectors.orders import Order
             from connectors.commerce_rules import render_order_facts, order_auto_send_holds
             order = Order.model_validate(commerce.get("order"))
+            from connectors.tool_facts import ToolFact, check_order_fact
+            facts = [ToolFact.model_validate(f) for f in commerce.get("tool_facts", [])]
+            matches = [f for f in facts if f.source_id.startswith("order:") and f.source_id in (draft.get("tool_citations") or [])]
+            fact_errors = check_order_fact(text, matches[0], commerce.get("customer_id"), draft.get("tool_citations") or []) if len(matches) == 1 else ["unverified_fact:source"]
+            if any(f.customer_id != str(commerce.get("customer_id")) for f in facts if f.source_id in (draft.get("tool_citations") or [])) or set(draft.get("tool_citations") or []) - {f.source_id for f in facts}:
+                fact_errors.append("unverified_fact:source")
+            reasons.extend(fact_errors)
             intent = commerce.get("intent")
             expected = render_order_facts(order, intent)
-            connector_grounded = bool(expected and text == expected and commerce.get("recipient_verified") is True and
+            connector_grounded = bool(not fact_errors and expected and text == expected and commerce.get("recipient_verified") is True and
                 not order_auto_send_holds(intent=intent, verified=True, matched=[order], healthy=True,
                                           required_fields=("order_id", "placed_at", "items", "totals", "currency", "payment_status", "fulfilment_status", "refund_status"), draft=text))
         except Exception:

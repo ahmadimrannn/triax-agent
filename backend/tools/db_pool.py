@@ -46,6 +46,13 @@ checkpointer: AsyncPostgresSaver | None = None
 
 async def configure_connection(conn):
     await register_vector_async(conn)
+    schema = os.getenv("EVAL_FIXTURE_SCHEMA")
+    if schema:
+        import re
+        from psycopg import sql
+        if os.getenv("EVAL_MODE") != "1" or not re.fullmatch(r"eval_phase40_[a-z0-9_]+", schema):
+            raise RuntimeError("Invalid fixture schema")
+        await conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(schema)))
 
 
 async def init_db_pool():

@@ -184,7 +184,7 @@ def cmd_run(args) -> int:
             return 1
     # Import pieces.
     from evals.eval_core.loader import load_cases
-    from evals.eval_core.quota import QuotaStartError, QuotaManager, reset_quota_manager, get_quota_manager
+    from evals.eval_core.quota import QuotaStartError, QuotaManager, RunBudgetQuota, reset_quota_manager, get_quota_manager
     from evals.eval_core.runners import run_graph_cases, load_run_cases
     from evals.eval_core.reporting import git_commit, write_run_report
     # Load cases.
@@ -197,6 +197,18 @@ def cmd_run(args) -> int:
     if args.reserve is not None:
         # Reset manager with reserve.
         reset_quota_manager(QuotaManager(reserve=args.reserve))
+    if args.max_additional_chat_calls is not None or args.max_additional_embedding_calls is not None:
+        if args.max_additional_chat_calls is None or args.max_additional_embedding_calls is None:
+            print("Both additional call limits are required.")
+            return 1
+        if args.max_additional_chat_calls < 0 or args.max_additional_embedding_calls < 0:
+            print("Additional call limits cannot be negative.")
+            return 1
+        current = get_quota_manager()
+        reset_quota_manager(RunBudgetQuota(chat_budget=args.max_additional_chat_calls,
+                                           embedding_budget=args.max_additional_embedding_calls,
+                                           chat_limit=current.chat_limit, embedding_limit=current.embedding_limit,
+                                           reserve=0, state_path=current.state_path))
     commit = git_commit()
     run_id = args.resume or args.run_id or f"run-{commit}-{os.getpid()}"
     run_dir = RESULTS_DIR / run_id
@@ -631,6 +643,8 @@ def build_parser():
     p_run.add_argument("--resume", default=None)
     # Reserve.
     p_run.add_argument("--reserve", type=int, default=None)
+    p_run.add_argument("--max-additional-chat-calls", type=int, default=None)
+    p_run.add_argument("--max-additional-embedding-calls", type=int, default=None)
     # Yes.
     p_run.add_argument("--yes", action="store_true")
     # Tenant slug.

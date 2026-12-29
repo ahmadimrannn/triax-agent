@@ -81,6 +81,7 @@ class Case(BaseModel):
     generator: GeneratorInfo = Field(default_factory=GeneratorInfo)
     # Human or generator notes.
     notes: str = ""
+    connector_fixture: dict | None = None
 
 
 class RunCaseResult(BaseModel):

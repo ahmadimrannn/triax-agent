@@ -40,6 +40,8 @@ export interface ReviewIssueItem {
   grounding_status: "grounded" | "partial" | "insufficient_evidence" | string | null;
   status: string;
   citations: string[];
+  tool_citations?: string[];
+  gate_passed?: boolean;
   uncovered_aspects: string[];
   retrieved_chunks: RetrievedChunk[];
   decision?: "approved" | "rejected" | null;
@@ -61,6 +63,8 @@ export interface ReviewQueueTicket {
   ticket_body: string;
   ticket_source: string | null;
   connector_hold_reason?: string | null;
+  gate_reasons?: string[];
+  tool_facts?: { source_id: string; connector: string; fetched_at: string; fields: Record<string, unknown> }[];
   sender?: string | null;
   subject?: string | null;
   source_meta?: SlackSourceMeta | null;
@@ -244,6 +248,9 @@ export interface EvalRun {
 }
 
 export interface TenantConfig {
+  category_autonomy: Record<string, "shadow" | "suggest" | "auto">;
+  late_after_days: number;
+  intent_connector_map: Record<string, string[]>;
   enabled_languages: string[];
   kb_language: string;
   auto_send_non_english: boolean;

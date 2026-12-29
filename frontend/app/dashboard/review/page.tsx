@@ -351,6 +351,7 @@ export default function ReviewQueuePage() {
                         <p className="text-sm font-medium text-foreground">{selected.subject}</p>
                       )}
                       {selected.connector_hold_reason && <p role="alert" className="mb-3 rounded-md border p-3 text-sm">{selected.connector_hold_reason}</p>}
+                      {(selected.gate_reasons ?? []).map((reason) => <p key={reason} className="text-sm">{reason.replaceAll("_", " ")}</p>)}
                       <TicketThread
                         key={selected.ticket_id}
                         ticketId={selected.ticket_id}
@@ -517,6 +518,8 @@ export default function ReviewQueuePage() {
                                   ))}
                                 </div>
                               )}
+                              {issue.gate_passed && <Badge variant="secondary">Gate passed</Badge>}
+                              {(issue.tool_citations ?? []).map((id) => <button key={id} type="button" className="rounded-md border px-2 text-xs" onClick={() => handleCitationClick(id)}>{id}</button>)}
 
                               {issue.uncovered_aspects.length > 0 && (
                                 <div className="rounded-md border border-status-warning/30 bg-status-warning/10 p-2.5 text-xs">
@@ -635,6 +638,8 @@ export default function ReviewQueuePage() {
               </p>
             </div>
             <ScrollArea className="h-full max-h-96 lg:max-h-none lg:flex-1 p-4">
+              <h3 className="text-sm font-medium">Data used</h3>
+              {(selected?.tool_facts ?? []).filter((fact) => (activeIssue?.tool_citations ?? []).includes(fact.source_id)).map((fact) => <div key={fact.source_id} ref={(el) => {chunkRefs.current[fact.source_id] = el;}} className={cn("my-2 rounded-md border p-2 text-xs", highlightedChunkId === fact.source_id && "ring-2 ring-brand-accent")}><p>{fact.source_id} | {fact.connector} | {fact.fetched_at}</p><pre className="whitespace-pre-wrap">{JSON.stringify(fact.fields, null, 2)}</pre></div>)}
               {activeIssue?.retrieved_chunks?.length ? (
                 <div className="space-y-3">
                   {activeIssue.retrieved_chunks.map((chunk, idx) => {

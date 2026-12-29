@@ -41,6 +41,8 @@ async function proxyRequest(request: NextRequest, params: Promise<{ path: string
   const headers = new Headers();
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
+  const promotionConfirmation = request.headers.get("x-promotion-confirmation");
+  if (promotionConfirmation) headers.set("x-promotion-confirmation", promotionConfirmation);
 
   const signedHeaders = signNeonProxyHeaders(user.email, user.name || "");
   Object.entries(signedHeaders).forEach(([k, v]) => headers.set(k, v));

@@ -144,8 +144,25 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
 
 
 # Run one case through a compiled graph.
-async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False) -> dict:
+async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False, fixture_graph: bool = False, eval_verified_sender: bool = False, eval_unverified_gmail_demo: bool = False) -> dict:
     from evals.eval_core.env import is_eval_mode
+    fixture = case.connector_fixture
+    if fixture is not None and (not is_eval_mode() or not fixture_graph):
+        raise RuntimeError("Connector fixtures require the dedicated isolated eval graph")
+    if eval_verified_sender:
+        import os
+        import re
+        if (not is_eval_mode() or fixture is not None or
+                not re.fullmatch(r"eval_phase40_[a-z0-9_]+", os.getenv("EVAL_FIXTURE_SCHEMA", "")) or
+                not re.fullmatch(r"[a-z0-9._%+-]+@example\.(?:test|com)", case.ticket.from_email, re.I)):
+            raise RuntimeError("Synthetic verified identity requires the isolated eval schema and a reserved example address")
+    if eval_unverified_gmail_demo:
+        import os
+        if (not is_eval_mode() or fixture is not None or eval_verified_sender or
+                os.getenv("EVAL_FIXTURE_SCHEMA") != "eval_phase40_20261229" or
+                case.ticket.channel != "gmail" or not os.getenv("TRIAX_PHASE41_TEST_SENDER") or
+                case.ticket.from_email.lower() != os.environ["TRIAX_PHASE41_TEST_SENDER"].strip().lower()):
+            raise RuntimeError("Gmail demo requires the authorized sender and isolated eval schema")
 
     # Reset captures for this case.
     reset_capture()
@@ -155,6 +172,24 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, c
     source = case.ticket.channel if case.ticket.channel in allowed_sources else "webhook"
     # Build unique thread id for this run.
     thread_id = f"eval-{case.id}-{time.time_ns()}"
+    sender = case.ticket.from_email
+    safety_context = {"native_thread": thread_id} if is_eval_mode() else {}
+    if fixture is not None:
+        from identity.customers import create_customer
+        sender = f"fixture-{time.time_ns()}@example.test"
+        await create_customer(tenant_id, "Fixture customer", "email", sender)
+        source = "gmail"
+        safety_context = {"native_thread": thread_id, "account": "eval-fixture",
+                          "identity_facts": {"identifier_type": "email", "value": sender,
+                                             "proof_source": "gmail_dmarc_pass"}}
+    elif eval_verified_sender:
+        source = "gmail"
+        safety_context = {"native_thread": thread_id, "account": "eval-synthetic-identity",
+                          "identity_facts": {"identifier_type": "email", "value": sender,
+                                             "proof_source": "gmail_dmarc_pass"}}
+    elif eval_unverified_gmail_demo:
+        safety_context = {"native_thread": thread_id, "account": "eval-live-gmail-demo",
+                          "identity_facts": {"identifier_type": "email", "value": sender, "proof_source": None}}
     # Build initial state.
     initial_state = {
         "tenant_id": tenant_id,
@@ -163,14 +198,15 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, c
         "source": source,
         "external_id": f"eval-{case.id}-{thread_id}",
         "thread_ref": None,
-        "sender": case.ticket.from_email,
+        "sender": sender,
         "subject": case.ticket.subject,
         "has_attachments": False,
         "language": "en",
         "ticket_meta": {},
         # Synthetic cases have no provider conversation. Give each one its own
         # conversation only in eval mode so the capture path exercises the send guard.
-        "safety_context": {"native_thread": thread_id} if is_eval_mode() else {},
+        "safety_context": safety_context,
+        "eval_connector_fixture": fixture,
         "conversation_delivery": conversation_delivery,
         "message_body": case.ticket.body,
         "sender_role": "customer",
@@ -223,6 +259,31 @@ async def run_graph_cases(
     conversation_delivery: bool = False,
     continue_on_error: bool = False,
 ) -> int:
+    from evals.eval_core.env import is_eval_mode, assert_eval_db_isolation
+    has_fixtures = any(case.connector_fixture is not None for case in cases)
+    if has_fixtures:
+        import os
+        import re
+        from urllib.parse import parse_qs, urlsplit
+        if not is_eval_mode():
+            raise RuntimeError("Connector fixtures require EVAL_MODE=1")
+        if any(case.connector_fixture is None for case in cases):
+            raise RuntimeError("Fixture runs cannot be mixed with live connector cases")
+        app = urlsplit(os.environ.get("POSTGRES_URI", ""))
+        target = urlsplit(os.environ.get("EVAL_DATABASE_URL", ""))
+        for url in (app, target):
+            overrides = {key.lower() for key in parse_qs(url.query, keep_blank_values=True)}
+            if url.scheme not in {"postgres", "postgresql"} or not url.hostname or "," in url.netloc or overrides & {"host", "hostaddr", "service", "options"}:
+                raise RuntimeError("Fixture runs require direct application and eval database URLs")
+        if any(os.environ.get(key) for key in ("PGHOST", "PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE", "PGOPTIONS")):
+            raise RuntimeError("PostgreSQL connection overrides are not allowed in fixture runs")
+        if not re.fullmatch(r"eval_phase40_[a-z0-9_]+", os.environ.get("EVAL_FIXTURE_SCHEMA", "")):
+            raise RuntimeError("Fixture runs require a dedicated eval_phase40 schema")
+        assert_eval_db_isolation()
+        if graph is not None:
+            raise RuntimeError("Fixture runs require the dedicated eval graph")
+        from evals.eval_core.capture import install_eval_capture
+        install_eval_capture()
     # Require eval slug.
     if not tenant_slug.startswith("eval-"):
         # Refuse.
@@ -237,12 +298,25 @@ async def run_graph_cases(
     # Open DB pool first so the checkpointer exists.
     await db_pool.init_db_pool()
     try:
+        if has_fixtures:
+            schema = os.environ["EVAL_FIXTURE_SCHEMA"]
+            missing = await db_pool.fetch_one("""SELECT count(*) AS n FROM information_schema.tables p
+                WHERE p.table_schema = 'public' AND p.table_type IN ('BASE TABLE', 'VIEW')
+                AND NOT EXISTS (SELECT 1 FROM information_schema.tables t WHERE t.table_schema = %s
+                    AND t.table_name = p.table_name AND t.table_type = p.table_type)""", (schema,))
+            if missing["n"]:
+                raise RuntimeError("The fixture schema does not contain all eval database tables and views")
         # Build graph when not provided, after pool init.
         if graph is None:
             # Import builder lazily.
             from graph.graph_builder import build_graph
             # Build graph.
-            graph = build_graph()
+            if has_fixtures:
+                from evals.eval_core.fixture_connectors import fixture_context, fixture_manual_crm_context, fixture_provider_context
+                graph = build_graph(context_override=fixture_context, provider_context_override=fixture_provider_context,
+                                    manual_crm_context_override=fixture_manual_crm_context)
+            else:
+                graph = build_graph()
         # Find tenant.
         tenant = await get_tenant_by_slug(tenant_slug)
         # Refuse missing tenant.
@@ -264,7 +338,10 @@ async def run_graph_cases(
             # Run case and catch quota stop.
             try:
                 # Run one case.
-                if conversation_delivery:
+                if has_fixtures:
+                    record = await run_graph_case(graph, case, tenant_id, tenant_config,
+                                                  conversation_delivery=conversation_delivery, fixture_graph=True)
+                elif conversation_delivery:
                     record = await run_graph_case(graph, case, tenant_id, tenant_config, conversation_delivery=True)
                 else:
                     record = await run_graph_case(graph, case, tenant_id, tenant_config)

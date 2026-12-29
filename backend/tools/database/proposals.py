@@ -71,6 +71,7 @@ async def label_proposal_shadow(
         UPDATE proposals
         SET shadow_verdict = %s,
             shadow_note = %s,
+            shadow_compared_at = NULL,
             updated_at = now()
         WHERE proposal_id = %s AND tenant_id = %s
         RETURNING proposal_id
