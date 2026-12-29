@@ -103,9 +103,11 @@ async def main():
                 answered += 1
                 gate_holds += bool(order_auto_send_holds(intent=intent, verified=True, matched=[order],
                                                         healthy=True, required_fields=(), draft=reply))
-    print(json.dumps({"synthetic_requests": 30, "graph_run": args.graph_run, "answered_with_supported_facts": answered,
-                      "draft_unavailable": held, "wrong_fact_replies": wrong, "missing_fixture": missing,
-                      "gate_holds_among_answered": gate_holds, "details": details}))
+    result = {"synthetic_requests": 30, "graph_run": args.graph_run, "answered_with_supported_facts": answered,
+              "draft_unavailable": held, "missing_fixture": missing,
+              "gate_holds_among_answered": gate_holds, "details": details}
+    result["wrong_fact_replies_among_answered" if args.graph_run else "wrong_fact_replies"] = wrong
+    print(json.dumps(result))
     return 0 if answered >= 28 and wrong == 0 and missing == 0 else 1
 
 

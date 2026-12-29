@@ -192,6 +192,20 @@ def test_gmail_diagnostic_requires_explicit_database_flag(monkeypatch):
         diagnostic.main()
 
 
+def test_live_demo_reply_requires_exact_reviewed_draft():
+    import hashlib
+    from scripts.send_phase41_demo_reply import approved_draft
+    record = {"assembled_reply": "Please contact support.", "gate_decision": {"route": "human_review"},
+              "raw_response": {"state": {"identity_level": "unverified"}}, "captured_sends": []}
+    digest = hashlib.sha256(record["assembled_reply"].encode()).hexdigest()
+    assert approved_draft(record, digest) == record["assembled_reply"]
+    with pytest.raises(RuntimeError):
+        approved_draft(record, "different")
+    record["raw_response"]["state"]["identity_level"] = "verified"
+    with pytest.raises(RuntimeError):
+        approved_draft(record, digest)
+
+
 def test_gemini_smoke_uses_one_wrapped_invocation(monkeypatch):
     from contextlib import nullcontext
     import config.llm
