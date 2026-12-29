@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Lock, Mail, User } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -77,7 +78,7 @@ export default function SignUpPage() {
   return (
     <Card>
       <CardHeader className="text-center">
-        <CardTitle className="text-2xl">Create account</CardTitle>
+        <h1 className="font-serif text-3xl tracking-tight">Create account</h1>
         <CardDescription>Get started with your support workspace.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -87,15 +88,16 @@ export default function SignUpPage() {
           </Alert>
         )}
 
-        <Button
+        <button
           type="button"
-          variant="outline"
           disabled={loading}
           onClick={handleGoogleSignUp}
-          className="w-full"
+          aria-label="Sign in with Google"
+          className="block rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
         >
-          Continue with Google
-        </Button>
+          <Image src="/brands/google-signin-light.svg" alt="" width={180} height={40} className="dark:hidden" />
+          <Image src="/brands/google-signin-dark.svg" alt="" width={180} height={40} className="hidden dark:block" />
+        </button>
 
         <div className="relative flex items-center py-1">
           <Separator className="flex-1" />

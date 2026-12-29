@@ -1,9 +1,10 @@
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-6 pt-32 pb-20">
-      <h1 className="font-heading text-4xl tracking-tight">Privacy Policy</h1>
+    <div className="mx-auto max-w-3xl space-y-6 px-6 py-20 sm:py-28">
+      <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Legal</p>
+      <h1 className="font-serif text-5xl tracking-tight">Privacy Policy</h1>
       <p className="text-sm text-muted-foreground">Last updated: December 2026</p>
-      <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
+      <div className="space-y-5 border-t pt-8 text-base leading-8 text-muted-foreground">
         <p>
           Triax Agent processes support tickets and workspace documentation strictly on behalf of each customer workspace (tenant).
         </p>

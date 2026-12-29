@@ -6,7 +6,7 @@ import { useState } from "react";
 import { KeyRound, Lock, Mail } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
@@ -78,7 +78,7 @@ export default function ForgotPasswordPage() {
   return (
     <Card>
       <CardHeader className="text-center">
-        <CardTitle className="text-2xl">Reset password</CardTitle>
+        <h1 className="font-serif text-3xl tracking-tight">Reset password</h1>
         <CardDescription>
           {step === "request"
             ? "Enter your email to receive a 6-digit reset code."

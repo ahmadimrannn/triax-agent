@@ -1,25 +1,27 @@
 import { Lock, ShieldCheck, ShieldAlert, FileCheck2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+export const metadata = { title: "Security | Triax", description: "Learn about workspace isolation and review controls in Triax." };
+
 const ITEMS = [
   {
     title: "Tenant isolation",
-    body: "Every ticket, document chunk, proposal, and usage row is scoped by tenant_id and guarded by automated SQL and integration tests.",
+    body: "Workspace data is scoped to a tenant. Automated tests exercise important isolation boundaries.",
     icon: Lock,
   },
   {
     title: "Deterministic send gate",
-    body: "An LLM never authorizes a customer reply alone. Code checks category rules, citation validity, and draft integrity hashes.",
+    body: "Code checks configured rules and evidence before a reply is eligible to send. Uncertain cases can be held for a person.",
     icon: ShieldCheck,
   },
   {
     title: "Single-use approvals",
-    body: "Human approvals use atomic database transitions so double-clicks or webhook retries never send duplicate messages.",
+    body: "Review decisions use database transitions and delivery claims. Unconfirmed outcomes need operator review.",
     icon: FileCheck2,
   },
   {
     title: "Encrypted credentials",
-    body: "Channel OAuth tokens and secrets are encrypted at rest with Fernet and never returned to the browser.",
+    body: "Connector credentials are encrypted at rest. Access and provider permissions depend on the connection and deployment.",
     icon: ShieldAlert,
   },
 ];
