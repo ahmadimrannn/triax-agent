@@ -57,10 +57,17 @@ def main():
     profile = service.users().getProfile(userId="me").execute()
     if profile.get("emailAddress", "").lower() != INBOX:
         raise RuntimeError("Connected Gmail account does not match the authorized inbox")
+    inspect_messages(service)
+
+
+def inspect_messages(service):
+    from identity.channel_facts import gmail_facts
+    from integrations.gmail.adapter import GmailAdapter
     query = f'from:{SENDER} to:{INBOX} subject:"{SUBJECT}"'
     result = service.users().messages().list(userId="me", q=query, maxResults=10).execute()
     messages = result.get("messages") or []
-    counts = {kind: {"matched": 0, "heuristic_verified": 0, "adapter_verified": 0} for kind in ("normal", "forged")}
+    counts = {kind: {"matched": 0, "heuristic_verified": 0, "adapter_verified": 0, "exact_injected_header": 0}
+              for kind in ("normal", "forged")}
     for message in messages:
         raw = service.users().messages().get(userId="me", id=message["id"], format="metadata",
             metadataHeaders=["From", "To", "Subject", "Authentication-Results"]).execute()
@@ -79,6 +86,9 @@ def main():
         counts[kind]["matched"] += 1
         counts[kind]["heuristic_verified"] += bool(heuristic.get("proof_source"))
         counts[kind]["adapter_verified"] += bool(adapter.safety_context.get("identity_facts", {}).get("proof_source"))
+        counts[kind]["exact_injected_header"] += sum(1 for header in headers if
+            str(header.get("name") or "").lower() == "authentication-results" and
+            str(header.get("value") or "").strip().lower() == "mx.google.com; dmarc=pass header.from=gmail.com")
     counts["search_truncated"] = bool(result.get("nextPageToken"))
     print(json.dumps(counts))
 

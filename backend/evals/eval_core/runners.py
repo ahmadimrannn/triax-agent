@@ -144,7 +144,7 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
 
 
 # Run one case through a compiled graph.
-async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False, fixture_graph: bool = False, eval_verified_sender: bool = False) -> dict:
+async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False, fixture_graph: bool = False, eval_verified_sender: bool = False, eval_unverified_gmail_demo: bool = False) -> dict:
     from evals.eval_core.env import is_eval_mode
     fixture = case.connector_fixture
     if fixture is not None and (not is_eval_mode() or not fixture_graph):
@@ -156,6 +156,12 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, c
                 not re.fullmatch(r"eval_phase40_[a-z0-9_]+", os.getenv("EVAL_FIXTURE_SCHEMA", "")) or
                 not re.fullmatch(r"[a-z0-9._%+-]+@example\.(?:test|com)", case.ticket.from_email, re.I)):
             raise RuntimeError("Synthetic verified identity requires the isolated eval schema and a reserved example address")
+    if eval_unverified_gmail_demo:
+        import os
+        if (not is_eval_mode() or fixture is not None or eval_verified_sender or
+                os.getenv("EVAL_FIXTURE_SCHEMA") != "eval_phase40_20261229" or
+                case.ticket.channel != "gmail" or case.ticket.from_email.lower() != "7seaahmad259@gmail.com"):
+            raise RuntimeError("Gmail demo requires the authorized sender and isolated eval schema")
 
     # Reset captures for this case.
     reset_capture()
@@ -180,6 +186,9 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, c
         safety_context = {"native_thread": thread_id, "account": "eval-synthetic-identity",
                           "identity_facts": {"identifier_type": "email", "value": sender,
                                              "proof_source": "gmail_dmarc_pass"}}
+    elif eval_unverified_gmail_demo:
+        safety_context = {"native_thread": thread_id, "account": "eval-live-gmail-demo",
+                          "identity_facts": {"identifier_type": "email", "value": sender, "proof_source": None}}
     # Build initial state.
     initial_state = {
         "tenant_id": tenant_id,

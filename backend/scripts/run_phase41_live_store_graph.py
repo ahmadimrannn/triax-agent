@@ -59,6 +59,8 @@ async def main():
     # Reserve one ticket's two chat and one embedding attempts for the demo.
     run_id = "phase41-live-store-graph-20261229"
     marker = ROOT / "evals/results" / (run_id + ".started")
+    if (ROOT / "evals/results/phase41-live-email-demo-budget.sqlite").exists():
+        raise RuntimeError("The shared budget has moved to the Gmail demo")
     if not marker.is_file():
         raise RuntimeError("This continuation requires the existing run marker")
     # The interrupted first process used 2 chat and 2 embedding attempts,

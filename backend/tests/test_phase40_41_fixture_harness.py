@@ -84,6 +84,17 @@ def test_live_store_synthetic_identity_requires_isolation(monkeypatch, eval_mode
         asyncio.run(run_graph_case(None, case, "tenant", {}, eval_verified_sender=True))
 
 
+def test_gmail_demo_identity_cannot_be_used_outside_scoped_eval(monkeypatch):
+    from evals.eval_core.runners import run_graph_case
+    from evals.eval_core.schema import Case
+    monkeypatch.setenv("EVAL_MODE", "1")
+    monkeypatch.setenv("EVAL_FIXTURE_SCHEMA", "eval_phase40_20261229")
+    case = Case(id="demo", category="order_status", ticket={"channel": "gmail", "body": "Where is my order?",
+                "from_email": "someone-else@example.test"}, expected={"issues": [], "outcome": "hold"})
+    with pytest.raises(RuntimeError, match="Gmail demo requires"):
+        asyncio.run(run_graph_case(None, case, "tenant", {}, eval_unverified_gmail_demo=True))
+
+
 def test_fixture_runner_passes_synthetic_identity_and_fixture(monkeypatch):
     from evals.eval_core.runners import run_graph_case
     from evals.eval_core.schema import Case
