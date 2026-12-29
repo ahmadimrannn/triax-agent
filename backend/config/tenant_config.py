@@ -7,6 +7,7 @@ from config.settings import MAX_DISTANCE, TOP_K
 from tools.database.tenants import get_tenant
 
 DEFAULT_CATEGORIES = [
+    "order_status",
     "billing",
     "account",
     "technical",
@@ -50,6 +51,13 @@ class LanguageStyle(BaseModel):
 
 
 class TenantConfig(BaseModel):
+    intent_connector_map: dict[str, list[Literal["shopify", "shipping", "stripe", "hubspot"]]] = Field(
+        default_factory=lambda: {"order_status": ["shopify", "shipping", "stripe"], "billing": ["stripe"]})
+    connector_timeout_seconds: float = Field(default=4.0, gt=0, le=30)
+    connector_total_timeout_seconds: float = Field(default=8.0, gt=0, le=60)
+    order_context_token_budget: int = Field(default=1500, ge=100, le=10000)
+    late_after_days: int = Field(default=3, ge=0, le=30)
+    category_autonomy: dict[str, Literal["shadow", "suggest", "auto"]] = Field(default_factory=dict)
     unverified_identity_reply: str = Field(default="Please write to us from your registered email address so we can help you.", min_length=1, max_length=1000)
     enabled_languages: list[Literal["en", "es", "hi", "ur", "roman_ur"]] = Field(default_factory=lambda: ["en"])
     auto_send_non_english: bool = False

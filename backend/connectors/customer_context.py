@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Literal
 
-SectionStatus = Literal["ok", "not_found", "unhealthy", "not_connected"]
+SectionStatus = Literal["ok", "not_found", "unhealthy", "not_connected", "timeout"]
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,9 @@ async def _fetch_section(fetch: Callable[[], Awaitable[ContextSection]] | None,
         }:
             raise ValueError("Invalid customer context section")
         return section
-    except (Exception, asyncio.TimeoutError):
+    except asyncio.TimeoutError:
+        return ContextSection("timeout", datetime.now(timezone.utc))
+    except Exception:
         return ContextSection("unhealthy", datetime.now(timezone.utc))
 
 

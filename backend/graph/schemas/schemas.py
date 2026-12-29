@@ -69,6 +69,7 @@ class DraftedAgentResolution(BaseModel):
     grounding_status: Literal["grounded", "partial", "insufficient_evidence"]
     draft_text: str
     citations: list[str]
+    tool_citations: list[str] = Field(default_factory=list, description="Source IDs of customer data used in the draft.")
     uncovered_aspects: list[str] = Field(
         default_factory=list,
         description="List of specific unresolved aspects not covered by the retrieved chunks. Return an empty list [] if everything is covered.",

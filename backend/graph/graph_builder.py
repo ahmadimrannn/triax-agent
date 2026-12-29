@@ -45,9 +45,9 @@ def build_graph():
     builder.add_edge("context", "triage_agent")
     builder.add_edge("manual_identity", "manual_crm_context")
     builder.add_edge("manual_crm_context", END)
-    builder.add_edge("triage_agent", "provider_context")
-    builder.add_edge("provider_context", "retrieval_node")
-    builder.add_edge("retrieval_node", "draft_agent")
+    builder.add_edge("triage_agent", "retrieval_node")
+    builder.add_edge("retrieval_node", "provider_context")
+    builder.add_edge("provider_context", "draft_agent")
     builder.add_edge("draft_agent", "confidence_gate")
     builder.add_conditional_edges(
         "confidence_gate",
