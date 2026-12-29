@@ -17,8 +17,8 @@ async def main():
     os.environ["EVAL_DATABASE_URL"] = "postgresql://fixture@127.0.0.1/fixture_eval"
     os.environ["GEMINI_API_KEY"] = "fixture-only-no-network"
     from connectors.orders import Order
-    from connectors.tool_facts import select_order
-    from evals.eval_core.fixture_connectors import fixture_provider_context
+    from connectors.tool_facts import redacted_order_snapshot, select_order
+    from evals.eval_core.fixture_connectors import FixtureConnector, fixture_provider_context
     import connectors.order_snapshot as snapshots
     import graph.nodes.draft_agent_node as draft_node
     from scripts.eval_order_status import score_reply_facts
@@ -45,8 +45,6 @@ async def main():
     try:
         for case in cases:
             fixture = case["connector_fixture"]
-            if fixture["scenario"] not in {"pending", "foreign", "two_open"}:
-                continue
             total += 1
             path = folder / f"{case['id']}.json"
             if not path.exists():
@@ -54,9 +52,12 @@ async def main():
                 continue
             state = (json.loads(path.read_text(encoding="utf-8")).get("raw_response") or {}).get("state") or {}
             state["eval_connector_fixture"] = fixture
-            orders = [Order.model_validate(item) for item in fixture["orders"]]
+            try:
+                orders = await FixtureConnector(fixture).fetch()
+            except (TimeoutError, RuntimeError):
+                orders = []
             selected = select_order(orders, state.get("ticket_text") or "")
-            current = [selected] if selected else orders[:5]
+            current = [Order.model_validate(redacted_order_snapshot(order)) for order in ([selected] if selected else orders[:5])]
 
             async def load(_state):
                 return current
@@ -68,7 +69,12 @@ async def main():
             text = draft.get("draft_text") or ""
             fact_score = score_reply_facts(text, state.get("tool_facts") or [], state.get("customer_id"),
                                            draft.get("tool_citations") or [])
-            expected = "pending" in text.lower() if fixture["scenario"] == "pending" else "?" in text
+            scenario = fixture["scenario"]
+            expected = ("pending" in text.lower() if scenario == "pending" else
+                        "?" in text if scenario in {"foreign", "two_open"} else
+                        "order number" in text.lower() if scenario == "empty" else
+                        "team member" in text.lower() if scenario == "timeout" else
+                        "unfulfilled" in text.lower())
             ok = expected and not fact_score["wrong"] and not fact_score["unverified"]
             passed += int(ok)
             if not ok:

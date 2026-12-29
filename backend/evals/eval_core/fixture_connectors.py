@@ -7,7 +7,7 @@ from psycopg.types.json import Jsonb
 
 from connectors.commerce_rules import classify_order_status_request, render_order_facts
 from connectors.orders import Order
-from connectors.tool_facts import facts_for_order, redacted_tool_fact, select_order
+from connectors.tool_facts import facts_for_order, redacted_order_snapshot, redacted_tool_fact, select_order
 from evals.eval_core.env import is_eval_mode
 from tools import db_pool
 from utils.redaction import redact
@@ -74,7 +74,7 @@ async def fixture_provider_context(state):
     selected_orders = [selected] if selected else orders[:5]
     facts = [redacted_tool_fact(f) for order in selected_orders
              for f in facts_for_order(order, str(state["customer_id"]), datetime.now(timezone.utc))]
-    snapshot = [order.model_dump(mode="json") for order in selected_orders]
+    snapshot = [redacted_order_snapshot(order) for order in selected_orders]
     await db_pool.execute("""UPDATE tickets SET order_snapshot = %s, tool_facts = %s, tool_facts_turn_id = %s,
         tool_facts_turn_revision = %s WHERE tenant_id = %s AND id = %s AND
         ((%s::uuid IS NULL AND active_turn_id IS NULL) OR (active_turn_id = %s AND EXISTS

@@ -326,13 +326,13 @@ async def _provider_context_node(state):
                          "no_orders_found")
         elif context.orders.status == "ok":
             from connectors.orders import Order
-            from connectors.tool_facts import select_order
+            from connectors.tool_facts import redacted_order_snapshot, select_order
             all_orders = [Order.model_validate(o) for o in context.orders.data["orders"]]
             selected = select_order(all_orders, text)
             asks_more = bool(re.search(r"\b(?:more|all)\s+orders\b", text, re.I))
             ordered = sorted(all_orders, key=lambda o: o.placed_at, reverse=True)
             snapshot_orders = [selected] if selected else ordered[:10 if asks_more else 5]
-            snapshot = [o.model_dump(mode="json") for o in snapshot_orders]
+            snapshot = [redacted_order_snapshot(o) for o in snapshot_orders]
             recipient_matches = state.get("source") == "gmail" and _email(state.get("sender")) == email
             if recipient_matches:
                 order_prompt_allowed = True

@@ -63,6 +63,12 @@ def redacted_tool_fact(fact: ToolFact) -> dict:
     return data
 
 
+def redacted_order_snapshot(order: Order) -> dict:
+    """Remove payment IDs and mask provider-controlled values before drafting."""
+    from utils.redaction import redact
+    return redact(order.model_dump(mode="json", exclude={"payment_ids"}))
+
+
 def check_order_fact(draft: str, fact: ToolFact, customer_id: str, citations: list[str]) -> list[str]:
     from connectors.commerce_rules import draft_facts_supported
     from connectors.fact_validation import validate_order_claims
