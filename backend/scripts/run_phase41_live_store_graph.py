@@ -60,7 +60,7 @@ async def main():
     await db_pool.init_db_pool()
     try:
         settings = {"mode": "shadow", "category_autonomy": {"order_status": "shadow"},
-                    "connector_timeout_seconds": 35, "connector_total_timeout_seconds": 75}
+                    "connector_timeout_seconds": 30, "connector_total_timeout_seconds": 60}
         tenant = await db_pool.fetch_one("SELECT id FROM tenants WHERE slug = %s", ("eval-phase41-live-store",))
         if not tenant:
             raise RuntimeError("Original evaluation tenant is missing")
