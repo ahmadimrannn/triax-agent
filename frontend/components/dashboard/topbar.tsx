@@ -28,6 +28,7 @@ const LABELS: Record<string, string> = {
   knowledge: "Knowledge Base",
   analytics: "Analytics",
   evals: "Evals",
+  "shadow-report": "Shadow Report",
   automation: "Automation Rules",
   channels: "Channels",
   connectors: "Data connectors",

@@ -1,86 +1,16 @@
-"use client";
-
 import Link from "next/link";
-import { useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  MobileNav,
-  MobileNavHeader,
-  MobileNavMenu,
-  MobileNavToggle,
-  Navbar,
-  NavbarButton,
-  NavBody,
-  NavItems,
-} from "@/components/ui/resizable-navbar";
-
-const NAV_LINKS = [
-  { name: "Features", link: "/#features" },
-  { name: "How it works", link: "/#how-it-works" },
-  { name: "Security", link: "/security" },
-  { name: "Pricing", link: "/pricing" },
-];
+import { ThemeToggle } from "./theme-toggle";
 
 export function MarketingNavbar() {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  return (
-    <Navbar className="top-2">
-      <NavBody>
-        <Link href="/" className="relative z-20 flex items-center gap-2 px-2 py-1 text-foreground">
-          <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <ShieldCheck className="size-4" aria-hidden="true" />
-          </span>
-          <span className="font-heading text-xl tracking-tight">Triax</span>
-        </Link>
-
-        <NavItems items={NAV_LINKS} />
-
-        <div className="relative z-20 flex items-center gap-2">
-          <NavbarButton href="/sign-in" variant="secondary">
-            Sign in
-          </NavbarButton>
-          <Button size="sm" render={<Link href="/sign-up" />}>
-            Start a pilot
-          </Button>
-        </div>
-      </NavBody>
-
-      <MobileNav>
-        <MobileNavHeader>
-          <Link href="/" className="flex items-center gap-2 text-foreground">
-            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <ShieldCheck className="size-4" aria-hidden="true" />
-            </span>
-            <span className="font-heading text-xl">Triax</span>
-          </Link>
-          <MobileNavToggle isOpen={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)} />
-        </MobileNavHeader>
-
-        <MobileNavMenu isOpen={mobileOpen} onClose={() => setMobileOpen(false)}>
-          <div className="flex w-full flex-col gap-3">
-            {NAV_LINKS.map((item) => (
-              <Link
-                key={item.link}
-                href={item.link}
-                onClick={() => setMobileOpen(false)}
-                className="text-sm font-medium text-foreground"
-              >
-                {item.name}
-              </Link>
-            ))}
-            <div className="flex flex-col gap-2 pt-2">
-              <Button variant="outline" render={<Link href="/sign-in" />} className="w-full">
-                Sign in
-              </Button>
-              <Button render={<Link href="/sign-up" />} className="w-full">
-                Start a pilot
-              </Button>
-            </div>
-          </div>
-        </MobileNavMenu>
-      </MobileNav>
-    </Navbar>
-  );
+  return <header className="relative z-20 border-b bg-background/95">
+    <nav aria-label="Main navigation" className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 sm:px-8">
+      <Link href="/" className="font-sans text-xl font-semibold tracking-tight">triax<span className="text-sky-600">.</span></Link>
+      <div className="order-last flex w-full items-center gap-5 overflow-x-auto py-1 text-sm text-muted-foreground sm:order-none sm:w-auto sm:gap-7">
+        <Link className="whitespace-nowrap hover:text-foreground" href="/product">Product</Link><Link className="whitespace-nowrap hover:text-foreground" href="/integrations">Integrations</Link><Link className="whitespace-nowrap hover:text-foreground" href="/security">Security</Link><Link className="whitespace-nowrap hover:text-foreground" href="/pricing">Pricing</Link>
+      </div>
+      <div className="flex items-center gap-1 sm:gap-2"><ThemeToggle /><Button variant="ghost" size="sm" render={<Link href="/sign-in" />}>Sign in</Button><Button size="sm" className="gap-1.5" render={<Link href="/sign-up" />}>Get started <ArrowUpRight className="size-3.5" /></Button></div>
+    </nav>
+  </header>;
 }

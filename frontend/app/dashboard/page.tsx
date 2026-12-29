@@ -37,8 +37,8 @@ export default function OverviewPage() {
     .slice(0, 5);
 
   const oldestAge = topAttention[0] ? formatRelativeTime(topAttention[0].created_at) : "None";
-  const waitingCount = usage.data?.pending_review_count ?? pendingItems.length;
-  const failedCount = usage.data?.failed_count ?? 0;
+  const waitingCount = usage.data?.pending_review_count ?? (queue.data ? pendingItems.length : undefined);
+  const failedCount = usage.data?.failed_count;
 
   return (
     <div className="space-y-6">
@@ -71,27 +71,27 @@ export default function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Tickets this period"
-          value={usage.data?.ticket_volume ?? 0}
+          value={usage.data?.ticket_volume ?? "—"}
           numeric
           icon={Ticket}
           loading={usage.isPending}
-          helper={`${usage.data?.auto_sent_count ?? 0} auto-sent`}
+          helper={usage.data ? `${usage.data.auto_sent_count} auto-sent` : "Data unavailable"}
         />
         <KpiCard
           label="Auto-send rate"
-          value={`${usage.data?.auto_send_rate_pct ?? 0}%`}
+          value={usage.data ? `${usage.data.auto_send_rate_pct}%` : "—"}
           icon={CheckCircle2}
           loading={usage.isPending}
-          helper={`${usage.data?.human_review_count ?? 0} held for review`}
+          helper={usage.data ? `${usage.data.human_review_count} held for review` : "Data unavailable"}
         />
         <KpiCard
           label="Waiting for review"
-          value={waitingCount}
+          value={waitingCount ?? "—"}
           numeric
           icon={ShieldAlert}
           loading={queue.isPending && usage.isPending}
           helper={
-            failedCount > 0
+            waitingCount === undefined ? "Data unavailable" : (failedCount ?? 0) > 0
               ? `${failedCount} failed · ${waitingCount > 0 ? `Oldest: ${oldestAge}` : "All caught up"}`
               : waitingCount > 0
                 ? `Oldest: ${oldestAge}`
@@ -100,10 +100,10 @@ export default function OverviewPage() {
         />
         <KpiCard
           label="Estimated cost"
-          value={formatCurrency(usage.data?.estimated_cost_usd)}
+          value={usage.data ? formatCurrency(usage.data.estimated_cost_usd) : "—"}
           icon={Coins}
           loading={usage.isPending}
-          helper={`${(usage.data?.total_tokens ?? 0).toLocaleString()} tokens`}
+          helper={usage.data ? `${usage.data.total_tokens.toLocaleString()} tokens` : "Data unavailable"}
         />
       </div>
 

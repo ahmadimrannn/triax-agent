@@ -6,6 +6,8 @@ import { apiClient, type ConnectorInfo, type ConnectorSettings } from "@/lib/api
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PlatformMark } from "@/components/ui/platform-mark";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type Provider = "shopify" | "stripe" | "hubspot" | "ship24";
 
@@ -58,7 +60,7 @@ export function CommerceConnectors({ connectors, refresh }: { connectors: Connec
 
   return <Card><CardHeader><CardTitle>Commerce and CRM</CardTitle></CardHeader><CardContent className="space-y-4">
     {items.map((item) => <div key={item.id} className="rounded-md border p-3 text-sm">
-      <strong>{item.name}</strong> · {item.kind} · {item.health}
+      <div className="flex items-center gap-2"><PlatformMark provider={item.kind} size={18} /><strong>{item.name}</strong><span className="text-muted-foreground">· {item.kind} · {item.health}</span></div>
       {item.enabled && item.health === "unhealthy" && <p role="alert">This connection needs attention. Tickets requiring it are held for review.</p>}
       {(item.kind === "shopify" || item.kind === "hubspot") && <Button variant="outline" size="sm" onClick={() => { void apiClient.startProviderConnect(item.kind as "shopify" | "hubspot", item.id).then((v) => window.location.assign(v.authorize_url), () => setError("Could not start authorization.")); }}>Reconnect</Button>}
       {item.kind === "hubspot" && item.enabled && <Button variant="outline" size="sm" onClick={() => {
@@ -68,7 +70,7 @@ export function CommerceConnectors({ connectors, refresh }: { connectors: Connec
         setThreshold(String(rules.closed_won_threshold ?? "")); setSelected(item.id);
       }}>Map properties</Button>}
     </div>)}
-    <label className="block text-sm">Provider <select value={provider} onChange={(e) => setProvider(e.target.value as Provider)}><option value="shopify">Shopify</option><option value="stripe">Stripe</option><option value="hubspot">HubSpot</option><option value="ship24">Ship24</option></select></label>
+    <div className="space-y-2"><p id="provider-label" className="text-sm font-medium">Provider</p><Select value={provider} onValueChange={(value) => { if (value) setProvider(value as Provider); }}><SelectTrigger aria-labelledby="provider-label" className="h-10 min-w-48"><PlatformMark provider={provider} size={16} /><SelectValue /></SelectTrigger><SelectContent>{(["shopify", "stripe", "hubspot", "ship24"] as const).map((name) => <SelectItem key={name} value={name}><PlatformMark provider={name} size={16} />{name === "hubspot" ? "HubSpot" : name === "ship24" ? "Ship24" : name === "shopify" ? "Shopify" : "Stripe"}</SelectItem>)}</SelectContent></Select></div>
     <Input aria-label="Provider connection name" placeholder="Connection name" value={name} onChange={(e) => setName(e.target.value)} />
     {provider === "shopify" && <><Input aria-label="Shopify shop" placeholder="your-store.myshopify.com" value={shop} onChange={(e) => setShop(e.target.value)} /><label className="block text-sm"><input type="checkbox" checked={fullHistory} onChange={(e) => setFullHistory(e.target.checked)} /> Request full order history</label><p className="text-sm">Leave this off unless the app has access to older orders. For partner apps, Shopify may require a separate “Read all orders” access request before the scope appears. Public apps also need protected customer data approval.</p></>}
     {(provider === "stripe" || provider === "ship24") && <Input aria-label="Provider API key" type="password" placeholder={provider === "stripe" ? "Restricted key (rk_)" : "Ship24 API key"} value={secret} onChange={(e) => setSecret(e.target.value)} />}

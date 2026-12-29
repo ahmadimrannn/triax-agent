@@ -1,19 +1,7 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center">
-      <h1 className="font-heading text-4xl tracking-tight text-foreground">Page not found</h1>
-      <p className="max-w-md text-sm text-muted-foreground">
-        The page you are looking for does not exist or has been moved.
-      </p>
-      <div className="flex gap-2">
-        <Button render={<Link href="/" />}>Go home</Button>
-        <Button variant="outline" render={<Link href="/dashboard" />}>
-          Open dashboard
-        </Button>
-      </div>
-    </div>
-  );
+  return <main id="main-content" className="flex min-h-[70vh] items-center justify-center px-6"><div className="max-w-lg text-center"><p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">404 / Page not found</p><h1 className="mt-5 font-serif text-5xl tracking-tight">Let’s find your way back.</h1><p className="mt-4 text-sm leading-6 text-muted-foreground">The page may have moved or the address may be incomplete.</p><Button className="mt-8 gap-2" render={<Link href="/" />}><ArrowLeft className="size-4" /> Go home</Button></div></main>;
 }

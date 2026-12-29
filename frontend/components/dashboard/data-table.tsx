@@ -77,7 +77,7 @@ export function DataTable<TData, TValue>({
         </span>
       </div>
 
-      <div className="rounded-xl border bg-card">
+      <div className="overflow-hidden rounded-lg border bg-card">
         <Table>
           {caption && <caption className="sr-only">{caption}</caption>}
           <TableHeader>
@@ -111,7 +111,14 @@ export function DataTable<TData, TValue>({
                 <TableRow
                   key={row.id}
                   onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                  className={onRowClick ? "cursor-pointer hover:bg-muted/50" : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={onRowClick ? (event) => {
+                    if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                      event.preventDefault();
+                      onRowClick(row.original);
+                    }
+                  } : undefined}
+                  className={onRowClick ? "cursor-pointer hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring" : undefined}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>

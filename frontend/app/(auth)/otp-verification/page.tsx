@@ -6,7 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Mail } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
@@ -84,7 +84,7 @@ function OtpVerificationInner() {
   return (
     <Card>
       <CardHeader className="text-center">
-        <CardTitle className="text-2xl">OTP verification</CardTitle>
+        <h1 className="font-serif text-3xl tracking-tight">OTP verification</h1>
         <CardDescription>
           {mode === "email-verification"
             ? "Verify your email address to activate your account."
