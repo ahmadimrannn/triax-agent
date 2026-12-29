@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PlatformMark } from "@/components/ui/platform-mark";
 import { useTicketDetail } from "@/lib/api/queries";
 import { apiClient } from "@/lib/api/client";
 import { formatDateTime, formatNumber } from "@/lib/format";
@@ -80,6 +81,7 @@ export default function TicketDetailPage() {
                     {detail.data.ticket.category}
                   </Badge>
                   <TicketStatusBadge status={detail.data.ticket.status} />
+                  {ticket?.source && <Badge variant="outline" className="gap-1.5 capitalize"><PlatformMark provider={ticket.source} size={14} />{ticket.source}</Badge>}
                   <Badge variant="outline" className="capitalize">{ticket?.identity_level ?? "unverified"}</Badge>
                   {ticket?.turn_status === "waiting_on_customer" && <Badge variant="secondary">Waiting on customer</Badge>}
                   <span className="ml-auto text-xs text-muted-foreground">

@@ -26,10 +26,13 @@ export function useMe() {
   });
 }
 
-export function useReviewQueue() {
+export function useReviewQueue(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: queryKeys.reviewQueue,
     queryFn: apiClient.getReviewQueue,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    enabled: options?.enabled ?? true,
   });
 }
 

@@ -52,8 +52,8 @@ const NAV_GROUPS = [
   {
     label: "Work",
     items: [
-      { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
       { href: "/dashboard/review", label: "Review Queue", icon: Inbox, badge: true },
+      { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
       { href: "/dashboard/tickets", label: "Tickets", icon: Ticket },
       { href: "/dashboard/customers", label: "Customers", icon: Users },
       { href: "/dashboard/playground", label: "Playground", icon: FlaskConical },
@@ -109,7 +109,7 @@ export function AppSidebar({ userEmail }: { userEmail?: string | null }) {
                 <ShieldCheck className="size-4" aria-hidden="true" />
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">Triax</span>
+                <span className="truncate font-semibold tracking-tight">triax<span className="text-sky-600">.</span></span>
                 <span className="truncate text-xs text-sidebar-foreground/70">
                   {me?.tenant_name || "Support Console"}
                 </span>

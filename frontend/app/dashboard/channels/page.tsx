@@ -1,11 +1,12 @@
 "use client";
 
-import { CheckCircle2, Mail, MessageSquare, Webhook, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PlatformMark } from "@/components/ui/platform-mark";
 import { useIntegrations } from "@/lib/api/queries";
 import { formatDateTime } from "@/lib/format";
 
@@ -14,19 +15,16 @@ const CHANNELS = [
     provider: "gmail",
     name: "Gmail",
     description: "Polls support label and sends threaded email replies.",
-    icon: Mail,
   },
   {
     provider: "slack",
     name: "Slack",
     description: "Listens to support channels and posts Block Kit review cards.",
-    icon: MessageSquare,
   },
   {
     provider: "webhook",
     name: "Webhook",
     description: "HMAC-signed JSON webhook for custom apps and helpdesks.",
-    icon: Webhook,
   },
 ];
 
@@ -54,7 +52,6 @@ export default function ChannelsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {CHANNELS.map((ch) => {
-            const Icon = ch.icon;
             const match = rows.find((r) => r.provider === ch.provider);
             const active = match?.status === "active";
 
@@ -63,7 +60,7 @@ export default function ChannelsPage() {
                 <CardHeader className="flex flex-row items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <div className="flex size-9 items-center justify-center rounded-lg border bg-muted/50">
-                      <Icon className="size-4 text-primary" aria-hidden="true" />
+                      <PlatformMark provider={ch.provider} size={20} />
                     </div>
                     <div>
                       <CardTitle className="text-base">{ch.name}</CardTitle>

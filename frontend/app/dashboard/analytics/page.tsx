@@ -88,29 +88,29 @@ export default function AnalyticsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Ticket volume"
-          value={usage.data?.ticket_volume ?? 0}
+          value={usage.data?.ticket_volume ?? "—"}
           numeric
           icon={Ticket}
           loading={usage.isPending}
         />
         <KpiCard
           label="Auto-send rate"
-          value={`${usage.data?.auto_send_rate_pct ?? 0}%`}
+          value={usage.data ? `${usage.data.auto_send_rate_pct}%` : "—"}
           icon={CheckCircle2}
           loading={usage.isPending}
-          helper={`${usage.data?.auto_sent_count ?? 0} auto / ${usage.data?.human_review_count ?? 0} held`}
+          helper={usage.data ? `${usage.data.auto_sent_count} auto / ${usage.data.human_review_count} held` : "Data unavailable"}
         />
         <KpiCard
           label="Total tokens"
-          value={usage.data?.total_tokens ?? 0}
+          value={usage.data?.total_tokens ?? "—"}
           numeric
           icon={Cpu}
           loading={usage.isPending}
-          helper={`${formatNumber(usage.data?.input_tokens)} in · ${formatNumber(usage.data?.output_tokens)} out`}
+          helper={usage.data ? `${formatNumber(usage.data.input_tokens)} in · ${formatNumber(usage.data.output_tokens)} out` : "Data unavailable"}
         />
         <KpiCard
           label="Estimated cost"
-          value={formatCurrency(usage.data?.estimated_cost_usd)}
+          value={usage.data ? formatCurrency(usage.data.estimated_cost_usd) : "—"}
           icon={Coins}
           loading={usage.isPending}
         />
@@ -125,6 +125,8 @@ export default function AnalyticsPage() {
           <CardContent>
             {usage.isPending ? (
               <Skeleton className="h-64 w-full" />
+            ) : usage.isError && !usage.data ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">Usage data is unavailable.</p>
             ) : chartData.length === 0 ? (
               <p className="py-12 text-center text-sm text-muted-foreground">
                 No token usage recorded in this period.
@@ -181,7 +183,7 @@ export default function AnalyticsPage() {
                     </TableCell>
                   </TableRow>
                 ))}
-                {(!usage.data?.by_model || usage.data.by_model.length === 0) && (
+                {usage.data && usage.data.by_model.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
                       No token usage recorded in this period.

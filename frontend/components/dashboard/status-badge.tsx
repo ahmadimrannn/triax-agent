@@ -74,7 +74,7 @@ export function TicketStatusBadge({ status }: { status: string }) {
     return (
       <Badge className="gap-1 border-status-success/30 bg-status-success/15 text-status-success">
         <CheckCircle2 className="size-3" aria-hidden="true" />
-        {status}
+        {status.replaceAll("_", " ")}
       </Badge>
     );
   }

@@ -12,6 +12,7 @@ import { TicketStatusBadge, UrgencyBadge } from "@/components/dashboard/status-b
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PlatformMark } from "@/components/ui/platform-mark";
 import { useTickets } from "@/lib/api/queries";
 import type { TicketSummary } from "@/lib/api/types";
 import { formatRelativeTime } from "@/lib/format";
@@ -27,7 +28,7 @@ export default function TicketsPage() {
         accessorKey: "body",
         header: "Ticket",
         cell: ({ row }) => (
-          <p className="max-w-md truncate font-medium text-foreground">{row.original.body}</p>
+          <div className="max-w-md"><p className="truncate font-medium text-foreground">{row.original.subject || "Untitled conversation"}</p><p className="mt-1 truncate text-xs text-muted-foreground">{row.original.body}</p></div>
         ),
       },
       {
@@ -53,7 +54,8 @@ export default function TicketsPage() {
         accessorKey: "source",
         header: "Channel",
         cell: ({ row }) => (
-          <span className="text-xs capitalize text-muted-foreground">
+          <span className="inline-flex items-center gap-2 text-xs capitalize text-muted-foreground">
+            <PlatformMark provider={row.original.source || "api"} size={16} />
             {row.original.source || "api"}
           </span>
         ),

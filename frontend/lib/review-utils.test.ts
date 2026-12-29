@@ -4,6 +4,7 @@ import {
   canApproveIssue,
   canSubmitReject,
   formatDecisionProgress,
+  selectReviewTicket,
   sortReviewTickets,
 } from "./review-utils.ts";
 import type { ReviewQueueTicket } from "./api/types.ts";
@@ -28,6 +29,15 @@ test("formatDecisionProgress renders expected count string", () => {
     formatDecisionProgress(2, 3),
     "2 of 3 decided — nothing is sent until all issues are decided"
   );
+});
+
+test("a removed selected ticket never silently switches to a different ticket", () => {
+  const first = { ticket_id: "first" } as ReviewQueueTicket;
+  const second = { ticket_id: "second" } as ReviewQueueTicket;
+  assert.equal(selectReviewTicket([first, second], null), first);
+  assert.equal(selectReviewTicket([first, second], "second"), second);
+  assert.equal(selectReviewTicket([first], "second"), null);
+  assert.equal(selectReviewTicket([], null), null);
 });
 
 test("sortReviewTickets puts SLA-breached tickets first, then urgency, then oldest", () => {

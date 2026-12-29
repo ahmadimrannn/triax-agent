@@ -9,6 +9,11 @@ export function canSubmitReject(reason: string): boolean {
   return reason.trim().length > 0;
 }
 
+export function selectReviewTicket(items: ReviewQueueTicket[], selectedId: string | null): ReviewQueueTicket | null {
+  if (!items.length) return null;
+  return selectedId ? items.find((item) => item.ticket_id === selectedId) ?? null : items[0];
+}
+
 export function formatDecisionProgress(decidedCount: number, totalIssues: number): string {
   return `${decidedCount} of ${totalIssues} decided — nothing is sent until all issues are decided`;
 }

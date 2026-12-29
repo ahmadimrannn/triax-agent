@@ -13,6 +13,7 @@ import {
   Settings,
   Sliders,
   Ticket,
+  Users,
 } from "lucide-react";
 import {
   CommandDialog,
@@ -27,14 +28,19 @@ const COMMANDS = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard, group: "Navigate" },
   { label: "Review Queue", href: "/dashboard/review", icon: Inbox, group: "Navigate" },
   { label: "Tickets", href: "/dashboard/tickets", icon: Ticket, group: "Navigate" },
+  { label: "Customers", href: "/dashboard/customers", icon: Users, group: "Navigate" },
   { label: "Playground — Test a ticket", href: "/dashboard/playground", icon: FlaskConical, group: "Navigate" },
   { label: "Knowledge Base", href: "/dashboard/knowledge", icon: BookOpen, group: "Navigate" },
   { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3, group: "Navigate" },
   { label: "Regression Evals", href: "/dashboard/evals", icon: CheckCircle2, group: "Navigate" },
+  { label: "Shadow Report", href: "/dashboard/shadow-report", icon: BarChart3, group: "Navigate" },
   { label: "Automation Rules", href: "/dashboard/automation", icon: Sliders, group: "Configure" },
   { label: "Channels", href: "/dashboard/channels", icon: Plug, group: "Configure" },
   { label: "Data connectors", href: "/dashboard/connectors", icon: Plug, group: "Configure" },
   { label: "Workspace Settings", href: "/dashboard/settings", icon: Settings, group: "Configure" },
+  { label: "Team", href: "/dashboard/settings/team", icon: Users, group: "Configure" },
+  { label: "Account", href: "/dashboard/settings/account", icon: Settings, group: "Configure" },
+  { label: "Integration Settings", href: "/dashboard/settings/integrations", icon: Plug, group: "Configure" },
 ];
 
 export function CommandMenu({
