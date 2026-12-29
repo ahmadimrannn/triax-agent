@@ -1,215 +1,174 @@
 # Triax Agent
 
-A multi-tenant AI customer support engine built with **FastAPI**, **LangGraph**, **Neon Postgres (`pgvector` + FTS)**, and **Next.js 16**. Triax ingests inbound support tickets from Gmail, Email Forwarding, Slack, and Webhooks, decomposes compound messages into independent issues, retrieves tenant-scoped documentation, drafts grounded replies, and enforces a **fail-closed deterministic safety gate** before any customer-facing message can be sent.
+Triax is an AI-assisted customer support system for teams handling email, Slack, and webhook tickets. It separates messages into issues, retrieves tenant-specific knowledge and eligible customer context, and prepares replies for automated checks or human review.
 
----
+**Project status:** Active development. The repository contains the core ticket workflow and connector implementations, but a clean database bootstrap and full production deployment have not been demonstrated here. Use a test environment and verify integrations before handling real customer data.
 
-## Why Triax Agent
+## What it does
 
-Most AI support demos wrap a single prompt around a vector search. That breaks in production when:
-1. **A ticket contains multiple unrelated problems** (e.g., a failing webhook *and* a duplicate billing charge).
-2. **An LLM sounds confident while citing wrong or ungrounded context.**
-3. **Multi-tenant data leaks** occur because tenant filtering is left to ad-hoc application code.
+- **Process support tickets:** Normalize inbound messages, classify issues, retrieve relevant knowledge, and draft responses.
+- **Keep people in control:** Reviewers can approve, edit, or reject held issues. Shadow, assist, and auto modes support different levels of automation.
+- **Apply deterministic checks:** A gate checks drafts and evidence before sending; uncertain or unsafe cases are held for review.
+- **Use customer context:** Connector code supports configured REST and SQL sources and Shopify, Stripe, and HubSpot integrations. Access to provider data depends on identity, credentials, and provider configuration.
+- **Handle work asynchronously:** Postgres-backed inbound events and jobs support retries and worker processing; a separate worker handles background work.
+- **Operate across tenants:** Tenant-scoped data access, authentication, and channel configuration are built into the application.
 
-Triax is designed around three production invariants:
-- **Per-issue decomposition & review:** Tickets are split into independent issues, researched and drafted separately, and reviewed per issue before one unified reply is assembled and sent atomically.
-- **Deterministic authorization:** LLMs never self-authorize customer replies. A pure-Python confidence gate + cryptographic SHA-256 hash check (`verify_approval`) sits between generation and sending, enforced by a static AST contract test.
-- **Database-enforced multi-tenancy & idempotency:** Every tenant table is scoped by `tenant_id` (verified by cross-tenant integration tests and a static SQL audit), and inbound webhooks, job retries, and final customer sends are guarded by Postgres unique constraints.
-
----
-
-## How a Ticket Moves Through the System
-
-```
-Inbound Ticket (Gmail / Email Forward / Slack / Webhook / API)
-      │
-      ▼
-┌───────────────────┐   Splits into 1+ independent issues, detects language
-│   triage_agent    │   & sentiment, persists `tickets` & `ticket_issues`
-└─────────┬─────────┘
-          │
-          ▼
-┌───────────────────┐   Hybrid search per issue: pgvector cosine distance
-│  retrieval_node   │   + Postgres ts_rank_cd (`search_tsv` GIN), scoped by tenant_id
-└─────────┬─────────┘
-          │
-          ▼
-┌───────────────────┐   Structured draft per issue grounded in retrieved chunks;
-│    draft_agent    │   preserves draft text for review if citations fail validation
-└─────────┬─────────┘
-          │
-          ▼
-┌───────────────────┐   Deterministic policy checks: attachments, prompt injection,
-│  confidence_gate  │   VIP/escalation, angry tone, blocked categories, exact citations,
-└─────────┬─────────┘   uncovered aspects, distance threshold, banned phrases, draft_hash
-          │
-     ┌────┴─────────────────────┐
-     ▼                          ▼
-  Pass (auto)              Hold / assist mode
-     │                          │
-     ▼                          ▼
-┌───────────────────┐    ┌───────────────────┐
-│     auto_send     │◄───│   human_review    │  LangGraph interrupt() in Postgres;
-│ verify_approval() │    │ (Per-Issue Queue) │  Approve / Edit / Reject per issue;
-│ adapter.send_reply│    └───────────────────┘  atomic `ticket_send_claims` lock
-└───────────────────┘                           + plain-code reply assembler
-```
-
----
-
-## Key Features
-
-- **Multi-Issue LangGraph Pipeline:** Decomposes compound tickets in `triage_agent_node`, runs isolated hybrid retrieval and drafting per issue, and preserves failed drafts (`status = 'failed'`) for human recovery.
-- **Deterministic Fail-Closed Gate:** Enforces category blocklists (`billing`, `security`), attachment holds, prompt-injection/escalation/banned-phrase checks, exact retrieved-chunk citation validation, worst-case cosine distance thresholds, and `draft_hash` / `final_hash` integrity verification.
-- **Per-Issue Human-in-the-Loop (HITL) Review:** Pauses via LangGraph `interrupt()` (`AsyncPostgresSaver`). Reviewers decide each issue independently (Approve, inline Edit, or Reject with required reason) in the Next.js Review Queue; once all issues are decided, `ticket_send_claims` guarantees exactly-once atomic assembly and delivery.
-- **Omnichannel Adapters & Durable Queues:** Unified `ChannelAdapter` registry supporting Gmail OAuth polling, Inbound Email Forwarding (Resend), Slack Events + Block Kit interactions (resolved via Slack `team_id`), and generic HMAC Webhooks, backed by Postgres `inbound_events` and a `FOR UPDATE SKIP LOCKED` `jobs` + `dead_letter_jobs` worker (`backend/worker.py`).
-- **Shadow, Assist & Auto Modes:** Run in `shadow` mode to measure `would_auto_send` accuracy without emailing customers, `assist` mode to require human sign-off on every reply, or `auto` mode for gated auto-sends.
-- **Multi-Tenant Auth & Hardening:** Neon Auth + HMAC-signed Next.js BFF proxy (`/api/backend/[...path]`) with Postgres nonce replay protection (`proxy_nonces`), scrypt Bearer tokens, `X-Superadmin-Key` / `X-Service-Key` separation, Fernet-encrypted OAuth tokens at rest, and strict production `CORS_ORIGINS` enforcement.
-- **Observability, Analytics & Evals:** End-to-end Langfuse tracing with PII redaction, per-tenant token/cost/accuracy reporting, 3-bucket (`correct`/`partial`/`wrong`) LLM-judge evals, and cached regression checks gating dashboard config updates.
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| **Backend API** | FastAPI, Python 3.12, `psycopg` 3 (`AsyncConnectionPool`) |
-| **Agent Orchestration** | LangGraph + `AsyncPostgresSaver` checkpointing |
-| **LLM & Embeddings** | Google Gemini (`LLM_MODEL_NAME`, `gemini-embedding-001` at 384 dims) |
-| **Database & Search** | Neon Postgres + `pgvector` (HNSW cosine) + `ts_rank_cd` GIN full-text |
-| **Background Jobs** | Postgres `FOR UPDATE SKIP LOCKED` queue (`backend/worker.py`) |
-| **Storage & Email** | Cloudflare R2 (raw docs), Gmail API, Resend (`EmailForwardAdapter`) |
-| **Frontend** | Next.js 16, React, TypeScript, Tailwind CSS, shadcn/ui, React Query |
-| **Authentication** | Neon Auth (`@neondatabase/auth`) + HMAC-signed BFF proxy + scrypt JWT |
-| **Observability** | Langfuse (`CallbackHandler` with PII redaction) |
-
----
-
-## Project Structure
+## How it works
 
 ```text
-triax-agent/
-├── backend/
-│   ├── api/
-│   │   ├── main.py                # FastAPI app, CORS, webhooks, ticket & tenant endpoints
-│   │   └── dashboard_routes.py    # Tenant-scoped /auth/* and /dashboard/* endpoints
-│   ├── config/                    # Settings (env-configurable RPM/model), LLM limiter, TenantConfig
-│   ├── evals/                     # 3-bucket LLM judge evals & cached config regression checks
-│   ├── graph/
-│   │   ├── graph_builder.py       # LangGraph state graph wiring
-│   │   ├── graph_executor.py      # Execution, resume, and failure-to-job-queue recovery
-│   │   ├── gate.py                # Deterministic confidence gate & draft_hash verification
-│   │   ├── assembler.py           # Deterministic multi-issue reply assembler & final_hash
-│   │   ├── nodes/                 # triage, retrieval, draft, confidence_gate, auto_send, human_review
-│   │   ├── prompts/               # Triage and grounded drafting prompts
-│   │   ├── schemas/               # Pydantic structured output schemas
-│   │   └── state/                 # AgentState TypedDict
-│   ├── integrations/              # ChannelAdapter registry: gmail, email_forward, slack, webhook
-│   ├── migrations/                # Additive SQL migrations (001 through 017)
-│   ├── tools/                     # db_pool, chunking, hybrid retrieval, proposals, jobs, analytics
-│   ├── utils/                     # Auth, crypto (Fernet), resilience (429 retryDelay), safety, embeddings
-│   ├── tests/                     # Pytest suite (unit, contract, auth audit, isolation, concurrency)
-│   ├── worker.py                  # Background job & Gmail poller worker
-│   └── run_tests.sh               # Default test suite runner (excludes live_llm)
-└── frontend/
-    ├── app/
-    │   ├── (marketing)/           # Landing page & legal/pricing pages
-    │   ├── (auth)/                # Sign-in, sign-up, OTP, password reset
-    │   ├── api/backend/[...path]/ # Signed BFF proxy to FastAPI
-    │   └── dashboard/             # Overview, Review Queue, Tickets, KB, Analytics, Evals, Settings
-    ├── components/                # Sidebar, shadcn/ui primitives, charts, marketing components
-    └── lib/                       # Typed API client, React Query hooks, review helpers & unit tests
+Email / Slack / webhook / API
+             |
+             v
+     Inbound admission and identity
+             |
+             v
+    Triage and customer context
+             |
+             v
+  Knowledge retrieval and drafting
+             |
+             v
+     Deterministic safety gate
+       /               \
+  Eligible          Held for review
+       \               /
+        v             v
+       Reply assembly and delivery
 ```
 
----
+FastAPI accepts requests and channel events. LangGraph coordinates processing, and Postgres stores tickets, jobs, review state, and checkpoints. The Next.js dashboard communicates with the backend through a signed server-side proxy. Delivery depends on the configured channel and its external provider; a local send claim does not by itself guarantee exactly-once delivery by a remote service.
 
-## Getting Started
+## Technology
+
+| Area | Stack |
+| --- | --- |
+| API and workflow | Python, FastAPI, LangGraph |
+| Data and retrieval | Postgres, pgvector, full-text search |
+| Models | Google Gemini via LangChain |
+| Dashboard | Next.js, React, TypeScript, Tailwind CSS |
+| Authentication and storage | Neon Auth, signed backend proxy, Cloudflare R2 |
+| Integrations | Gmail, email forwarding, Slack, webhooks, commerce and CRM connectors |
+
+## Getting started
 
 ### Prerequisites
-- Python 3.12+ (`uv` or `venv`)
-- Node.js 20+
-- Neon Postgres (or Postgres 15+ with `pgvector`)
-- Google Gemini API key
 
-### 1. Database Migrations
-Apply all SQL migrations in `backend/migrations/` in numeric order (`001` through `017`) against your Postgres database:
+- Python 3.12 or newer and Node.js 22 (used by the frontend Docker image).
+- Postgres with pgvector, a Gemini API key, and a Neon Auth instance for dashboard sign-in.
+- A provisioned Triax database containing the base schema. **The checked-in migrations are incremental:** the first migration alters an existing `tickets` table, so they cannot initialize an empty database on their own. The base schema is not provided as a bootstrap in this repository.
+- Credentials and configuration for any channel, storage, or provider integration you intend to use.
 
-```bash
-for f in backend/migrations/*.sql; do
-  psql "$POSTGRES_URI" -f "$f"
-done
-```
+The steps below assume an existing compatible database. They do not establish a fresh-install path until the base schema is available.
 
-### 2. Backend Setup
-Create `backend/.env` with your environment configuration:
+### 1. Configure and run the backend
 
-```env
-POSTGRES_URI=postgresql://...
-GEMINI_API_KEY=...
-LLM_MODEL_NAME=gemini-2.5-flash-lite
-GEMINI_RPM=15
-GEMINI_EMBEDDING_RPM=60
-GEMINI_EMBEDDING_CONCURRENCY=5
-
-DASHBOARD_AUTH_SECRET=<high-entropy-secret>
-SUPERADMIN_API_KEY=<high-entropy-secret>
-SERVICE_API_KEY=<high-entropy-secret>
-APPROVAL_HMAC_SECRET=<high-entropy-secret>
-CREDENTIALS_ENCRYPTION_KEY=<fernet-key>
-
-CORS_ORIGINS=http://localhost:3000
-ENVIRONMENT=development
-```
-
-Install dependencies and start the API + worker:
+From the repository root, create a virtual environment and install dependencies:
 
 ```bash
 cd backend
 python -m venv .venv
-# Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
+# macOS/Linux
+source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+```
 
+Copy `.env.example` to `.env`, then fill in the database URI, Gemini key, and appropriate secrets. For example:
+
+```bash
+# macOS/Linux
+cp .env.example .env
+# Windows PowerShell: Copy-Item .env.example .env
+```
+
+At minimum, configure `POSTGRES_URI`, `GEMINI_API_KEY`, `DASHBOARD_AUTH_SECRET`, `SUPERADMIN_API_KEY`, `SERVICE_API_KEY`, and `CREDENTIALS_ENCRYPTION_KEY` as appropriate to your deployment. Connector credentials also need `TRIAX_VAULT_MASTER_KEY`; channel and provider settings are feature-specific. See [`backend/.env.example`](backend/.env.example) for the available example settings. Keep secrets out of version control.
+
+Apply the incremental migrations appropriate to your existing schema. The runner executes every top-level SQL file in sorted order and does not track applied versions, so review the files and back up the database before running it against an existing environment:
+
+```bash
+python -m tools.database.run_migrations
+```
+
+Start the API and, in a second terminal with the same environment activated, the worker:
+
+```bash
 uvicorn api.main:app --reload --port 8000
-# In a separate terminal:
+```
+
+```bash
 python worker.py
 ```
 
-### 3. Frontend Setup
-Configure `frontend/.env.local` (Neon Auth URL/keys, `BACKEND_API_URL=http://localhost:8000`, and the same `DASHBOARD_AUTH_SECRET`), then run:
+When the API starts successfully, its interactive API reference is available at [localhost:8000/docs](http://localhost:8000/docs).
+
+### 2. Configure and run the dashboard
+
+Create `frontend/.env.local` with the values for your environment:
+
+```env
+NEON_AUTH_BASE_URL=<your-neon-auth-url>
+NEON_AUTH_COOKIE_SECRET=<your-cookie-secret>
+BACKEND_API_URL=http://localhost:8000
+DASHBOARD_AUTH_SECRET=<same-secret-as-backend>
+```
+
+Then, from a separate terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
----
+Open [localhost:3000](http://localhost:3000). Sign in using the configured Neon Auth instance, then configure a tenant, knowledge sources, and the channels needed for your workflow. End-to-end operation requires the corresponding provider accounts and credentials.
 
-## Testing & Verification
+## Testing
 
-- **Backend default suite** (skips `@pytest.mark.live_llm` by default in `pyproject.toml`):
-  ```bash
-  cd backend
-  pytest -v --tb=short
-  ```
-  *Latest verified run:* `131 passed, 0 failed` (covering gate invariants, AST send-path contract, route auth audit, 3-tenant isolation + SQL audit, per-issue review & send-race locks, `429` retry/dead-letter recovery, proxy nonce replay, and DB pool concurrency).
+Run commands from the indicated directory. Some backend integration tests require a configured, isolated Postgres test database; inspect test fixtures and environment requirements before running them. Never point tests or development seed scripts at production data.
 
-- **Frontend checks:**
-  ```bash
-  cd frontend
-  npm run typecheck
-  npm run lint
-  npm test
-  ```
-  *Latest verified run:* `0` TypeScript errors, `0` ESLint errors, `4 passed` unit tests.
+```bash
+cd backend
+python -m pytest -v --tb=short
+```
 
----
+The default pytest configuration excludes tests marked `live` and `live_llm`; these contact external providers and require separate configuration. The evaluation harness has its own [instructions](backend/evals/README.md).
 
-## Known Limitations
+```bash
+cd frontend
+npm run typecheck
+npm run lint
+npm test
+```
 
-- **Single-turn ticket workflow:** Designed for asynchronous email/Slack/webhook tickets rather than stateful multi-turn live web chat.
-- **Checkpointer lock under high concurrency:** LangGraph's `AsyncPostgresSaver` uses a single `asyncio.Lock` per saver instance, which serializes checkpoint DB writes across concurrent requests.
-- **Shared HNSW post-filtering:** Global `pgvector` HNSW indexes apply `WHERE tenant_id = %s` after ANN traversal; high-scale multi-tenancy should tune `hnsw.ef_search` or partition `document_chunks` by `tenant_id`.
-- **Action tools are interfaces/mocks:** `CustomerContextProvider` and `ActionTool` interfaces exist in `backend/integrations/context_and_actions.py`, but live external refund/CRM connectors are not yet wired.
+## Repository layout
 
-Currently working on these limitations!
+```text
+backend/
+  api/             FastAPI routes and integration endpoints
+  graph/           Workflow, retrieval, drafting, gate, and review
+  identity/        Customer identity resolution
+  connectors/      External data providers, credentials, and recovery
+  integrations/    Inbound and outbound channel adapters
+  migrations/      Incremental database migrations
+  tools/           Database and shared tooling
+  evals/           Evaluation harness
+  tests/           Backend tests
+  worker.py        Background worker
+frontend/
+  app/             Next.js pages, dashboard, and backend proxy
+  components/      Dashboard and UI components
+  lib/             API clients, helpers, and frontend tests
+render.yaml        Example Render service configuration
+```
+
+## Operational boundaries
+
+- The migration runner is not a fresh-database bootstrap or a migration version tracker. Establish the base schema and a controlled migration process before deployment.
+- Provider setup and permissions vary. Gmail identity proof is currently suppressed pending provenance validation, so Gmail order auto-send is unavailable.
+- Some provider flows have only been exercised in sandbox or limited tests; public-app approval, live verification, and tenant-specific production configuration remain separate work.
+- Remote writes can have uncertain outcomes after timeouts. Inspect the provider and reconcile the outcome before retrying a CRM note.
+- The included Render configuration defines API and frontend services; a deployment also needs a separately managed worker, database, secrets, and integration configuration. Treat it as a starting point, not a complete production deployment.
+
+## Contributing
+
+Before changing behavior, inspect the relevant code and tests, run the checks appropriate to the change, and describe any configuration or migration impact in the proposed change. Keep credentials and customer data out of commits and test fixtures.
