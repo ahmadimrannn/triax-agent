@@ -1,6 +1,8 @@
 from connectors.commerce_rules import draft_facts_supported, order_auto_send_holds
 from connectors.orders import Order, Shipment
+from connectors.orders import canonical_status
 from connectors.tool_facts import select_order
+from connectors.tool_facts import order_fact, check_order_fact
 from connectors.customer_context import connector_failure_reason
 from connectors.shadow_report import apply_autonomy, readiness
 from connectors.commerce_rules import is_late, late_parcel_reply, no_orders_reply
@@ -13,11 +15,16 @@ def test_pending_order_does_not_support_paid_claim():
     order = Order(order_id="#1234", payment_status="pending")
     assert not draft_facts_supported("Order #1234 is paid.", order)
     assert draft_facts_supported("Order #1234 is pending.", order)
+    fact = order_fact(order, "customer-a")
+    assert "unverified_fact:status:paid" in check_order_fact("Order #1234 is paid.", fact, "customer-a", [fact.source_id])
 
 
 def test_another_order_number_is_not_supported():
     order = Order(order_id="#1234", payment_status="paid")
     assert not draft_facts_supported("Order #9876 is paid.", order)
+    fact = order_fact(order, "customer-a")
+    assert "unverified_fact:order_id" in check_order_fact("Order #9876 is paid.", fact, "customer-a", [fact.source_id])
+    assert check_order_fact("Order #1234 is paid.", fact, "customer-b", [fact.source_id]) == ["unverified_fact:source"]
 
 
 def test_late_shipment_always_adds_a_hold():
@@ -76,3 +83,12 @@ def test_empty_order_reply_asks_for_number_without_banned_claims():
     reply = no_orders_reply().lower()
     assert "order number" in reply and "another email" in reply
     assert "found nothing" not in reply and "no orders found" not in reply
+
+
+def test_status_mapping_and_currency_pair_are_checked():
+    assert canonical_status("OUT_FOR_DELIVERY") == "out_for_delivery"
+    assert canonical_status("succeeded") == "paid"
+    order = Order(order_id="#1234", payment_status="paid", totals="10.00", currency="USD")
+    fact = order_fact(order, "customer-a")
+    reasons = check_order_fact("Order #1234 is paid. Total: EUR 10.00.", fact, "customer-a", [fact.source_id])
+    assert "unverified_fact:price" in reasons

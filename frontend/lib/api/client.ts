@@ -222,7 +222,7 @@ export const apiClient = {
       body: JSON.stringify(cfg),
     }),
 
-  getShadowReport: () => apiFetch<{shadow_tickets: number; evaluated: number; wrong_send: number; approved: number; approved_unedited: number; unedited_approval_rate: number; ready_for_suggest: boolean; ready_for_auto: boolean}>("/dashboard/shadow-report"),
+  getShadowReport: () => apiFetch<{shadow_tickets: number; gate_passed: number; evaluated: number; wrong_send: number; approved: number; approved_unedited: number; unedited_approval_rate: number; ready_for_suggest: boolean; ready_for_auto: boolean}>("/dashboard/shadow-report"),
 
   getUsage: (startDate?: string, endDate?: string) => {
     const q = new URLSearchParams();

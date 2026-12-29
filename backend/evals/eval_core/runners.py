@@ -147,6 +147,9 @@ def build_case_record_from_state(case: Case, state: dict, *, latencies: dict | N
 async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, conversation_delivery: bool = False) -> dict:
     from evals.eval_core.env import is_eval_mode
 
+    if case.connector_fixture is not None:
+        raise RuntimeError("Connector fixture cases must use scripts/eval_order_status.py; the graph runner does not inject them.")
+
     # Reset captures for this case.
     reset_capture()
     # Map eval channel to an allowed ticket source.

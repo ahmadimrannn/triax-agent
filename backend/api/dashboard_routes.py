@@ -218,7 +218,9 @@ async def get_review_queue(admin: AuthenticatedAdmin = Depends(get_current_admin
             t.source AS ticket_source,
             t.connector_hold_reason,
             t.gate_reasons,
-            t.tool_facts,
+            CASE WHEN t.tool_facts_turn_id IS NOT DISTINCT FROM t.active_turn_id AND
+                (t.active_turn_id IS NULL OR t.tool_facts_turn_revision = (SELECT revision FROM conversation_turns WHERE id = t.active_turn_id))
+                THEN t.tool_facts ELSE '[]'::jsonb END AS tool_facts,
             t.sender,
             t.subject,
             t.source_meta,
@@ -753,7 +755,10 @@ async def get_dashboard_ticket_detail(
         SELECT t.id, t.tenant_id, t.body, t.category, t.urgency, t.status, t.source, t.external_id,
                t.thread_ref, t.thread_id, t.sender, t.subject, t.intake_safety, t.created_at, t.last_error,
                t.previous_ticket_id, t.customer_id, t.identity_level, t.identity_reason,
-               t.connector_hold_reason, t.order_snapshot, t.crm_context, t.tool_facts, t.gate_reasons,
+               t.connector_hold_reason, t.order_snapshot, t.crm_context, t.gate_reasons,
+               CASE WHEN t.tool_facts_turn_id IS NOT DISTINCT FROM t.active_turn_id AND
+                 (t.active_turn_id IS NULL OR t.tool_facts_turn_revision = v.revision)
+                 THEN t.tool_facts ELSE '[]'::jsonb END AS tool_facts,
                v.status AS turn_status, v.pending_question
         FROM tickets t LEFT JOIN conversation_turns v ON v.ticket_id = t.id AND v.id = t.active_turn_id
         WHERE t.id = %s AND t.tenant_id = %s
