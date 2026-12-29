@@ -1,0 +1,111 @@
+import asyncio
+
+import pytest
+
+from evals.eval_core.fixture_connectors import FixtureConnector, fixture_context, fixture_provider_context
+from evals.eval_core.quota import QuotaExceededError, RunBudgetQuota
+
+
+def test_fixture_context_refuses_non_eval_mode(monkeypatch):
+    monkeypatch.delenv("EVAL_MODE", raising=False)
+    with pytest.raises(RuntimeError):
+        asyncio.run(fixture_context({"eval_connector_fixture": {"orders": []}}))
+
+
+def test_fixture_connector_redacts_at_boundary():
+    fixture = {"orders": [{"order_id": "#1234", "items": [{"name": "Item"}]}],
+               "extra": "4111 1111 1111 1111, 123 Main Street, Boston, US"}
+    order = asyncio.run(FixtureConnector(fixture).fetch())[0]
+    assert "4111 1111 1111 1111" not in order.items[0].name
+    assert "123 Main Street" not in order.items[0].name
+
+
+def test_fixture_timeout_holds_without_provider_calls(monkeypatch):
+    monkeypatch.setenv("EVAL_MODE", "1")
+    writes = []
+
+    async def execute(*args):
+        writes.append(args)
+
+    monkeypatch.setattr("evals.eval_core.fixture_connectors.db_pool.execute", execute)
+    state = {"eval_connector_fixture": {"status": "timeout"}, "identity_level": "verified",
+             "customer_id": "customer", "tenant_id": "tenant", "ticket_id": "ticket",
+             "ticket_text": "Where is my order?", "tenant_config": {}}
+    result = asyncio.run(fixture_provider_context(state))
+    assert result["connector_holds"] == ["connector_timeout:fixture"]
+    assert result["tenant_config"]["mode"] == "shadow"
+    assert writes
+
+
+def test_fixture_selected_order_produces_scoped_facts(monkeypatch):
+    monkeypatch.setenv("EVAL_MODE", "1")
+
+    async def execute(*_args):
+        return None
+
+    monkeypatch.setattr("evals.eval_core.fixture_connectors.db_pool.execute", execute)
+    fixture = {"status": "ok", "orders": [{"order_id": "#1234", "placed_at": "2026-01-01",
+        "fulfilment_status": "unfulfilled", "payment_status": "paid", "totals": "10.00", "currency": "USD",
+        "refund_status": "none", "dispute_status": "none", "items": [{"name": "Item", "quantity": 1, "unit_price": "10.00"}]}]}
+    state = {"eval_connector_fixture": fixture, "identity_level": "verified", "customer_id": "customer",
+             "tenant_id": "tenant", "ticket_id": "ticket", "ticket_text": "Where is my order?", "tenant_config": {}}
+    result = asyncio.run(fixture_provider_context(state))
+    assert result["commerce"]["recipient_verified"] is True
+    assert result["tool_facts"][0]["source_id"] == "order:1234"
+    assert result["tool_facts"][0]["customer_id"] == "customer"
+    assert not result["connector_holds"]
+
+
+def test_fixture_case_refuses_regular_graph(monkeypatch):
+    from evals.eval_core.runners import run_graph_case
+    from evals.eval_core.schema import Case
+
+    monkeypatch.setenv("EVAL_MODE", "1")
+    case = Case(id="fixture", category="order_status", ticket={"body": "Where is my order?"},
+                expected={"issues": [], "outcome": "hold"}, connector_fixture={"orders": []})
+    with pytest.raises(RuntimeError):
+        asyncio.run(run_graph_case(None, case, "tenant", {}))
+
+
+def test_fixture_runner_passes_synthetic_identity_and_fixture(monkeypatch):
+    from evals.eval_core.runners import run_graph_case
+    from evals.eval_core.schema import Case
+    import identity.customers
+
+    monkeypatch.setenv("EVAL_MODE", "1")
+    created = []
+    seen = []
+
+    async def create_customer(*args):
+        created.append(args)
+        return "fake-customer"
+
+    class FakeGraph:
+        async def astream(self, initial_state, _config, stream_mode):
+            seen.append((initial_state, stream_mode))
+            yield {"fixture": {"issues": [], "draft_results": [], "gate_decision": {"route": "human_review"}}}
+
+    monkeypatch.setattr(identity.customers, "create_customer", create_customer)
+    case = Case(id="fixture", category="order_status", ticket={"body": "Where is my order?"},
+                expected={"issues": [], "outcome": "hold"}, connector_fixture={"orders": []})
+    result = asyncio.run(run_graph_case(FakeGraph(), case, "eval-tenant", {}, fixture_graph=True))
+    assert created[0][0] == "eval-tenant"
+    assert seen[0][0]["eval_connector_fixture"] == {"orders": []}
+    assert seen[0][0]["safety_context"]["identity_facts"]["value"] == seen[0][0]["sender"]
+    assert result["gate_decision"]["route"] == "human_review"
+
+
+def test_run_budget_stays_capped_across_date_change(monkeypatch):
+    date = ["2026-01-01"]
+    monkeypatch.setattr("evals.eval_core.quota.QuotaManager._load", lambda self: (date[0], 0, 0))
+    monkeypatch.setattr("evals.eval_core.quota.QuotaManager._save", lambda self: None)
+    quota = RunBudgetQuota(chat_budget=2, embedding_budget=1, chat_limit=10, embedding_limit=10,
+                           reserve=0, today_fn=lambda: date[0])
+    quota.count_chat()
+    date[0] = "2026-01-02"
+    quota.count_chat()
+    with pytest.raises(QuotaExceededError):
+        quota.count_chat()
+    quota.count_embedding()
+    with pytest.raises(QuotaExceededError):
+        quota.count_embedding()

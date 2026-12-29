@@ -179,19 +179,21 @@ async def confidence_gate_node(state: AgentState):
         decision = {**decision, "draft_hash": fingerprints[0]}
         result = {"gate_decision": decision, "final_reply_text": assembled}
 
+    from evals.eval_core.env import is_eval_mode
     try:
-        langfuse.update_current_trace(
-            metadata={
-                "tenant_id": str(state.get("tenant_id", "")),
-                "ticket_id": str(state.get("ticket_id", "")),
-                "gate_route": decision.get("route"),
-                "would_auto_send": would_auto_send,
-                "mode": mode,
-                "ticket_score": decision.get("ticket_score"),
-                "threshold": decision.get("threshold"),
-                "gate_reasons": decision.get("reasons"),
-            }
-        )
+        if not (is_eval_mode() and state.get("eval_connector_fixture") is not None):
+            langfuse.update_current_trace(
+                metadata={
+                    "tenant_id": str(state.get("tenant_id", "")),
+                    "ticket_id": str(state.get("ticket_id", "")),
+                    "gate_route": decision.get("route"),
+                    "would_auto_send": would_auto_send,
+                    "mode": mode,
+                    "ticket_score": decision.get("ticket_score"),
+                    "threshold": decision.get("threshold"),
+                    "gate_reasons": decision.get("reasons"),
+                }
+            )
     except Exception:
         logger.debug("Langfuse trace update skipped for confidence_gate", exc_info=True)
 

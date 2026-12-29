@@ -16,7 +16,7 @@ from graph.router.router import route_after_gate
 from tools import db_pool
 
 
-def build_graph():
+def build_graph(*, context_override=None, provider_context_override=None, manual_crm_context_override=None):
     if db_pool.checkpointer is None:
         raise RuntimeError(
             "LangGraph checkpointer has not been initialized."
@@ -26,11 +26,11 @@ def build_graph():
 
     builder.add_node("inbound_admission", inbound_admission_node)
     builder.add_node("identity", identity_node)
-    builder.add_node("context", context_node)
+    builder.add_node("context", context_override or context_node)
     builder.add_node("manual_identity", identity_node)
-    builder.add_node("manual_crm_context", manual_crm_context_node)
+    builder.add_node("manual_crm_context", manual_crm_context_override or manual_crm_context_node)
     builder.add_node("triage_agent", triage_agent_node)
-    builder.add_node("provider_context", provider_context_node)
+    builder.add_node("provider_context", provider_context_override or provider_context_node)
     builder.add_node("retrieval_node", retrieval_node)
     builder.add_node("draft_agent", draft_agent_node)
     builder.add_node("confidence_gate", confidence_gate_node)
