@@ -11,9 +11,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("review", type=Path)
     parser.add_argument("--replayed-triage", action="store_true")
+    parser.add_argument("--new-token", action="store_true")
     args = parser.parse_args()
     rows = json.loads(args.review.read_text(encoding="utf-8"))
     run = "phase41-live-store-replayed-triage-20261229" if args.replayed_triage else RUN
+    if args.new_token:
+        run = "phase41-live-store-replayed-new-token-20261229"
     expected = {path.stem for path in (ROOT / "evals/results" / run / "cases").glob("*.json")}
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise ValueError("Review must be a list of case verdicts")

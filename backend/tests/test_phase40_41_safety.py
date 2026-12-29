@@ -133,6 +133,27 @@ def test_gate_rejects_paid_claim_on_pending_order():
     assert "unverified_fact:status:paid" in reasons
 
 
+def test_verified_order_draft_does_not_require_knowledge_base_chunks():
+    from graph.gate import GateConfig, _check_issue
+    order = Order(order_id="#1234", placed_at="2026-01-01", payment_status="paid", totals="10.00",
+                  currency="USD", fulfilment_status="unfulfilled", refund_status="none", dispute_status="none",
+                  items=[{"name": "Item", "quantity": 1, "unit_price": "10.00"}])
+    fact = order_fact(order, "customer-a").model_dump(mode="json")
+    issue = {"category": "order_status", "urgency": "low"}
+    draft = {"status": "ok", "category": "order_status", "grounding_status": "grounded", "uncovered_aspects": [],
+             "draft_text": render_order_facts(order, "order_status"), "citations": [], "grounding_type": "connector_data",
+             "tool_citations": [fact["source_id"]]}
+    commerce = {"order": order.model_dump(), "tool_facts": [fact], "customer_id": "customer-a",
+                "recipient_verified": True, "intent": "order_status"}
+    reasons, _ = _check_issue("0", issue, [], draft, GateConfig(), commerce)
+    assert "issue 0: no retrieved chunks" not in reasons
+    assert "issue 0: no citations" not in reasons
+    assert "issue 0: connector_facts_unverified" not in reasons
+    commerce["recipient_verified"] = False
+    reasons, _ = _check_issue("0", issue, [], draft, GateConfig(), commerce)
+    assert "issue 0: connector_facts_unverified" in reasons
+
+
 def test_clarification_draft_lists_dates_and_products(monkeypatch):
     import graph.nodes.draft_agent_node as node
     import connectors.order_snapshot as snapshot

@@ -77,7 +77,7 @@ async def main():
             order.dispute_status = "disputed" if "disputed" in states else "none" if states == {"none"} else "unknown"
         for variant, intent in enumerate(("order_status", "order_status", "shipping_status"), 1):
             if args.graph_run:
-                if args.graph_run != "phase41-live-store-graph-20261229":
+                if args.graph_run not in {"phase41-live-store-graph-20261229", "phase41-live-store-replayed-triage-20261229", "phase41-live-store-replayed-new-token-20261229"}:
                     raise RuntimeError("Unrecognized graph evaluation run")
                 case_path = Path(__file__).resolve().parents[1] / "evals/results" / args.graph_run / "cases" / f"phase41_live_{index:02d}_{variant}.json"
                 if not case_path.is_file():

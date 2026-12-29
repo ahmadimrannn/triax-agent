@@ -4,6 +4,7 @@ The triage model is not called. Retrieval embeddings use the remaining approved
 shared budget; outbound messages are captured. Results are not a fresh model run.
 """
 import asyncio
+import argparse
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,12 @@ REPLAY = "phase41-live-store-replayed-triage-20261229"
 
 
 async def main():
+    global REPLAY
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--new-token", action="store_true", help="Use a separate result set for the newly granted scope")
+    args = parser.parse_args()
+    if args.new_token:
+        REPLAY = "phase41-live-store-replayed-new-token-20261229"
     from evals.eval_core.capture import install_eval_capture
     from evals.eval_core.durable_budget import DurableRunBudgetQuota
     from evals.eval_core.quota import QuotaExceededError, reset_quota_manager
