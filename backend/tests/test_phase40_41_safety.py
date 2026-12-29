@@ -217,6 +217,21 @@ def test_polite_order_status_request_is_not_treated_as_an_action():
     assert classify_order_status_request("Please tell me the status of my order and cancel it.") is None
 
 
+def test_unlinked_stripe_payment_never_becomes_a_shopify_order():
+    from graph.nodes.provider_context_node import _merge_order_payments
+    order = Order(order_id="#1002", payment_status="paid")
+    charge = {"id": "ch_unlinked", "status": "succeeded", "amount": 1850, "currency": "usd"}
+    orders, unmatched = _merge_order_payments([order], [set()], [charge], has_shopify=True)
+    assert [item.order_id for item in orders] == ["#1002"]
+    assert unmatched is True
+    orders, unmatched = _merge_order_payments([], [], [charge], has_shopify=False)
+    assert len(orders) == 1 and orders[0].order_id == "ch_unlinked"
+    assert unmatched is False
+    orders, unmatched = _merge_order_payments([Order(order_id="#1"), Order(order_id="#2")],
+                                               [{"ch_unlinked"}, {"ch_unlinked"}], [charge], has_shopify=True)
+    assert unmatched is True
+
+
 def test_shadow_comparison_handles_empty_and_multiple_orders(monkeypatch):
     import connectors.shadow_report as shadow
 

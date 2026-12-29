@@ -41,6 +41,34 @@ def _bounded(value, length=200):
     return str(value or "unknown")[:length]
 
 
+def _merge_order_payments(orders, payment_ids, charges, *, has_shopify):
+    """Attach payments only by provider ID; never turn an unlinked charge into a Shopify order."""
+    consumed = set()
+    ambiguous = False
+    for index, order in enumerate(orders):
+        matches = [(i, charge) for i, charge in enumerate(charges)
+                   if {str(charge.get("id") or ""), str(charge.get("payment_intent") or "")} & payment_ids[index]]
+        if len(matches) == 1:
+            i, charge = matches[0]
+            if i in consumed:
+                ambiguous = True
+                continue
+            consumed.add(i)
+            payment = map_stripe(charge)
+            order.payment_ids = payment.payment_ids
+            order.payment_status = "disputed" if charge.get("disputed") else payment.payment_status
+            order.refund_status = payment.refund_status
+            dispute_states = {order.dispute_status, payment.dispute_status}
+            order.dispute_status = "disputed" if "disputed" in dispute_states else "none" if dispute_states == {"none"} else "unknown"
+            order.source.update(payment_status="stripe", refund_status="stripe", dispute_status="stripe")
+        elif len(matches) > 1:
+            ambiguous = True
+    unmatched = [charge for i, charge in enumerate(charges) if i not in consumed]
+    if not has_shopify:
+        orders.extend(map_stripe(charge) for charge in unmatched)
+    return orders, bool(has_shopify and (unmatched or ambiguous))
+
+
 def _prompt_order(order, details):
     result = {"date": _bounded(order.placed_at, 40), "total": _bounded(order.totals, 40),
               "currency": _bounded(order.currency, 8),
@@ -173,23 +201,7 @@ async def _provider_context_node(state):
             return _section("unhealthy", {"connector_id": str(failed[0]["id"]) if failed else None,
                                         "reason": connector_failure_reason(failed[0]["kind"] if failed else "unknown", exc)})
         orders, payment_ids, full_history = shop
-        consumed = set()
-        for index, order in enumerate(orders):
-            matches = [(i, charge) for i, charge in enumerate(stripe)
-                       if {str(charge.get("id") or ""), str(charge.get("payment_intent") or "")} & payment_ids[index]]
-            if len(matches) == 1:
-                i, charge = matches[0]
-                if i in consumed:
-                    continue
-                consumed.add(i)
-                payment = map_stripe(charge)
-                order.payment_ids = payment.payment_ids
-                order.payment_status = "disputed" if charge.get("disputed") else payment.payment_status
-                order.refund_status = payment.refund_status
-                dispute_states = {order.dispute_status, payment.dispute_status}
-                order.dispute_status = "disputed" if "disputed" in dispute_states else "none" if dispute_states == {"none"} else "unknown"
-                order.source.update(payment_status="stripe", refund_status="stripe", dispute_status="stripe")
-        orders.extend(map_stripe(c) for i, c in enumerate(stripe) if i not in consumed)
+        orders, unmatched_payments = _merge_order_payments(orders, payment_ids, stripe, has_shopify=bool(order_configs))
         tracking_requested = bool(re.search(r"\b(track|tracking|shipping|shipment|parcel|package|deliver|delivery|late)\b", text, re.I))
         if tracking_requested and tracking_configs:
             if len(tracking_configs) != 1:
@@ -226,7 +238,7 @@ async def _provider_context_node(state):
                                int((state.get("tenant_config") or {}).get("late_after_days", 3)))
                 shipment.late = late if late is not None else "unknown"
         return _section("ok" if orders else "not_found", {"orders": [o.model_dump(mode="json") for o in orders],
-                         "has_full_history": full_history and not stripe_configs})
+                         "unmatched_payments": unmatched_payments, "has_full_history": full_history and not stripe_configs})
 
     async def crm_fetch():
         if not crm_configs:
@@ -325,6 +337,8 @@ async def _provider_context_node(state):
             holds.append("connector_selection_requires_review" if data.get("reason") == "multiple_order_connectors" else
                          "no_orders_found")
         elif context.orders.status == "ok":
+            if (context.orders.data or {}).get("unmatched_payments"):
+                holds.append("unmatched_payment_requires_review")
             from connectors.orders import Order
             from connectors.tool_facts import redacted_order_snapshot, select_order
             all_orders = [Order.model_validate(o) for o in context.orders.data["orders"]]
