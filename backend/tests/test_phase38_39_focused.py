@@ -310,7 +310,7 @@ async def test_live_context_filters_identity_and_keeps_order_out_of_graph_state(
     async def customers(self, identity_email):
         return {"customers": {"nodes": [{"id": "gid://shopify/Customer/12", "defaultEmailAddress": {"emailAddress": identity_email}}]}}
     async def orders(self, identifier):
-        return {"customer": {"defaultEmailAddress": {"emailAddress": email}, "orders": {"nodes": [{
+        return {"currentAppInstallation": {"accessScopes": [{"handle": "read_all_orders"}]}, "customer": {"defaultEmailAddress": {"emailAddress": email}, "orders": {"pageInfo": {"hasNextPage": False}, "nodes": [{
             "name": "#T0001", "email": email, "createdAt": "2026-11-01", "displayFinancialStatus": "PAID",
             "displayFulfillmentStatus": "FULFILLED", "currencyCode": "USD", "disputes": [],
             "totalPriceSet": {"shopMoney": {"amount": "48.00"}}, "totalDiscountsSet": {"shopMoney": {"amount": "0.00"}},

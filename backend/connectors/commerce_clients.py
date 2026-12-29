@@ -54,8 +54,8 @@ class ShopifyReadClient:
     async def orders_for_customer(self, customer_id: str):
         if not re.fullmatch(r"gid://shopify/Customer/[0-9]+", customer_id):
             raise ValueError("Invalid customer identifier")
-        query = """query($id: ID!) { customer(id: $id) { defaultEmailAddress { emailAddress } orders(first: 10, reverse: true) {
-          nodes { id name email createdAt disputes { id } shippingAddress { city province country } displayFinancialStatus displayFulfillmentStatus currencyCode
+        query = """query($id: ID!) { currentAppInstallation { accessScopes { handle } } customer(id: $id) { defaultEmailAddress { emailAddress } orders(first: 10, reverse: true) {
+          pageInfo { hasNextPage } nodes { id name email createdAt disputes { id } shippingAddress { city province country } displayFinancialStatus displayFulfillmentStatus currencyCode
             totalPriceSet { shopMoney { amount currencyCode } }
             totalDiscountsSet { shopMoney { amount currencyCode } }
             lineItems(first: 50) { nodes { name quantity originalUnitPriceSet { shopMoney { amount } } } }

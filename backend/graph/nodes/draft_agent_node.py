@@ -36,6 +36,23 @@ from utils.safety import redact_pii
 
 logger = logging.getLogger(__name__)
 
+
+def _verified_partial_order(order, state, message, *, include_review_note):
+    from connectors.commerce_rules import classify_order_status_request, render_order_fulfilment_facts
+    from connectors.tool_facts import ToolFact, check_order_fact
+    if not state.get("customer_id"):
+        return None, []
+    source_id = f"order:{order.order_id.lstrip('#')}"
+    raw = next((item for item in state.get("tool_facts") or [] if item.get("source_id") == source_id), None)
+    candidate = render_order_fulfilment_facts(order, classify_order_status_request(message), include_review_note=include_review_note)
+    if not candidate or not raw:
+        return None, []
+    fact = ToolFact.model_validate(raw)
+    expected = order.model_dump(mode="json", exclude={"source", "masked_shipping_address", "payment_ids"})
+    if fact.fields != expected or check_order_fact(candidate, fact, str(state["customer_id"]), [source_id]):
+        return None, []
+    return candidate, [source_id]
+
 draft_structured_llm = model.with_structured_output(DraftedAgentResolution)
 # Structured LLM for short social replies.
 social_structured_llm = model.with_structured_output(SocialReplySchema)
@@ -942,7 +959,6 @@ async def draft_agent_node(state: AgentState):
                 items = order.items if isinstance(order.items, list) else []
                 name = " ".join(str(items[0].name).split())[:80] if items else "item unavailable"
                 if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
-                    labels.append(f"{date}: {redact(name)}")
                     source_id = f"order:{order.order_id.lstrip('#')}"
                     fact = next((f for f in state.get("tool_facts") or [] if f.get("source_id") == source_id
                                  and str(f.get("customer_id")) == str(state.get("customer_id"))), None)
@@ -950,9 +966,18 @@ async def draft_agent_node(state: AgentState):
                     fact_items = fields.get("items") if isinstance(fields.get("items"), list) else []
                     fact_name = " ".join(str(fact_items[0].get("name") or "").split())[:80] if fact_items else "item unavailable"
                     if str(fields.get("placed_at") or "")[:10] == date and fact_name == redact(name):
+                        labels.append(f"{date}: {redact(name)}")
                         clarification_citations.append(source_id)
             if labels:
                 short_reply += " " + "; ".join(labels) + "."
+            if len(orders) == 1:
+                try:
+                    candidate, cited = _verified_partial_order(orders[0], state, message, include_review_note=False)
+                    if candidate:
+                        short_reply = f"I found this order:\n{candidate}\nIs this the order you mean?"
+                        clarification_citations = cited
+                except (ValueError, TypeError, KeyError):
+                    pass
     elif "parcel_late" in holds:
         from connectors.commerce_rules import late_parcel_reply
         from connectors.order_snapshot import load_order_snapshot
@@ -968,6 +993,17 @@ async def draft_agent_node(state: AgentState):
         short_reply, reason = "A team member will check your order and follow up.", "connector_unavailable"
     elif "unmatched_payment_requires_review" in holds:
         short_reply, reason = "A team member will check your order and follow up.", "unmatched_payment_requires_review"
+        if state.get("order_prompt_allowed"):
+            from connectors.order_snapshot import load_order_snapshot
+            try:
+                orders = await load_order_snapshot(state)
+                if len(orders) == 1:
+                    candidate, cited = _verified_partial_order(orders[0], state, message, include_review_note=True)
+                    if candidate:
+                        short_reply = candidate
+                        clarification_citations = cited
+            except Exception:
+                logger.warning("Could not prepare partial order facts; keeping the review hold")
     if short_reply and len(issues) == 1:
         issue = issues[0]
         result = await _store_draft_result(tenant_id=tenant_id, ticket_id=ticket_id, issue_id="0",

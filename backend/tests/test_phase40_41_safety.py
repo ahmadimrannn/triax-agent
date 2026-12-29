@@ -297,6 +297,96 @@ def test_unmatched_payment_produces_a_holding_draft(monkeypatch):
     assert "team member" in result["draft_text"]
 
 
+def test_single_order_selection_requires_complete_history():
+    closed = Order(order_id="#1234", fulfilment_status="fulfilled", payment_status="paid")
+    assert select_order([closed], "Where is my order?", history_complete=False) is None
+    assert select_order([closed], "Where is my order?", history_complete=True) == closed
+    assert select_order([closed], "Where is order #9999?", history_complete=True) is None
+    open_order = Order(order_id="#1234", fulfilment_status="unfulfilled", payment_status="paid")
+    assert select_order([open_order], "Where is my order?", history_complete=False) is None
+    assert select_order([open_order], "Where is order #1234?", history_complete=False) == open_order
+
+
+def test_shopify_history_needs_complete_page_and_customer_match():
+    from graph.nodes.provider_context_node import _complete_shopify_history
+    row = {"email": "buyer@example.test"}
+    scope = {"read_all_orders"}
+    assert _complete_shopify_history(True, {"pageInfo": {"hasNextPage": False}}, [row], [row], scope)
+    assert not _complete_shopify_history(True, {"pageInfo": {"hasNextPage": True}}, [row], [row], scope)
+    assert not _complete_shopify_history(True, {}, [row], [row], scope)
+    assert not _complete_shopify_history(False, {"pageInfo": {"hasNextPage": False}}, [row], [row], scope)
+    assert not _complete_shopify_history(True, {"pageInfo": {"hasNextPage": False}}, [row], [], scope)
+    assert not _complete_shopify_history(True, {"pageInfo": {"hasNextPage": False}}, [row], [row], set())
+
+
+def test_stripe_charge_history_must_be_complete_and_customer_scoped():
+    import pytest
+    from graph.nodes.provider_context_node import _complete_stripe_charges
+    own = {"id": "ch_1", "receipt_email": "buyer@example.test"}
+    other = {"id": "ch_2", "receipt_email": "other@example.test"}
+    assert _complete_stripe_charges({"has_more": False, "data": [own]}, "buyer@example.test") == [own]
+    for result in ({"has_more": True, "data": [own]}, {"data": [own]}):
+        with pytest.raises(RuntimeError, match="incomplete"):
+            _complete_stripe_charges(result, "buyer@example.test")
+    for charge in (other, {"id": "ch_3"}):
+        with pytest.raises(RuntimeError, match="ambiguous"):
+            _complete_stripe_charges({"has_more": False, "data": [charge]}, "buyer@example.test")
+
+
+def test_unmatched_payment_hold_shows_cited_shopify_fulfilment(monkeypatch):
+    import graph.nodes.draft_agent_node as node
+    import connectors.order_snapshot as snapshot
+    order = Order(order_id="#1234", placed_at="2026-01-01", payment_status="paid", fulfilment_status="fulfilled",
+                  refund_status="none", dispute_status="none", source={"order_id": "shopify"},
+                  items=[{"name": "Mug", "quantity": 1, "unit_price": "10.00"}])
+
+    async def store(**kwargs):
+        return kwargs
+
+    async def load(_state):
+        return [order]
+
+    monkeypatch.setattr(node, "_store_draft_result", store)
+    monkeypatch.setattr(snapshot, "load_order_snapshot", load)
+    state = {"identity_level": "verified", "customer_id": "customer-a", "order_prompt_allowed": True,
+             "ticket_text": "Where is my order?", "tool_facts": [order_fact(order, "customer-a").model_dump(mode="json")],
+             "issues": [{"category": "order_status", "urgency": "low"}],
+             "connector_holds": ["unmatched_payment_requires_review"]}
+    result = asyncio.run(node.draft_agent_node(state))["draft_results"][0]
+    assert "Order #1234" in result["draft_text"] and "Mug" in result["draft_text"]
+    assert "paid" not in result["draft_text"] and "payment" not in result["draft_text"].lower()
+    assert result["tool_citations"] == ["order:1234"]
+    assert result["reviewer_note"]["reason_code"] == "unmatched_payment_requires_review"
+
+
+def test_incomplete_history_clarifies_with_verified_order_details(monkeypatch):
+    import graph.nodes.draft_agent_node as node
+    import connectors.order_snapshot as snapshot
+    order = Order(order_id="#1234", placed_at="2026-01-01", payment_status="paid", fulfilment_status="fulfilled",
+                  source={"order_id": "shopify"}, items=[{"name": "Mug", "quantity": 1, "unit_price": "10.00"}])
+
+    async def store(**kwargs):
+        return kwargs
+
+    async def load(_state):
+        return [order]
+
+    monkeypatch.setattr(node, "_store_draft_result", store)
+    monkeypatch.setattr(snapshot, "load_order_snapshot", load)
+    fact = order_fact(order, "customer-a").model_dump(mode="json")
+    state = {"identity_level": "verified", "customer_id": "customer-a", "order_prompt_allowed": True,
+             "ticket_text": "Where is my order?", "tool_facts": [fact],
+             "issues": [{"category": "order_status", "urgency": "low"}], "connector_holds": ["needs_clarification"]}
+    result = asyncio.run(node.draft_agent_node(state))["draft_results"][0]
+    assert "Order #1234" in result["draft_text"] and "Mug" in result["draft_text"]
+    assert "Is this the order you mean?" in result["draft_text"]
+    assert "paid" not in result["draft_text"] and result["tool_citations"] == ["order:1234"]
+    fact["fields"]["items"][0]["name"] = "Different item"
+    result = asyncio.run(node.draft_agent_node(state))["draft_results"][0]
+    assert "Order #1234" not in result["draft_text"]
+    assert "Mug" not in result["draft_text"]
+
+
 def test_fake_provider_timeout_returns_hold(monkeypatch):
     import graph.nodes.provider_context_node as provider
 

@@ -53,8 +53,12 @@ async def main():
             details.append({"fixture": index, "reason": "shopify_identity_changed"})
             continue
         orders = [row for row in (customer.get("orders") or {}).get("nodes", []) if normalize_email(row.get("email")) == address]
-        charges = await stripe.list_for_customer("charges", customer=stripe_customers[0]["id"])
-        charges = [row for row in charges.get("data", []) if normalize_email((row.get("billing_details") or {}).get("email") or row.get("receipt_email")) == address]
+        charge_page = await stripe.list_for_customer("charges", customer=stripe_customers[0]["id"])
+        if charge_page.get("has_more") is not False:
+            missing += 3
+            details.append({"fixture": index, "reason": "stripe_charge_history_incomplete"})
+            continue
+        charges = [row for row in charge_page.get("data", []) if normalize_email((row.get("billing_details") or {}).get("email") or row.get("receipt_email")) == address]
         matching_order = [row for row in orders if str(row.get("name") or "") == str(scenario["order"])]
         if not matching_order and len(orders) == 1:
             matching_order = orders

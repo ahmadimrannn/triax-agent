@@ -17,16 +17,20 @@ class ToolFact(BaseModel):
     fields: dict[str, Any] = Field(default_factory=dict)
 
 
-def select_order(orders: list[Order], ticket_text: str) -> Order | None:
+def select_order(orders: list[Order], ticket_text: str, *, history_complete: bool | None = None) -> Order | None:
     """Select a named order or the single provably open order."""
     numbers = set(re.findall(r"(?:#|\border\s*#?\s*)([a-z-]*\d[a-z0-9-]*)", ticket_text or "", re.I))
     if numbers:
         matches = [o for o in orders if o.order_id.lstrip("#").lower() in {n.lower() for n in numbers}]
         return matches[0] if len(matches) == 1 else None
+    if history_complete is False:
+        return None
     open_orders = [o for o in orders if o.payment_status.lower() not in {"cancelled", "canceled", "refunded"}
                    and (o.fulfilment_status in {"unfulfilled", "partial"}
                         or any(s.status.lower() in {"in_transit", "in transit", "out_for_delivery", "out for delivery", "shipped"} for s in o.shipments))]
-    return open_orders[0] if len(open_orders) == 1 else None
+    if len(open_orders) == 1:
+        return open_orders[0]
+    return orders[0] if history_complete is True and len(orders) == 1 else None
 
 
 def order_fact(order: Order, customer_id: str, fetched_at: datetime | None = None) -> ToolFact:

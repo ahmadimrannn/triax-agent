@@ -41,6 +41,22 @@ def _bounded(value, length=200):
     return str(value or "unknown")[:length]
 
 
+def _complete_shopify_history(configured, connection, all_nodes, matched_nodes, scopes):
+    return (bool(configured) and "read_all_orders" in scopes and (connection.get("pageInfo") or {}).get("hasNextPage") is False
+            and len(matched_nodes) == len(all_nodes))
+
+
+def _complete_stripe_charges(result, email):
+    if result.get("has_more") is not False:
+        raise RuntimeError("Stripe charge history is incomplete")
+    charges = result.get("data")
+    if not isinstance(charges, list) or any(
+            _email((charge.get("billing_details") or {}).get("email") or charge.get("receipt_email")) != email
+            for charge in charges):
+        raise RuntimeError("Stripe charge identity is ambiguous")
+    return charges
+
+
 def _merge_order_payments(orders, payment_ids, charges, *, has_shopify):
     """Attach payments only by provider ID; never turn an unlinked charge into a Shopify order."""
     consumed = set()
@@ -168,9 +184,13 @@ async def _provider_context_node(state):
             customer = raw.get("customer") or {}
             if _email((customer.get("defaultEmailAddress") or {}).get("emailAddress")) != email:
                 raise RuntimeError("Customer email changed")
-            nodes = [n for n in ((customer.get("orders") or {}).get("nodes") or []) if _email(n.get("email")) == email]
+            connection = customer.get("orders") or {}
+            all_nodes = connection.get("nodes") or []
+            nodes = [n for n in all_nodes if _email(n.get("email")) == email]
             ids = [{str(t.get("paymentId")) for t in n.get("transactions") or [] if t.get("paymentId")} for n in nodes]
-            return [map_shopify_graphql(n) for n in nodes], ids, bool(cfg["has_full_history"])
+            scopes = {item.get("handle") for item in (raw.get("currentAppInstallation") or {}).get("accessScopes") or []}
+            complete = _complete_shopify_history(cfg["has_full_history"], connection, all_nodes, nodes, scopes)
+            return [map_shopify_graphql(n) for n in nodes], ids, complete
 
         async def stripe_orders():
             if not stripe_configs:
@@ -183,14 +203,13 @@ async def _provider_context_node(state):
             result = await audited_read(runner, state, cfg["id"], email,
                 lambda: client.list_for_customer("customers", email=email), (key,), expected_generation=cfg["health_generation"])
             customers = [c for c in result.get("data", []) if _email(c.get("email")) == email]
-            if len(customers) > 1 or result.get("has_more"):
+            if len(customers) > 1 or result.get("has_more") is not False:
                 raise RuntimeError("Multiple Stripe customers")
             if not customers:
                 return []
             result = await audited_read(runner, state, cfg["id"], email,
                 lambda: client.list_for_customer("charges", customer=customers[0]["id"]), (key,), expected_generation=cfg["health_generation"])
-            charges = [c for c in result.get("data", []) if _email((c.get("billing_details") or {}).get("email") or c.get("receipt_email")) == email]
-            return charges
+            return _complete_stripe_charges(result, email)
 
         timeout = float(tenant_settings.get("connector_timeout_seconds", 4.0))
         shop, stripe = await asyncio.gather(asyncio.wait_for(shopify_orders(), timeout),
@@ -238,7 +257,7 @@ async def _provider_context_node(state):
                                int((state.get("tenant_config") or {}).get("late_after_days", 3)))
                 shipment.late = late if late is not None else "unknown"
         return _section("ok" if orders else "not_found", {"orders": [o.model_dump(mode="json") for o in orders],
-                         "unmatched_payments": unmatched_payments, "has_full_history": full_history and not stripe_configs})
+                         "unmatched_payments": unmatched_payments, "has_full_history": bool(order_configs) and full_history})
 
     async def crm_fetch():
         if not crm_configs:
@@ -342,7 +361,7 @@ async def _provider_context_node(state):
             from connectors.orders import Order
             from connectors.tool_facts import redacted_order_snapshot, select_order
             all_orders = [Order.model_validate(o) for o in context.orders.data["orders"]]
-            selected = select_order(all_orders, text)
+            selected = select_order(all_orders, text, history_complete=(context.orders.data or {}).get("has_full_history") is True)
             asks_more = bool(re.search(r"\b(?:more|all)\s+orders\b", text, re.I))
             ordered = sorted(all_orders, key=lambda o: o.placed_at, reverse=True)
             snapshot_orders = [selected] if selected else ordered[:10 if asks_more else 5]

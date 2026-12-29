@@ -153,8 +153,8 @@ def render_order_facts(order: Order, intent: str) -> str | None:
         return None
     # Remove line breaks from merchant-controlled names before rendering.
     items = "; ".join(f"{' '.join(item.name.split())[:120]} (quantity {item.quantity}, {order.currency} {item.unit_price} each)" for item in order.items[:50])
-    facts = (f"Order {order.order_id} was placed on {order.placed_at}. Items: {items}. "
-             f"Total: {order.currency} {order.totals}. Payment: {order.payment_status}. "
+    facts = (f"Order {order.order_id}\nPlaced: {order.placed_at}.\nItems: {items}.\n"
+             f"Total: {order.currency} {order.totals}.\nPayment: {order.payment_status}.\n"
              f"Fulfilment: {order.fulfilment_status}.")
     if order.refund_status.lower() != "none":
         facts += f" Refund: {order.refund_status}."
@@ -181,6 +181,35 @@ def render_order_facts(order: Order, intent: str) -> str | None:
     elif intent != "order_status":
         return None
     return facts
+
+
+def render_order_fulfilment_facts(order: Order, intent: str, *, include_review_note: bool = True) -> str | None:
+    """Show independently sourced order and shipping details while payment needs review."""
+    if (intent not in {"order_status", "shipping_status"} or order.source.get("order_id") != "shopify" or
+            order.order_id in ("", UNKNOWN) or order.placed_at in ("", UNKNOWN) or
+            order.fulfilment_status not in {"unfulfilled", "partial", "fulfilled"} or
+            not isinstance(order.items, list) or not order.items or
+            any(item.name in ("", UNKNOWN) or item.quantity in (None, UNKNOWN) for item in order.items)):
+        return None
+    items = "; ".join(f"{' '.join(item.name.split())[:120]} (quantity {item.quantity})" for item in order.items[:50])
+    reply = (f"Order {order.order_id}\nPlaced: {order.placed_at}.\nItems: {items}.\n"
+             f"Fulfilment: {order.fulfilment_status}.")
+    if intent == "shipping_status":
+        for shipment in order.shipments:
+            known = []
+            if shipment.carrier not in ("", UNKNOWN):
+                known.append(shipment.carrier)
+            if shipment.tracking_number not in ("", UNKNOWN):
+                known.append(f"tracking {shipment.tracking_number}")
+            if shipment.status not in ("", UNKNOWN):
+                known.append(f"status {shipment.status}")
+            if known:
+                reply += "\nShipment: " + ", ".join(known) + "."
+            if shipment.estimate_source in {"ship24", "carrier"} and shipment.estimated_arrival not in ("", UNKNOWN):
+                reply += f"\nThe carrier's estimate is {shipment.estimated_arrival}."
+    if include_review_note:
+        reply += "\nA team member will review this information before following up."
+    return reply
 
 
 async def validate_commerce_claim(cur, tenant_id, ticket_id, final_text, commerce):
