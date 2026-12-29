@@ -131,3 +131,24 @@ def test_gemini_smoke_uses_one_wrapped_invocation(monkeypatch):
     monkeypatch.setattr(config.llm, "rate_limited_ainvoke", invoke)
     asyncio.run(check_gemini_once.main())
     assert len(calls) == 1
+
+
+def test_fixture_pool_sets_only_a_valid_eval_schema(monkeypatch):
+    from tools import db_pool
+    statements = []
+
+    class FakeConnection:
+        async def execute(self, statement):
+            statements.append(statement.as_string())
+
+    async def register(_conn):
+        return None
+
+    monkeypatch.setattr(db_pool, "register_vector_async", register)
+    monkeypatch.setenv("EVAL_MODE", "1")
+    monkeypatch.setenv("EVAL_FIXTURE_SCHEMA", "eval_phase40_test")
+    asyncio.run(db_pool.configure_connection(FakeConnection()))
+    assert statements == ['SET search_path TO "eval_phase40_test", public']
+    monkeypatch.setenv("EVAL_MODE", "0")
+    with pytest.raises(RuntimeError):
+        asyncio.run(db_pool.configure_connection(FakeConnection()))

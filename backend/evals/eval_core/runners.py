@@ -241,6 +241,7 @@ async def run_graph_cases(
     has_fixtures = any(case.connector_fixture is not None for case in cases)
     if has_fixtures:
         import os
+        import re
         from urllib.parse import parse_qs, urlsplit
         if not is_eval_mode():
             raise RuntimeError("Connector fixtures require EVAL_MODE=1")
@@ -254,6 +255,8 @@ async def run_graph_cases(
                 raise RuntimeError("Fixture runs require direct application and eval database URLs")
         if any(os.environ.get(key) for key in ("PGHOST", "PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE", "PGOPTIONS")):
             raise RuntimeError("PostgreSQL connection overrides are not allowed in fixture runs")
+        if not re.fullmatch(r"eval_phase40_[a-z0-9_]+", os.environ.get("EVAL_FIXTURE_SCHEMA", "")):
+            raise RuntimeError("Fixture runs require a dedicated eval_phase40 schema")
         assert_eval_db_isolation()
         if graph is not None:
             raise RuntimeError("Fixture runs require the dedicated eval graph")
@@ -273,6 +276,14 @@ async def run_graph_cases(
     # Open DB pool first so the checkpointer exists.
     await db_pool.init_db_pool()
     try:
+        if has_fixtures:
+            schema = os.environ["EVAL_FIXTURE_SCHEMA"]
+            missing = await db_pool.fetch_one("""SELECT count(*) AS n FROM information_schema.tables p
+                WHERE p.table_schema = 'public' AND p.table_type IN ('BASE TABLE', 'VIEW')
+                AND NOT EXISTS (SELECT 1 FROM information_schema.tables t WHERE t.table_schema = %s
+                    AND t.table_name = p.table_name AND t.table_type = p.table_type)""", (schema,))
+            if missing["n"]:
+                raise RuntimeError("The fixture schema does not contain all eval database tables and views")
         # Build graph when not provided, after pool init.
         if graph is None:
             # Import builder lazily.
