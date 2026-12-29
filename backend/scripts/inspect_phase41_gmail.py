@@ -19,8 +19,8 @@ from googleapiclient.discovery import build
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-SENDER = "7seaahmad259@gmail.com"
-INBOX = "ahmadimran67208@gmail.com"
+SENDER = os.getenv("TRIAX_PHASE41_TEST_SENDER", "").strip().lower()
+INBOX = os.getenv("TRIAX_PHASE41_TEST_INBOX", "").strip().lower()
 SUBJECT = "Triax Phase 41 Controlled Test"
 
 
@@ -30,6 +30,8 @@ def main():
     args = parser.parse_args()
     if not args.authorized_app_db_read:
         raise RuntimeError("Explicit authorization for an application database read is required")
+    if not SENDER or not INBOX or SENDER == INBOX:
+        raise RuntimeError("Distinct test accounts are required")
     load_dotenv(ROOT / ".env")
     from identity.channel_facts import gmail_facts
     from integrations.gmail.adapter import GmailAdapter
@@ -61,6 +63,8 @@ def main():
 
 
 def inspect_messages(service):
+    if not SENDER or not INBOX or SENDER == INBOX:
+        raise RuntimeError("Distinct test accounts are required")
     from identity.channel_facts import gmail_facts
     from integrations.gmail.adapter import GmailAdapter
     query = f'from:{SENDER} to:{INBOX} subject:"{SUBJECT}"'

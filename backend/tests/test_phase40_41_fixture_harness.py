@@ -95,6 +95,25 @@ def test_gmail_demo_identity_cannot_be_used_outside_scoped_eval(monkeypatch):
         asyncio.run(run_graph_case(None, case, "tenant", {}, eval_unverified_gmail_demo=True))
 
 
+def test_gmail_demo_identity_stays_unverified(monkeypatch):
+    from evals.eval_core.runners import run_graph_case
+    from evals.eval_core.schema import Case
+    monkeypatch.setenv("EVAL_MODE", "1")
+    monkeypatch.setenv("EVAL_FIXTURE_SCHEMA", "eval_phase40_20261229")
+    monkeypatch.setenv("TRIAX_PHASE41_TEST_SENDER", "reviewer@example.test")
+    seen = []
+
+    class FakeGraph:
+        async def astream(self, initial_state, _config, stream_mode):
+            seen.append(initial_state)
+            yield {"review": {"issues": [], "draft_results": [], "gate_decision": {"route": "human_review"}}}
+
+    case = Case(id="demo", category="order_status", ticket={"channel": "gmail", "body": "Where is my order?",
+                "from_email": "reviewer@example.test"}, expected={"issues": [], "outcome": "hold"})
+    asyncio.run(run_graph_case(FakeGraph(), case, "tenant", {}, eval_unverified_gmail_demo=True))
+    assert seen[0]["safety_context"]["identity_facts"]["proof_source"] is None
+
+
 def test_fixture_runner_passes_synthetic_identity_and_fixture(monkeypatch):
     from evals.eval_core.runners import run_graph_case
     from evals.eval_core.schema import Case

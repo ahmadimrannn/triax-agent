@@ -160,7 +160,8 @@ async def run_graph_case(graph, case: Case, tenant_id, tenant_config: dict, *, c
         import os
         if (not is_eval_mode() or fixture is not None or eval_verified_sender or
                 os.getenv("EVAL_FIXTURE_SCHEMA") != "eval_phase40_20261229" or
-                case.ticket.channel != "gmail" or case.ticket.from_email.lower() != "7seaahmad259@gmail.com"):
+                case.ticket.channel != "gmail" or not os.getenv("TRIAX_PHASE41_TEST_SENDER") or
+                case.ticket.from_email.lower() != os.environ["TRIAX_PHASE41_TEST_SENDER"].strip().lower()):
             raise RuntimeError("Gmail demo requires the authorized sender and isolated eval schema")
 
     # Reset captures for this case.

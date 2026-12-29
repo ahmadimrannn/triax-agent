@@ -10,12 +10,14 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 ROOT = Path(__file__).resolve().parents[1]
-SENDER = "7seaahmad259@gmail.com"
-RECIPIENT = "ahmadimran67208@gmail.com"
+SENDER = os.getenv("TRIAX_PHASE41_TEST_SENDER", "").strip().lower()
+RECIPIENT = os.getenv("TRIAX_PHASE41_TEST_INBOX", "").strip().lower()
 SUBJECT = "Triax Phase 41 Controlled Test"
 
 
 def main():
+    if not SENDER or not RECIPIENT or SENDER == RECIPIENT:
+        raise RuntimeError("Distinct test accounts are required")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="Send only the separate order-status demo request")
     args = parser.parse_args()

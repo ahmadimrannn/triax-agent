@@ -13,8 +13,8 @@ from googleapiclient.discovery import build
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-SENDER = "7seaahmad259@gmail.com"
-INBOX = "ahmadimran67208@gmail.com"
+SENDER = os.getenv("TRIAX_PHASE41_TEST_SENDER", "").strip().lower()
+INBOX = os.getenv("TRIAX_PHASE41_TEST_INBOX", "").strip().lower()
 SUBJECT = "Triax Phase 41 Live Demo"
 
 
@@ -96,6 +96,8 @@ async def run_graph(raw):
 
 
 def main():
+    if not SENDER or not INBOX or SENDER == INBOX:
+        raise RuntimeError("Distinct test accounts are required")
     load_dotenv(ROOT / ".env", override=False)
     raw = read_demo_message()
     load_dotenv(ROOT / ".env.eval", override=True)

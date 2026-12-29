@@ -12,12 +12,14 @@ from googleapiclient.discovery import build
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-SENDER = "7seaahmad259@gmail.com"
-INBOX = "ahmadimran67208@gmail.com"
+SENDER = os.getenv("TRIAX_PHASE41_TEST_SENDER", "").strip().lower()
+INBOX = os.getenv("TRIAX_PHASE41_TEST_INBOX", "").strip().lower()
 SUBJECT = "Triax Phase 41 Live Demo"
 
 
 def main():
+    if not SENDER or not INBOX or SENDER == INBOX:
+        raise RuntimeError("Distinct test accounts are required")
     load_dotenv(ROOT / ".env")
     from integrations.gmail.adapter import GmailAdapter
     result_dir = ROOT / "evals/results/phase41-live-email-demo"

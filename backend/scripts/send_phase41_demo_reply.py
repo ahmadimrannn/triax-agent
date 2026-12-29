@@ -13,8 +13,8 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 ROOT = Path(__file__).resolve().parents[1]
-INBOX = "ahmadimran67208@gmail.com"
-SENDER = "7seaahmad259@gmail.com"
+INBOX = os.getenv("TRIAX_PHASE41_TEST_INBOX", "").strip().lower()
+SENDER = os.getenv("TRIAX_PHASE41_TEST_SENDER", "").strip().lower()
 SUBJECT = "Triax Phase 41 Live Demo"
 
 
@@ -29,6 +29,8 @@ def approved_draft(record, approved_hash):
 
 
 def main():
+    if not SENDER or not INBOX or SENDER == INBOX:
+        raise RuntimeError("Distinct test accounts are required")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--approved-hash", required=True)
     args = parser.parse_args()

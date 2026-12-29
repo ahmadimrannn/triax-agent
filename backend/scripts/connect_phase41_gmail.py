@@ -12,10 +12,12 @@ from psycopg.types.json import Json
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-EXPECTED_EMAIL = "ahmadimran67208@gmail.com"
+EXPECTED_EMAIL = os.getenv("TRIAX_PHASE41_TEST_INBOX", "").strip().lower()
 
 
 def main():
+    if not EXPECTED_EMAIL:
+        raise RuntimeError("A test inbox is required")
     load_dotenv(ROOT / ".env")
     from integrations.gmail.auth import _build_flow
     from utils.crypto import encrypt_credentials
