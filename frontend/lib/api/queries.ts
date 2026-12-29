@@ -146,7 +146,7 @@ export function useConfig() {
 export function useUpdateConfig() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (cfg: TenantConfig) => apiClient.updateConfig(cfg),
+    mutationFn: ({cfg, confirmation}: {cfg: TenantConfig; confirmation?: string}) => apiClient.updateConfig(cfg, confirmation),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.config });
       qc.invalidateQueries({ queryKey: queryKeys.evals });
