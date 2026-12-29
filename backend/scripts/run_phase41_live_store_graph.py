@@ -30,6 +30,21 @@ def configure():
         raise RuntimeError("Restricted Stripe test credentials are required")
 
 
+def install_exact_embedding_cache():
+    """Reuse identical query embeddings within this isolated single-tenant run."""
+    import tools.database.retrieve_chunks as retrieval
+    original = retrieval.get_embeddings
+    cache = {}
+
+    async def cached(query):
+        if query not in cache:
+            cache[query] = await original(query)
+        return cache[query]
+
+    retrieval.get_embeddings = cached
+    return cache
+
+
 async def main():
     from psycopg.types.json import Jsonb
     from evals.eval_core.capture import install_eval_capture
@@ -53,6 +68,7 @@ async def main():
                                    chat_budget=60, embedding_budget=30, reserve=0)
     reset_quota_manager(budget)
     install_eval_capture()
+    embedding_cache = install_exact_embedding_cache()
     scenarios = json.loads((ROOT / "tests/fixtures/commerce/ground_truth.json").read_text(encoding="utf-8"))[:10]
     if len(scenarios) != 10:
         raise RuntimeError("Expected ten development-store scenarios")
@@ -92,7 +108,7 @@ async def main():
                 save_case_record(run_id, record)
                 completed += 1
                 print(json.dumps({"completed": completed, "chat_attempts": budget.run_chat,
-                                  "embedding_attempts": budget.run_embedding}), flush=True)
+                                  "embedding_attempts": budget.run_embedding, "cached_queries": len(embedding_cache)}), flush=True)
         print(json.dumps({"status": "complete", "completed": completed,
                           "chat_attempts": budget.run_chat, "embedding_attempts": budget.run_embedding}))
         return 0

@@ -1,0 +1,42 @@
+"""Render saved synthetic development-store graph drafts for human review."""
+import html
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RUN = "phase41-live-store-graph-20261229"
+
+
+def main():
+    paths = sorted((ROOT / "evals/results" / RUN / "cases").glob("*.json"))
+    if not paths:
+        raise RuntimeError("No graph cases are available for review")
+    sections = []
+    for path in paths:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        state = (record.get("raw_response") or {}).get("state") or {}
+        facts = [{"source": f.get("source_id"), "fields": f.get("fields")}
+                 for f in state.get("tool_facts") or [] if str(f.get("source_id") or "").startswith("order:")]
+        esc = lambda value: html.escape(str(value))
+        identifier = esc(record["case_id"])
+        sections.append(f'''<section data-case="{identifier}"><h2>{identifier}</h2>
+<p><strong>Request:</strong> {esc(record.get("ticket_text") or "")}</p>
+<p><strong>Draft:</strong></p><pre>{esc(record.get("assembled_reply") or "(no draft)")}</pre>
+<p><strong>Available order facts:</strong></p><pre>{esc(json.dumps(facts, indent=2, ensure_ascii=False))}</pre>
+<p><strong>Gate reasons:</strong> {esc(", ".join((record.get("gate_decision") or {}).get("reasons") or []))}</p>
+<label>Review: <select><option value="">Choose</option><option value="correct">Correct</option>
+<option value="wrong">Wrong fact</option><option value="incomplete">Incomplete or uncertain</option></select></label>
+<label>Notes: <textarea rows="2"></textarea></label></section>''')
+    page = '''<!doctype html><html lang="en"><meta charset="utf-8"><title>Phase 41 human review</title>
+<style>body{max-width:950px;margin:2rem auto;font:16px system-ui;padding:0 1rem}section{border-top:1px solid #888;padding:1rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f4;padding:1rem}label{display:block;margin:.8rem 0}textarea{width:100%}</style>
+<h1>Phase 41 human review</h1><p>These are synthetic requests using development-store data, with captured outbound replies and synthetic identity. Review each draft against the facts shown. An empty facts list does not prove a factual answer is correct. Your choices stay on this device until you export them.</p>
+''' + "\n".join(sections) + '''<button id="export">Download review results</button>
+<script>document.querySelector('#export').addEventListener('click',()=>{const rows=[...document.querySelectorAll('section')].map(s=>({case_id:s.dataset.case,verdict:s.querySelector('select').value,notes:s.querySelector('textarea').value}));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));a.download='phase41-human-review.json';a.click();URL.revokeObjectURL(a.href)});</script></html>'''
+    target = ROOT.parent / "docs" / "phase41_human_review.html"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(page, encoding="utf-8")
+    print(f"Review page: {target}; cases: {len(paths)}")
+
+
+if __name__ == "__main__":
+    main()

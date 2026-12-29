@@ -131,6 +131,8 @@ def order_auto_send_holds(*, intent: str, verified: bool, matched: list[Order], 
 def classify_order_status_request(text: str) -> str | None:
     """Recognize only simple status questions; everything else requires review."""
     clean = re.sub(r"[?!.,]", "", (text or "").strip().lower())
+    if re.fullmatch(r"please tell me the status of (?:my |the )?(?:order|purchase)", clean):
+        return "order_status"
     if re.fullmatch(r"(?:where is|where's|what is the status of|what's the status of|status of) (?:my |the )?(?:order|purchase)", clean):
         return "order_status"
     if re.fullmatch(r"(?:where is|where's|what is the status of|what's the status of|status of) (?:my |the )?(?:parcel|package|shipment|delivery)", clean):

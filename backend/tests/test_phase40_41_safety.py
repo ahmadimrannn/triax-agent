@@ -211,6 +211,12 @@ def test_fact_scoring_distinguishes_wrong_and_uncited_values():
     assert score_reply_facts("Order #1 is paid.", facts, "customer-a", ["order:1"]) == {"wrong": True, "unverified": False}
 
 
+def test_polite_order_status_request_is_not_treated_as_an_action():
+    from connectors.commerce_rules import classify_order_status_request
+    assert classify_order_status_request("Please tell me the status of my order.") == "order_status"
+    assert classify_order_status_request("Please tell me the status of my order and cancel it.") is None
+
+
 def test_shadow_comparison_handles_empty_and_multiple_orders(monkeypatch):
     import connectors.shadow_report as shadow
 

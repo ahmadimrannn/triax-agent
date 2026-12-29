@@ -153,6 +153,24 @@ def test_durable_budget_preserves_attempts_across_instances(monkeypatch):
     anchor.close()
 
 
+def test_live_eval_embedding_cache_reuses_only_exact_queries(monkeypatch):
+    import tools.database.retrieve_chunks as retrieval
+    from scripts.run_phase41_live_store_graph import install_exact_embedding_cache
+
+    calls = []
+
+    async def embed(query):
+        calls.append(query)
+        return [float(len(calls))]
+
+    monkeypatch.setattr(retrieval, "get_embeddings", embed)
+    cache = install_exact_embedding_cache()
+    assert asyncio.run(retrieval.get_embeddings("order status")) == [1.0]
+    assert asyncio.run(retrieval.get_embeddings("order status")) == [1.0]
+    assert asyncio.run(retrieval.get_embeddings("shipping status")) == [2.0]
+    assert len(cache) == len(calls) == 2
+
+
 def test_gemini_smoke_uses_one_wrapped_invocation(monkeypatch):
     from contextlib import nullcontext
     import config.llm
