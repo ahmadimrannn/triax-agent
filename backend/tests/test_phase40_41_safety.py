@@ -2,7 +2,7 @@ from connectors.commerce_rules import draft_facts_supported, order_auto_send_hol
 from connectors.orders import Order, Shipment
 from connectors.orders import canonical_status
 from connectors.tool_facts import select_order
-from connectors.tool_facts import order_fact, check_order_fact
+from connectors.tool_facts import order_fact, check_order_fact, redacted_tool_fact
 from connectors.customer_context import connector_failure_reason
 from connectors.shadow_report import apply_autonomy, readiness
 from connectors.commerce_rules import is_late, late_parcel_reply, no_orders_reply, render_order_facts
@@ -56,6 +56,14 @@ def test_redaction_masks_payment_address_and_token():
     assert "4111 1111 1111 1111" not in result and "1111" in result
     assert "123 Main Street" not in result and "Boston" in result and "US" in result
     assert "sk_live_abcdefghijklmnop" not in result
+
+
+def test_redaction_preserves_customer_binding_while_masking_fields():
+    customer_id = "12345678-1234-1234-1234-123456789012"
+    order = Order(order_id="#1234", items=[{"name": "Card 4111 1111 1111 1111"}])
+    fact = redacted_tool_fact(order_fact(order, customer_id))
+    assert fact["customer_id"] == customer_id
+    assert "4111 1111 1111 1111" not in fact["fields"]["items"][0]["name"]
 
 
 def test_late_rule_and_reply_do_not_offer_actions():

@@ -336,9 +336,8 @@ async def _provider_context_node(state):
             recipient_matches = state.get("source") == "gmail" and _email(state.get("sender")) == email
             if recipient_matches:
                 order_prompt_allowed = True
-                from connectors.tool_facts import facts_for_order
-                from utils.redaction import redact
-                tool_facts = [redact(f.model_dump(mode="json")) for o in snapshot_orders for f in facts_for_order(o, str(ticket["customer_id"]), context.orders.fetched_at)]
+                from connectors.tool_facts import facts_for_order, redacted_tool_fact
+                tool_facts = [redacted_tool_fact(f) for o in snapshot_orders for f in facts_for_order(o, str(ticket["customer_id"]), context.orders.fetched_at)]
             else:
                 snapshot = []
                 holds.append("order_recipient_mismatch")

@@ -54,6 +54,15 @@ def facts_for_order(order: Order, customer_id: str, fetched_at: datetime | None 
     return result
 
 
+def redacted_tool_fact(fact: ToolFact) -> dict:
+    from utils.redaction import redact
+    data = fact.model_dump(mode="json")
+    data["fields"] = redact(data["fields"])
+    data["source_id"] = redact(data["source_id"])
+    data["connector"] = redact(data["connector"])
+    return data
+
+
 def check_order_fact(draft: str, fact: ToolFact, customer_id: str, citations: list[str]) -> list[str]:
     from connectors.commerce_rules import draft_facts_supported
     from connectors.fact_validation import validate_order_claims
