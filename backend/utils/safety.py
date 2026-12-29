@@ -48,11 +48,14 @@ def find_escalation_reasons(
     sender: str | None,
     vip_senders: list[str] | tuple[str, ...] = (),
     escalation_keywords: list[str] | tuple[str, ...] = (),
+    crm_customer: dict | None = None,
 ) -> list[str]:
     reasons: list[str] = []
     sender_lower = (sender or "").strip().lower()
     if sender_lower and any(v.strip().lower() in sender_lower for v in vip_senders if v.strip()):
         reasons.append(f"VIP sender '{sender}' requires human review")
+    if isinstance(crm_customer, dict) and (crm_customer.get("vip") is True or crm_customer.get("vip") == "yes"):
+        reasons.append("vip_requires_review")
 
     body_lower = (text or "").lower()
     matched_kw = [

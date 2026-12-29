@@ -15,7 +15,7 @@ from connectors.crm_rules import is_vip, redact_summary
 from connectors.hubspot_clients import HubSpotNoteClient
 from connectors.orders import Order, map_shopify, map_shopify_graphql, map_stripe
 from connectors.tracking import FakeTrackingProvider
-from graph.gate import GateConfig, run_gate
+from graph.gate import GateConfig, gate_node, run_gate
 
 FIXTURES = Path(__file__).parent / "fixtures" / "commerce"
 
@@ -84,6 +84,17 @@ def test_connector_gate_requires_exact_known_facts():
     draft = {"issue_id": "0", "category": "other", "status": "ok", "grounding_status": "grounded", "grounding_type": "connector_data", "draft_text": facts, "citations": [], "uncovered_aspects": []}
     commerce = {"order": order.model_dump(mode="json"), "intent": "order_status", "recipient_verified": True}
     assert run_gate([issue], {}, [draft], GateConfig(), ticket_text="Where is my order?", commerce=commerce)["route"] == "auto_send"
+    vip = run_gate([issue], {}, [draft], GateConfig(), ticket_text="Where is my order?", commerce=commerce,
+                   crm_customer={"vip": "yes", "vip_reasons": ["private plan information"]})
+    assert vip["route"] == "human_review" and "vip_requires_review" in vip["reasons"]
+    assert "private plan information" not in str(vip["reasons"])
+    assert run_gate([issue], {}, [draft], GateConfig(), ticket_text="Where is my order?", commerce=commerce,
+                    crm_customer={"vip": "no"})["route"] == "auto_send"
+    state = {"issues": [issue], "retrieved_results": {}, "draft_results": [draft],
+             "ticket_text": "Where is my order?", "commerce": commerce,
+             "customer": {"vip": "yes"}, "crm_vip": {"connected": True, "status": "yes"}}
+    assert "vip_requires_review" in gate_node(state)["gate_decision"]["reasons"]
+    assert gate_node({**state, "crm_vip": {"connected": False}})["gate_decision"]["route"] == "auto_send"
     bad = {**draft, "draft_text": facts + " Extra number 999."}
     assert run_gate([issue], {}, [bad], GateConfig(), ticket_text="Where is my order?", commerce=commerce)["route"] == "human_review"
 

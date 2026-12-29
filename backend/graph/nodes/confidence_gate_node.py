@@ -38,7 +38,8 @@ async def confidence_gate_node(state: AgentState):
     connector_reasons = list(state.get("connector_holds") or [])
     # A confirmed VIP or an indeterminate connected CRM requires review.
     crm_vip = state.get("crm_vip")
-    if isinstance(crm_vip, dict) and crm_vip.get("connected") and crm_vip.get("status") != "no":
+    if (isinstance(crm_vip, dict) and crm_vip.get("connected") and crm_vip.get("status") != "no"
+            and "vip_requires_review" not in decision.get("reasons", [])):
         connector_reasons.append("vip_requires_review")
     commerce_draft = bool(len(drafts) == 1 and drafts[0].get("grounding_type") == "connector_data" and state.get("commerce"))
     generic_connector_data = set((state.get("connector_context") or {}).keys()) - {"orders", "crm"}

@@ -20,6 +20,8 @@ from connectors.commerce_clients import validate_shop_domain
 
 SHOP_QUERY = "query { shop { plan { partnerDevelopment } } locations(first: 1) { nodes { id } } }"
 SEARCH = "query($q: String!) { orders(first: 2, query: $q) { nodes { id name } } }"
+ORDER_GET = "query($id: ID!) { order(id: $id) { id } }"
+ORDERS_GET = "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id } } }"
 CREATE = """mutation($order: OrderCreateOrderInput!, $options: OrderCreateOptionsInput) {
  orderCreate(order: $order, options: $options) { order { id name } userErrors { field message } } }"""
 PARTIAL_QUERY = """query($id: ID!) { order(id: $id) { displayFulfillmentStatus
@@ -132,6 +134,87 @@ def stripe(key, path, *, fields=None, idempotency=None):
             response = json.load(exc)
             return response.get("error", {}).get("payment_intent") or {}
         raise RuntimeError("Stripe test request failed; inspect test mode before retrying") from None
+
+
+def ensure_twenty_shopify_orders(shop, token, truth, fixture_dir, ledger, begin, complete):
+    """Add clearly labeled paid fixtures when failed checkouts did not become orders.
+
+    These supplemental imports are separate from the real gateway attempts and
+    must never be presented as an order containing a failed payment.
+    """
+    base_ids = [record["id"] for i in range(1, 21)
+                if (record := ledger.get(f"shopify:{shop}:triax-seed-{i:02d}", {})).get("state") == "done"]
+    if len(set(base_ids)) != len(base_ids):
+        raise RuntimeError("Duplicate order IDs in the seed ledger; inspect the development store")
+    if base_ids:
+        nodes = graphql(shop, token, ORDERS_GET, {"ids": base_ids})["nodes"]
+        if len(nodes) != len(base_ids) or any(not node or node.get("id") != expected
+                                              for node, expected in zip(nodes, base_ids)):
+            raise RuntimeError("A seed order is missing; inspect the development store")
+    count = len(base_ids)
+    seen = set(base_ids)
+    def add_order(identifier):
+        nonlocal count
+        if identifier in seen:
+            raise RuntimeError("Duplicate order IDs in seed records; inspect the development store")
+        seen.add(identifier)
+        count += 1
+    for i in range(1, 21):
+        marker = f"triax-seed-{i:02d}"
+        draft_record = ledger.get(f"shopify-draft:{shop}:{marker}", {})
+        if draft_record.get("state") != "done":
+            continue
+        draft = graphql(shop, token, DRAFT_GET, {"id": draft_record["id"]})["draftOrder"]
+        if not draft:
+            raise RuntimeError("Seed draft is missing; inspect the development store")
+        if draft.get("status") == "COMPLETED":
+            identifier = (draft.get("order") or {}).get("id")
+            if not identifier:
+                raise RuntimeError("Completed seed draft has no associated order; inspect the development store")
+            add_order(identifier)
+        elif draft.get("status") != "OPEN":
+            raise RuntimeError("Seed draft has an unexpected status; inspect the development store")
+    for index in (21, 22):
+        marker = f"triax-seed-{index:02d}"
+        record = f"shopify:{shop}:{marker}"
+        prior = ledger.get(record, {})
+        if prior.get("state") == "done":
+            if not graphql(shop, token, ORDER_GET, {"id": prior["id"]})["order"]:
+                raise RuntimeError("A supplemental seed order is missing; inspect the development store")
+            add_order(prior["id"])
+            continue
+        found = graphql(shop, token, SEARCH, {"q": f"tag:{marker}"})["orders"]["nodes"]
+        if len(found) > 1:
+            raise RuntimeError("Duplicate supplemental seed tags found; inspect the development store")
+        if found:
+            complete(record, found[0]["id"])
+            add_order(found[0]["id"])
+            continue
+        if prior.get("state") == "pending":
+            raise RuntimeError("A supplemental seed write has an uncertain outcome; inspect the development store")
+        if count >= 20:
+            continue
+        sample = json.loads((fixture_dir / truth[0]["fixture"]).read_text(encoding="utf-8"))
+        items = [{"title": item["name"], "quantity": item["quantity"], "priceSet": {
+            "shopMoney": {"amount": item["price"], "currencyCode": "USD"}}} for item in sample["line_items"]]
+        email = f"extra{index}@example.test"
+        order = {"email": email, "customer": {"toUpsert": {"email": email}}, "currency": "USD",
+                 "lineItems": items, "financialStatus": "PAID", "test": True,
+                 "tags": ["triax_seed_id", marker, "triax_seed_supplemental"], "transactions": [{
+                     "kind": "SALE", "status": "SUCCESS", "gateway": "Triax imported fixture", "test": True,
+                     "amountSet": {"shopMoney": {"amount": truth[0]["price"], "currencyCode": "USD"}}}]}
+        begin(record)
+        result = graphql(shop, token, CREATE, {"order": order, "options": {
+            "sendReceipt": False, "sendFulfillmentReceipt": False}})["orderCreate"]
+        if result.get("userErrors") or not result.get("order"):
+            raise RuntimeError("Shopify rejected a supplemental seed order; inspect the development store")
+        complete(record, result["order"]["id"])
+        add_order(result["order"]["id"])
+        print(f"Created separate supplemental test order {marker}")
+        time.sleep(13)
+    if count < 20:
+        raise RuntimeError("Fewer than 20 Shopify test orders are available; inspect the development store")
+    print(f"Shopify seed orders available: {count} (gateway-failed drafts are counted only if completed)")
 
 
 def main():
@@ -279,6 +362,7 @@ def main():
         print(f"Processed {seed_id}")
     if unverified_checkouts:
         raise RuntimeError("Seed incomplete; verify declined checkouts: " + ", ".join(unverified_checkouts))
+    ensure_twenty_shopify_orders(shop, token, truth, fixture_dir, ledger, begin, complete)
 
 
 if __name__ == "__main__":
