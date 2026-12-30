@@ -4,13 +4,14 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useSearchParams } from "next/navigation";
 import {
   HelpCircle,
-  Inbox,
   Keyboard,
 } from "lucide-react";
 import { toast } from "sonner";
-import { EmptyState } from "@/components/dashboard/empty-state";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/lib/api/client";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { AgeLabel, CopyButton } from "@/components/dashboard/primitives";
+import { useWideReview } from "@/components/dashboard/use-wide-review";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TicketThread } from "@/components/dashboard/ticket-thread";
 import { GroundingBadge, TicketStatusBadge, UrgencyBadge } from "@/components/dashboard/status-badge";
@@ -30,7 +31,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useDecideReview, useReviewPreview, useReviewQueue, useTicketDetail } from "@/lib/api/queries";
+import { useDecideReview, useMe, useReviewPreview, useReviewQueue, useTicketDetail } from "@/lib/api/queries";
 import type { ReviewIssueItem, ReviewQueueTicket } from "@/lib/api/types";
 import { ageMinutes, formatWaitingAge, humanizeHoldReason } from "@/lib/format";
 import {
@@ -42,25 +43,52 @@ import { cn } from "@/lib/utils";
 
 export default function ReviewQueuePage() {
   const searchParams = useSearchParams();
+  const wideReview = useWideReview();
   const queue = useReviewQueue();
   const decideMutation = useDecideReview();
+  const meQuery = useMe();
+  const me = meQuery.data;
 
-  const sortedTickets = useMemo(
-    () => [...(queue.data?.items ?? [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)),
-    [queue.data?.items]
-  );
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [visibleTicketIds, setVisibleTicketIds] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!queue.data) return;
+    const ids = queue.data.items.map(ticket => ticket.ticket_id);
+    const idSet = new Set(ids);
+    // Keep newly fetched rows out of the list until the reviewer chooses to show them.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVisibleTicketIds(current => current === null ? ids : current.filter(id => idSet.has(id)));
+  }, [queue.data]);
+  const sortedTickets = useMemo(() => {
+    const visible = visibleTicketIds === null ? null : new Set(visibleTicketIds);
+    return [...(queue.data?.items ?? [])].filter(ticket => !visible || visible.has(ticket.ticket_id) || ticket.ticket_id === selectedTicketId).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  }, [queue.data?.items, visibleTicketIds, selectedTicketId]);
+  const allWaiting = queue.data?.items ?? [];
+  const oldestWaiting = allWaiting.reduce<ReviewQueueTicket | null>((oldest, ticket) => !oldest || Date.parse(ticket.created_at) < Date.parse(oldest.created_at) ? ticket : oldest, null);
+  const visibleIdSet = new Set(visibleTicketIds ?? []);
+  const newTicketCount = visibleTicketIds === null ? 0 : allWaiting.filter(ticket => !visibleIdSet.has(ticket.ticket_id) && ticket.ticket_id !== selectedTicketId).length;
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"waiting" | "human" | "failed" | "all">("waiting");
+  const otherTickets = useQuery({ queryKey: ["tickets", 100, "needs_human_reply", me?.tenant_id], queryFn: () => apiClient.listTickets(100, "needs_human_reply"), enabled: statusFilter !== "waiting" && Boolean(me?.tenant_id) });
   const [expanded, setExpanded] = useState<string[]>([]);
   const toggleExpanded = useCallback((id: string) => setExpanded(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]), []);
   const searchRef = useRef<HTMLInputElement>(null);
   const filteredTickets = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return query ? sortedTickets.filter(ticket => [ticket.ticket_body, ticket.subject, ticket.sender, ticket.ticket_source, ...ticket.issues.map(issue => issue.category)].some(value => value?.toLowerCase().includes(query))) : sortedTickets;
-  }, [search, sortedTickets]);
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+    const eligible = statusFilter === "human" ? [] : statusFilter === "failed" ? sortedTickets.filter(ticket => ticket.issues.some(issue => issue.status === "failed")) : sortedTickets;
+    return query ? eligible.filter(ticket => [ticket.ticket_body, ticket.subject, ticket.sender, ticket.ticket_source, ...ticket.issues.map(issue => issue.category)].some(value => value?.toLowerCase().includes(query))) : eligible;
+  }, [search, sortedTickets, statusFilter]);
+  const additionalTickets = useMemo(() => {
+    const existing = new Set((queue.data?.items ?? []).map(ticket => ticket.ticket_id));
+    const query = search.trim().toLowerCase();
+    return (otherTickets.data?.tickets ?? []).filter(ticket => !existing.has(ticket.id))
+      .filter(ticket => statusFilter === "all" || (statusFilter === "human" && ["needs_human_reply", "partially_resolved"].includes(ticket.status)) || (statusFilter === "failed" && ["failed", "send_failed"].includes(ticket.status)))
+      .filter(ticket => !query || [ticket.body, ticket.subject, ticket.sender, ticket.source].some(value => value?.toLowerCase().includes(query)));
+  }, [otherTickets.data, queue.data, search, statusFilter]);
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [activeIssueId, setActiveIssueId] = useState<string>("0");
+  const [openDecisions, setOpenDecisions] = useState<string[]>([]);
   const [editingIssueId, setEditingIssueId] = useState<string | null>(null);
   const [editDraftMap, setEditDraftMap] = useState<Record<string, string>>({});
   const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
@@ -69,6 +97,7 @@ export default function ReviewQueuePage() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const chunkRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const sourcesRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -81,8 +110,8 @@ export default function ReviewQueuePage() {
   }, [searchParams]);
 
   const selected: ReviewQueueTicket | null = useMemo(() => {
-    if (!sortedTickets.length) return null;
-    return sortedTickets.find((t) => t.ticket_id === selectedTicketId) ?? sortedTickets[0];
+    if (!selectedTicketId) return null;
+    return sortedTickets.find((t) => t.ticket_id === selectedTicketId) ?? null;
   }, [sortedTickets, selectedTicketId]);
 
   useEffect(() => {
@@ -128,6 +157,7 @@ export default function ReviewQueuePage() {
           edited_text: editedText !== undefined ? editedText : undefined,
         });
         setEditingIssueId(null);
+        setOpenDecisions(current => current.filter(key => key !== `${ticket.ticket_id}:${issue.proposal_id}`));
         if (res.all_decided) {
           if (res.outbound_blocked) {
             toast.warning(`Reply held: ${res.outbound_blocked.replaceAll("_", " ")}. See the ticket for next steps.`);
@@ -145,7 +175,7 @@ export default function ReviewQueuePage() {
     [decideMutation]
   );
 
-  const handleConfirmReject = useCallback(async () => {
+  async function handleConfirmReject() {
     if (!selected || !rejectTargetIssue || !canSubmitReject(rejectReason)) return;
     try {
       const res = await decideMutation.mutateAsync({
@@ -155,6 +185,7 @@ export default function ReviewQueuePage() {
         action: "reject",
         reject_reason: rejectReason.trim(),
       });
+      setOpenDecisions(current => current.filter(key => key !== `${selected.ticket_id}:${rejectTargetIssue.proposal_id}`));
       setRejectTargetIssue(null);
       setRejectReason("");
       if (res.all_decided) {
@@ -170,15 +201,17 @@ export default function ReviewQueuePage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to reject issue.");
     }
-  }, [decideMutation, selected, rejectTargetIssue, rejectReason]);
+  }
 
-  const handleCitationClick = useCallback((chunkId: string) => {
-    setHighlightedChunkId(chunkId);
-    const el = chunkRefs.current[chunkId];
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const handleCitationClick = useCallback((chunkId: string) => setHighlightedChunkId(chunkId), []);
+  useEffect(() => {
+    if (!highlightedChunkId) return;
+    if (sourcesRef.current) sourcesRef.current.open = true;
+    const element = chunkRefs.current[highlightedChunkId];
+    if (element && typeof element.scrollIntoView === "function") {
+      element.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
     }
-  }, []);
+  }, [highlightedChunkId, activeIssueId]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -223,11 +256,11 @@ export default function ReviewQueuePage() {
     <div className="space-y-4">
       <PageHeader
         title="Review"
-        description={sortedTickets.length ? `${sortedTickets.length.toLocaleString()} waiting. Oldest ${formatWaitingAge(sortedTickets[0].created_at)}.` : "Nothing is waiting for review."}
+        description={queue.isPending ? "Loading the review queue." : queue.isError ? "The review queue is unavailable." : oldestWaiting ? `${allWaiting.length.toLocaleString()} waiting. Oldest ${formatWaitingAge(oldestWaiting.created_at)}.` : "Nothing is waiting for review."}
         actions={
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="tabular-nums">
-              {sortedTickets.length} pending tickets
+              {allWaiting.length} pending tickets
             </Badge>
             <Button
               variant="outline"
@@ -252,22 +285,22 @@ export default function ReviewQueuePage() {
           <Skeleton className="h-96 rounded-xl" />
           <Skeleton className="h-96 rounded-xl lg:col-span-2" />
         </div>
-      ) : sortedTickets.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title="Nothing is waiting"
-          description="The review queue is clear."
-        />
       ) : !selectedTicketId && !mobileShowDetail ? (
         <section className="dashboard-panel" aria-label="Waiting replies">
+          <div className="review-filter-tabs" role="group" aria-label="Review status">{([{value:"waiting", label:"Waiting"},{value:"human", label:"Needs human reply"},{value:"failed", label:"Failed"},{value:"all", label:"All"}] as const).map(option => <button key={option.value} type="button" aria-pressed={statusFilter === option.value} onClick={() => setStatusFilter(option.value)}>{option.label}</button>)}</div>
+          {newTicketCount > 0 && <button type="button" className="mb-4 block text-sm underline underline-offset-2" onClick={() => setVisibleTicketIds((queue.data?.items ?? []).map(ticket => ticket.ticket_id))}>{newTicketCount.toLocaleString()} new, show</button>}
           <label className="sr-only" htmlFor="review-search">Search waiting replies</label><input ref={searchRef} id="review-search" className="mb-4 w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Search waiting replies" value={search} onChange={event => setSearch(event.target.value)} />
-          {filteredTickets.length === 0 && <p className="py-4 text-sm text-muted-foreground">No replies match this search.</p>}
+          {meQuery.isError && statusFilter !== "waiting" && <ErrorState message={meQuery.error.message} onRetry={() => meQuery.refetch()} />}
+          {otherTickets.isError && statusFilter !== "waiting" && <ErrorState message={otherTickets.error.message} onRetry={() => otherTickets.refetch()} />}
+          {statusFilter !== "waiting" && (meQuery.isPending || otherTickets.isFetching) && <p className="py-4 text-sm text-muted-foreground">Loading tickets...</p>}
+          {filteredTickets.length === 0 && additionalTickets.length === 0 && (statusFilter === "waiting" || (!meQuery.isPending && !otherTickets.isFetching)) && !queue.isError && (statusFilter === "waiting" || (!meQuery.isError && !otherTickets.isError)) && <p className="py-4 text-sm text-muted-foreground">{statusFilter === "waiting" && !search ? "Nothing is waiting." : "No replies match this filter."}</p>}
           <div className="overflow-x-auto"><table className="dashboard-overview-table dashboard-review-table"><thead><tr><th>Ticket</th><th>Issues</th><th>Category</th><th>Priority</th><th>Why held</th><th>Source</th><th>Waiting</th></tr></thead><tbody>
             {filteredTickets.map(ticket => <Fragment key={ticket.ticket_id}><tr data-ticket-id={ticket.ticket_id}>
               <td data-label="Ticket"><button type="button" aria-expanded={expanded.includes(ticket.ticket_id)} aria-label={`Show details for ${ticket.subject || ticket.sender || "ticket"}`} onClick={() => toggleExpanded(ticket.ticket_id)} className="mr-2">{expanded.includes(ticket.ticket_id) ? "−" : "+"}</button><a data-review-link href={`/dashboard/review?ticket=${encodeURIComponent(ticket.ticket_id)}`} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); handleSelectTicket(ticket.ticket_id); } }} className="block hover:underline"><span className="block">{ticket.sender || ticket.subject || "Ticket"}</span><span className="block truncate text-muted-foreground">{ticket.subject || ticket.ticket_body}</span></a></td>
-              <td data-label="Issues">{ticket.decided_count} of {ticket.total_issues} decided</td><td data-label="Category" className="capitalize">{ticket.issues[0]?.category || "Unknown"}</td><td data-label="Priority">{ticket.issues[0] && <UrgencyBadge urgency={ticket.issues[0].urgency} />}</td><td data-label="Why held">{ticket.gate_reasons?.[0] ? humanizeHoldReason(ticket.gate_reasons[0]) : ticket.connector_hold_reason || "Review required"}</td><td data-label="Source">{ticket.ticket_source || "Unknown"}</td><td data-label="Waiting" title={new Date(ticket.created_at).toLocaleString()}><span className={cn("dashboard-status", ageMinutes(ticket.created_at) > 3 * 24 * 60 && "font-medium text-foreground")}><span className="dashboard-status-dot dashboard-status-held" aria-hidden="true" />{formatWaitingAge(ticket.created_at)}</span></td>
+              <td data-label="Issues">{ticket.decided_count} of {ticket.total_issues} decided</td><td data-label="Category" className="capitalize">{ticket.issues[0]?.category || "Unknown"}</td><td data-label="Priority">{ticket.issues[0] && <UrgencyBadge urgency={ticket.issues[0].urgency} />}</td><td data-label="Why held">{ticket.gate_reasons?.[0] ? humanizeHoldReason(ticket.gate_reasons[0]) : ticket.connector_hold_reason || "Review required"}</td><td data-label="Source">{ticket.ticket_source || "Unknown"}</td><td data-label="Waiting" title={new Date(ticket.created_at).toLocaleString()}><span className={cn("dashboard-status dashboard-status-badge dashboard-status-badge-held", ageMinutes(ticket.created_at) > 3 * 24 * 60 && "font-medium text-foreground")}><span className="dashboard-status-dot dashboard-status-held" aria-hidden="true" />{formatWaitingAge(ticket.created_at)}</span></td>
             </tr>{expanded.includes(ticket.ticket_id) && <tr><td colSpan={7}><div className="dashboard-callout space-y-2"><p>Why this was held</p>{ticket.gate_reasons?.length ? <ul>{ticket.gate_reasons.map(reason => <li key={reason}>{humanizeHoldReason(reason)} <code className="text-xs text-muted-foreground">{reason}</code></li>)}</ul> : <p>{ticket.connector_hold_reason || "Review required"}</p>}{ticket.issues[0]?.draft_text && <p className="line-clamp-2 whitespace-pre-wrap">{ticket.issues[0].draft_text}</p>}<Button type="button" variant="outline" size="sm" onClick={() => handleSelectTicket(ticket.ticket_id)}>Review</Button></div></td></tr>}</Fragment>)}
           </tbody></table></div>
+          {additionalTickets.length > 0 && <><p className="mt-4 text-xs text-muted-foreground">Showing up to 100 follow-up tickets.</p><div className="overflow-x-auto"><table className="dashboard-overview-table dashboard-compact-list"><caption className="sr-only">Tickets needing follow-up</caption><thead><tr><th>Ticket</th><th>Status</th><th>Source</th><th>Created</th></tr></thead><tbody>{additionalTickets.map(ticket => <tr key={ticket.id}><td data-label="Ticket"><a data-review-link className="hover:underline" href={`/dashboard/tickets/${encodeURIComponent(ticket.id)}`}>{ticket.subject || ticket.sender || ticket.body}</a></td><td data-label="Status"><TicketStatusBadge status={ticket.status} /></td><td data-label="Source">{ticket.source || "Unknown"}</td><td data-label="Created"><AgeLabel date={ticket.created_at} /></td></tr>)}</tbody></table></div></>}
         </section>
       ) : (
         <div className="dashboard-review-workspace grid grid-cols-1 lg:min-h-96">
@@ -362,6 +395,10 @@ export default function ReviewQueuePage() {
                         const currentEditText =
                           editDraftMap[issue.proposal_id] ?? issue.edited_text ?? issue.draft_text ?? "";
                         const approvable = canApproveIssue(issue, isEditing ? currentEditText : issue.edited_text);
+                        const decisionKey = `${selected.ticket_id}:${issue.proposal_id}`;
+                        if (issue.decision && !openDecisions.includes(decisionKey)) {
+                          return <div key={issue.issue_id} className="flex flex-wrap items-center gap-3 border-t py-3 text-sm"><span>Issue {Number(issue.issue_id) + 1}</span><TicketStatusBadge status={issue.decision} />{issue.decision === "rejected" && issue.reject_reason && <span className="text-muted-foreground">{issue.reject_reason}</span>}<Button type="button" variant="ghost" size="sm" onClick={() => { setActiveIssueId(issue.issue_id); setOpenDecisions(current => [...current, decisionKey]); }}>Change</Button></div>;
+                        }
 
                         return (
                           <Card
@@ -600,6 +637,7 @@ export default function ReviewQueuePage() {
               mobileShowDetail ? "block" : "hidden lg:flex"
             )}
           >
+            <details ref={sourcesRef} open={wideReview ? true : undefined} className="dashboard-sources"><summary className="dashboard-sources-summary">Sources</summary>
             <div className="border-b px-4 py-3">
               <h2 className="text-sm font-medium text-foreground">
                 Sources - Issue {activeIssue ? Number(activeIssue.issue_id) + 1 : 1} (
@@ -665,6 +703,7 @@ export default function ReviewQueuePage() {
                 </div>
               )}
             </ScrollArea>
+            </details>
           </div>
         </div>
       )}

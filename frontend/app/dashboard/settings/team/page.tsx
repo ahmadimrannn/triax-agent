@@ -48,7 +48,7 @@ export default function TeamSettingsPage() {
       ) : (
         <Card>
           <CardContent className="pt-4">
-            <Table>
+            <Table className="dashboard-compact-table">
               <caption className="sr-only">Workspace team members</caption>
               <TableHeader>
                 <TableRow>
@@ -61,14 +61,14 @@ export default function TeamSettingsPage() {
               <TableBody>
                 {team.data.members.map((m) => (
                   <TableRow key={m.id}>
-                    <TableCell className="font-medium">{m.name}</TableCell>
-                    <TableCell>{m.email}</TableCell>
-                    <TableCell>
+                    <TableCell data-label="Name" className="font-medium">{m.name}</TableCell>
+                    <TableCell data-label="Email">{m.email}</TableCell>
+                    <TableCell data-label="Role">
                       <Badge variant="secondary" className="capitalize">
                         {m.role}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
+                    <TableCell data-label="Added" className="text-xs text-muted-foreground">
                       {formatDateTime(m.created_at)}
                     </TableCell>
                   </TableRow>

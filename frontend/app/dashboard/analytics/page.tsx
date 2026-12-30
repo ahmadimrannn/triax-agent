@@ -31,6 +31,8 @@ function toIsoDate(d: Date | undefined): string | undefined {
 
 export default function AnalyticsPage() {
   const reducedMotion = useReducedMotion();
+  const [showInput, setShowInput] = useState(true);
+  const [showOutput, setShowOutput] = useState(true);
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
 
@@ -103,12 +105,12 @@ export default function AnalyticsPage() {
           <CardContent>
             {usage.isPending ? (
               <Skeleton className="h-64 w-full" />
-            ) : chartData.length === 0 ? (
+            ) : usage.isError ? <p className="py-12 text-center text-sm text-muted-foreground">Token usage is unavailable.</p> : chartData.length === 0 ? (
               <p className="py-12 text-center text-sm text-muted-foreground">
                 No token usage recorded in this period.
               </p>
             ) : (
-              <ChartContainer
+              <div><div className="chart-legend" aria-label="Visible token series"><button type="button" aria-pressed={showInput} onClick={() => { if (showOutput || !showInput) setShowInput(!showInput); }}><span className="chart-legend-input" aria-hidden="true" />Input tokens</button><button type="button" aria-pressed={showOutput} onClick={() => { if (showInput || !showOutput) setShowOutput(!showOutput); }}><span className="chart-legend-output" aria-hidden="true" />Output tokens</button></div><ChartContainer
                 config={{
                   input: { label: "Input tokens", color: "var(--chart-1)" },
                   output: { label: "Output tokens", color: "var(--chart-2)" },
@@ -120,10 +122,10 @@ export default function AnalyticsPage() {
                   <XAxis dataKey="model" tickLine={false} axisLine={false} fontSize={12} />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} />
                   <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="input" fill="var(--color-input)" radius={[4, 4, 0, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
-                  <Bar dataKey="output" fill="var(--color-output)" radius={[4, 4, 0, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
+                  <Bar dataKey="input" hide={!showInput} fill="var(--color-input)" radius={[4, 4, 0, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
+                  <Bar dataKey="output" hide={!showOutput} fill="var(--color-output)" radius={[4, 4, 0, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
                 </BarChart>
-              </ChartContainer>
+              </ChartContainer></div>
             )}
           </CardContent>
         </Card>
@@ -134,7 +136,7 @@ export default function AnalyticsPage() {
             <CardDescription>Exact token counts for billing reconciliation.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Table>
+            <Table className="dashboard-compact-table">
               <caption className="sr-only">Token breakdown by model</caption>
               <TableHeader>
                 <TableRow>
@@ -147,14 +149,14 @@ export default function AnalyticsPage() {
               <TableBody>
                 {(usage.data?.by_model ?? []).map((row) => (
                   <TableRow key={row.model}>
-                    <TableCell className="font-mono text-xs">{row.model}</TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell data-label="Model" className="font-mono text-xs">{row.model}</TableCell>
+                    <TableCell data-label="Input" className="text-right tabular-nums">
                       {formatNumber(row.input_tokens)}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell data-label="Output" className="text-right tabular-nums">
                       {formatNumber(row.output_tokens)}
                     </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
+                    <TableCell data-label="Total" className="text-right font-medium tabular-nums">
                       {formatNumber(row.total_tokens)}
                     </TableCell>
                   </TableRow>
@@ -162,7 +164,7 @@ export default function AnalyticsPage() {
                 {(!usage.data?.by_model || usage.data.by_model.length === 0) && (
                   <TableRow>
                     <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                      No token usage recorded in this period.
+                      {usage.isError ? "Token usage is unavailable." : "No token usage recorded in this period."}
                     </TableCell>
                   </TableRow>
                 )}

@@ -41,7 +41,7 @@ export default function CustomerPage() {
         {merge.isError && <p role="alert" className="text-sm text-destructive">{merge.error.message}</p>}
       </CardContent></Card></div>
       <Card><CardHeader><CardTitle>Ticket history</CardTitle></CardHeader><CardContent>
-        {customer.data.tickets.length ? <div className="overflow-x-auto"><table className="dashboard-overview-table"><thead><tr><th>Ticket</th><th>Status</th><th>Identity</th><th>Created</th></tr></thead><tbody>{customer.data.tickets.map(ticket => <tr key={ticket.id}><td><Link className="hover:underline" href={`/dashboard/tickets/${encodeURIComponent(ticket.id)}`}>{ticket.subject || "Support ticket"}</Link></td><td>{ticket.status.replaceAll("_", " ")}</td><td>{ticket.identity_level}</td><td><AgeLabel date={ticket.created_at} /></td></tr>)}</tbody></table></div> : <p className="text-sm text-muted-foreground">No tickets yet.</p>}
+        {customer.data.tickets.length ? <div className="overflow-x-auto"><table className="dashboard-overview-table dashboard-compact-list"><thead><tr><th>Ticket</th><th>Status</th><th>Identity</th><th>Created</th></tr></thead><tbody>{customer.data.tickets.map(ticket => <tr key={ticket.id}><td data-label="Ticket"><Link className="hover:underline" href={`/dashboard/tickets/${encodeURIComponent(ticket.id)}`}>{ticket.subject || "Support ticket"}</Link></td><td data-label="Status">{ticket.status.replaceAll("_", " ")}</td><td data-label="Identity">{ticket.identity_level}</td><td data-label="Created"><AgeLabel date={ticket.created_at} /></td></tr>)}</tbody></table></div> : <p className="text-sm text-muted-foreground">No tickets yet.</p>}
       </CardContent></Card>
       </div>
     </>}
