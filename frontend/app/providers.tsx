@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
+import { MotionConfig } from "motion/react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -23,10 +24,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
+        <MotionConfig reducedMotion="user"><TooltipProvider>
           {children}
           <Toaster richColors position="bottom-right" />
-        </TooltipProvider>
+        </TooltipProvider></MotionConfig>
       </QueryClientProvider>
     </ThemeProvider>
   );
