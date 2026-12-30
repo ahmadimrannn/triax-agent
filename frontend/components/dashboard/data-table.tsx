@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -16,6 +16,7 @@ import { Search } from "lucide-react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -42,6 +43,7 @@ export function DataTable<TData, TValue>({
   onRowClick,
   pageSize = 25,
 }: DataTableProps<TData, TValue>) {
+  const pageSizeLabelId = useId();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize });
   const [urlReady, setUrlReady] = useState(false);
@@ -185,7 +187,7 @@ export function DataTable<TData, TValue>({
 
       {(
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <label className="text-xs text-muted-foreground">Rows per page <select className="ml-2 rounded-md border bg-card p-1" value={table.getState().pagination.pageSize} onChange={event => table.setPageSize(Number(event.target.value))}>{[25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}</select></label>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground"><span id={pageSizeLabelId}>Rows per page</span><Select value={String(table.getState().pagination.pageSize)} onValueChange={value => { if (value) table.setPageSize(Number(value)); }}><SelectTrigger aria-labelledby={pageSizeLabelId} size="sm"><SelectValue>{table.getState().pagination.pageSize}</SelectValue></SelectTrigger><SelectContent alignItemWithTrigger={false}>{[25, 50, 100].map(size => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}</SelectContent></Select></div>
           <span className="text-xs text-muted-foreground tabular-nums">
             Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
           </span>

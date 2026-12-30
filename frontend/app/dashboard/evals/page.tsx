@@ -7,6 +7,7 @@ import { CheckCircle2 } from "lucide-react";
 import { DataTable } from "@/components/dashboard/data-table";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ErrorState } from "@/components/dashboard/error-state";
+import { useReducedMotion } from "@/components/dashboard/use-reduced-motion";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TicketStatusBadge } from "@/components/dashboard/status-badge";
 import { StatCell, StatStrip } from "@/components/dashboard/primitives";
@@ -24,6 +25,7 @@ import { formatDateTime } from "@/lib/format";
 
 export default function EvalsPage() {
   const evals = useEvals();
+  const reducedMotion = useReducedMotion();
   const [selectedRun, setSelectedRun] = useState<EvalRun | null>(null);
 
   const columns = useMemo<ColumnDef<EvalRun>[]>(
@@ -78,7 +80,7 @@ export default function EvalsPage() {
 
       {evals.isError && <ErrorState message={evals.error.message} onRetry={() => evals.refetch()} />}
       {runs.length > 0 && <StatStrip><StatCell label="Latest score" value={score(runs[0])} detail="Correct results" /><StatCell label="Previous score" value={score(runs[1])} detail="Correct results" /><StatCell label="Dataset size" value={runs[0].candidate_correct + runs[0].candidate_partial + runs[0].candidate_wrong} /><StatCell label="Latest result" value={runs[0].passed ? "Passed" : "Blocked"} /></StatStrip>}
-      {trend.length > 1 && <section className="dashboard-panel"><div className="dashboard-panel-heading"><h2>Score trend</h2></div><p className="mb-4 text-sm text-muted-foreground">Correct results as a share of each run. Exact counts are in the run history below.</p><div className="h-64" role="img" aria-label={`Score trend for ${trend.length} evaluation runs. The run history below contains the counts.`}><ResponsiveContainer width="100%" height="100%"><LineChart data={trend}><XAxis dataKey="date" fontSize={12} /><YAxis domain={[0, 100]} fontSize={12} /><Tooltip formatter={(value) => typeof value === "number" ? `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : "Not available"} /><Line dataKey="score" name="Correct" stroke="var(--foreground)" strokeWidth={2} dot={false} connectNulls={false} /></LineChart></ResponsiveContainer></div></section>}
+      {trend.length > 1 && <section className="dashboard-panel"><div className="dashboard-panel-heading"><h2>Score trend</h2></div><p className="mb-4 text-sm text-muted-foreground">Correct results as a share of each run. Exact counts are in the run history below.</p><div className="h-64" role="img" aria-label={`Score trend for ${trend.length} evaluation runs. The run history below contains the counts.`}><ResponsiveContainer width="100%" height="100%"><LineChart data={trend}><XAxis dataKey="date" fontSize={12} /><YAxis domain={[0, 100]} fontSize={12} /><Tooltip formatter={(value) => typeof value === "number" ? `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : "Not available"} /><Line dataKey="score" name="Correct" stroke="var(--foreground)" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={!reducedMotion} animationDuration={500} /></LineChart></ResponsiveContainer></div></section>}
 
       {evals.isPending ? (
         <Skeleton className="h-72 rounded-xl" />

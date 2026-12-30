@@ -16,6 +16,7 @@ import { TicketThread } from "@/components/dashboard/ticket-thread";
 import { GroundingBadge, TicketStatusBadge, UrgencyBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -566,8 +567,7 @@ export default function ReviewQueuePage() {
                     </div>
 
                     {/* Final assembled message preview */}
-                    <details className="border-t pt-4">
-                      <summary className="cursor-pointer text-sm">Final reply</summary>
+                    <Accordion className="border-t pt-2"><AccordionItem value="final-reply"><AccordionTrigger>Final reply</AccordionTrigger><AccordionContent>
                         <p className="text-xs text-muted-foreground">
                           {formatDecisionProgress(selected.decided_count, selected.total_issues)}
                         </p>
@@ -586,7 +586,7 @@ export default function ReviewQueuePage() {
                           </span>
                         )}
                       </div>
-                    </details>
+                    </AccordionContent></AccordionItem></Accordion>
                   </div>
                 </ScrollArea>
               </>

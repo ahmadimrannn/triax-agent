@@ -376,3 +376,8 @@ body:has(.landing-page) {
 body:has(.landing-page) .landing-page > section { background: #ffffff; }
 body:has(.landing-page) footer { background: #ffffff; color: var(--foreground); }
 body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
+
+/* Smooth Base UI accordion panels; the global reduced-motion rule also applies here. */
+.dashboard-shell [data-slot="accordion-content"] { height: var(--accordion-panel-height); overflow: hidden; transition: height 220ms ease-out; }
+.dashboard-shell [data-slot="accordion-content"][data-starting-style],
+.dashboard-shell [data-slot="accordion-content"][data-ending-style] { height: 0; }

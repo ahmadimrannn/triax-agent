@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Calendar as CalendarIcon } from "lucide-react";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { StatCell, StatStrip } from "@/components/dashboard/primitives";
+import { useReducedMotion } from "@/components/dashboard/use-reduced-motion";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -29,6 +30,7 @@ function toIsoDate(d: Date | undefined): string | undefined {
 }
 
 export default function AnalyticsPage() {
+  const reducedMotion = useReducedMotion();
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
 
@@ -118,8 +120,8 @@ export default function AnalyticsPage() {
                   <XAxis dataKey="model" tickLine={false} axisLine={false} fontSize={12} />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} />
                   <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="input" fill="var(--color-input)" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="output" fill="var(--color-output)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="input" fill="var(--color-input)" radius={[4, 4, 0, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
+                  <Bar dataKey="output" fill="var(--color-output)" radius={[4, 4, 0, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
                 </BarChart>
               </ChartContainer>
             )}
