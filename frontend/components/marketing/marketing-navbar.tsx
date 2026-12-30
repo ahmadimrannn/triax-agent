@@ -1,16 +1,15 @@
+"use client";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ThemeToggle } from "./theme-toggle";
-
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useTheme } from "next-themes";
+import { Menu, Moon, Sun } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+const links = [["Product", "/product"], ["Integrations", "/integrations"], ["Security", "/security"], ["Pricing", "/pricing"]];
 export function MarketingNavbar() {
-  return <header className="relative z-20 border-b bg-background/95">
-    <nav aria-label="Main navigation" className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 sm:px-8">
-      <Link href="/" className="font-sans text-xl font-semibold tracking-tight">triax<span className="text-sky-600">.</span></Link>
-      <div className="order-last flex w-full items-center gap-5 overflow-x-auto py-1 text-sm text-muted-foreground sm:order-none sm:w-auto sm:gap-7">
-        <Link className="whitespace-nowrap hover:text-foreground" href="/product">Product</Link><Link className="whitespace-nowrap hover:text-foreground" href="/integrations">Integrations</Link><Link className="whitespace-nowrap hover:text-foreground" href="/security">Security</Link><Link className="whitespace-nowrap hover:text-foreground" href="/pricing">Pricing</Link>
-      </div>
-      <div className="flex items-center gap-1 sm:gap-2"><ThemeToggle /><Button variant="ghost" size="sm" render={<Link href="/sign-in" />}>Sign in</Button><Button size="sm" className="gap-1.5" render={<Link href="/sign-up" />}>Get started <ArrowUpRight className="size-3.5" /></Button></div>
-    </nav>
-  </header>;
+ const pathname=usePathname(); const {resolvedTheme,setTheme}=useTheme(); const [scrolled,setScrolled]=useState(false); const [menuOpen,setMenuOpen]=useState(false);
+ useEffect(()=>{const onScroll=()=>setScrolled(window.scrollY>8); onScroll(); window.addEventListener("scroll",onScroll); return ()=>window.removeEventListener("scroll",onScroll)},[]);
+ useEffect(()=>{if(!resolvedTheme)return; const root=document.querySelector<HTMLElement>(".marketing"); if(!root)return; const color=getComputedStyle(root).getPropertyValue(`--m-palette-${resolvedTheme}-bg`).trim(); const tags=Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')); const previous=tags.map(tag=>tag.content); tags.forEach(tag=>{tag.content=color}); return ()=>tags.forEach((tag,index)=>{tag.content=previous[index]})},[resolvedTheme]);
+ const nav=links.map(([label,url])=><Link key={url} href={url} aria-current={pathname===url?"page":undefined}>{label}</Link>);
+ return <header className={`m-header ${scrolled?"is-scrolled":""}`}><Link href="/" className="m-wordmark">triax</Link><nav className="m-desktop-nav" aria-label="Main navigation">{nav}</nav><div className="m-header-actions"><button className="m-theme" aria-label="Toggle theme" onClick={()=>setTheme(resolvedTheme==="dark"?"light":"dark")}><Sun className="m-sun" size={17}/><Moon className="m-moon" size={17}/></button><Link className="m-signin" href="/sign-in">Sign in</Link><Link className="m-button m-header-cta" href="/sign-up">Get started</Link><Sheet open={menuOpen} onOpenChange={setMenuOpen}><SheetTrigger className="m-menu" aria-label="Open menu"><Menu size={20}/></SheetTrigger><SheetContent className="m-sheet"><SheetTitle className="m-sheet-title">Menu</SheetTitle><nav aria-label="Mobile navigation">{links.map(([label,url])=><Link key={url} href={url} aria-current={pathname===url?"page":undefined} onClick={()=>setMenuOpen(false)}>{label}</Link>)}</nav><div className="m-sheet-actions"><Link href="/sign-in" className="m-button m-outline" onClick={()=>setMenuOpen(false)}>Sign in</Link><Link href="/sign-up" className="m-button" onClick={()=>setMenuOpen(false)}>Get started</Link></div></SheetContent></Sheet></div></header>
 }
