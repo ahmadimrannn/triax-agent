@@ -112,7 +112,10 @@ async def get_current_admin(
     """
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1].strip()
-        return verify_access_token(token)
+        admin = verify_access_token(token)
+        from services.tenant_status import require_active_tenant
+        await require_active_tenant(admin.tenant_id)
+        return admin
 
     if x_neon_user_email and x_neon_ts and x_neon_sig:
         if not x_neon_nonce or not x_neon_nonce.strip():
@@ -148,6 +151,8 @@ async def get_current_admin(
             default_tenant = os.getenv("TENANT_ID")
             if not default_tenant:
                 raise HTTPException(status_code=403, detail="No tenant provisioned for this account.")
+            from services.tenant_status import require_active_tenant
+            await require_active_tenant(UUID(default_tenant))
             admin_id = await create_tenant_admin(
                 tenant_id=UUID(default_tenant),
                 email=email,
@@ -162,6 +167,8 @@ async def get_current_admin(
                 role="admin",
             )
 
+        from services.tenant_status import require_active_tenant
+        await require_active_tenant(admin["tenant_id"])
         return AuthenticatedAdmin(
             admin_id=admin["id"],
             tenant_id=admin["tenant_id"],

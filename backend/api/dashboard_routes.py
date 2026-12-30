@@ -125,6 +125,8 @@ async def login_admin(payload: LoginRequest):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
     tenant = await get_tenant(admin["tenant_id"])
+    if not tenant or tenant["status"] != "active":
+        raise HTTPException(status_code=403, detail="Workspace is unavailable.")
     token = create_access_token(admin)
     return {
         "access_token": token,

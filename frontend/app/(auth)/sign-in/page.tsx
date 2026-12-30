@@ -3,13 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { KeyRound, Lock, Mail } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
+import { PasswordInput, GoogleButton, AuthLegal, FormError } from "@/components/marketing/auth-controls";
 import { authClient } from "@/lib/auth/client";
 
 export default function SignInPage() {
@@ -59,98 +53,5 @@ export default function SignInPage() {
     }
   }
 
-  return (
-    <Card>
-      <CardHeader className="text-center">
-        <CardTitle className="text-2xl">Welcome back</CardTitle>
-        <CardDescription>Sign in to access your workspace.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        <Button
-          type="button"
-          variant="outline"
-          disabled={loading}
-          onClick={handleGoogleSignIn}
-          className="w-full"
-        >
-          Continue with Google
-        </Button>
-
-        <div className="relative flex items-center py-1">
-          <Separator className="flex-1" />
-          <span className="px-3 text-xs uppercase text-muted-foreground">or</span>
-          <Separator className="flex-1" />
-        </div>
-
-        <form onSubmit={handleEmailSignIn} className="space-y-4">
-          <Field>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                placeholder="you@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="pl-9"
-                required
-              />
-            </div>
-          </Field>
-
-          <Field>
-            <div className="flex items-center justify-between">
-              <FieldLabel htmlFor="password">Password</FieldLabel>
-              <Link href="/forgot-password" className="text-xs text-primary hover:underline">
-                Forgot password?
-              </Link>
-            </div>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pl-9"
-                required
-              />
-            </div>
-          </Field>
-
-          <Button type="submit" disabled={loading} className="w-full">
-            {loading ? "Signing in..." : "Sign in"}
-          </Button>
-        </form>
-
-        <div className="space-y-2 border-t pt-4 text-center text-xs text-muted-foreground">
-          <div>
-            <Link
-              href="/otp-verification"
-              className="inline-flex items-center gap-1 text-primary hover:underline"
-            >
-              <KeyRound className="size-3.5" aria-hidden="true" />
-              Sign in with a one-time code
-            </Link>
-          </div>
-          <div>
-            Don&apos;t have an account?{" "}
-            <Link href="/sign-up" className="font-medium text-primary hover:underline">
-              Create one
-            </Link>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <div className="auth-page-content"><h1>Welcome back</h1><p className="auth-subtitle">Sign in to your workspace.</p><GoogleButton loading={loading} onClick={handleGoogleSignIn}/><div className="auth-divider"><span>or</span></div><form onSubmit={handleEmailSignIn} className="auth-form"><div className="auth-field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" inputMode="email" placeholder="you@company.com" value={email} onChange={(e)=>setEmail(e.target.value)} required/></div><div className="auth-field"><div className="auth-label-row"><label htmlFor="password">Password</label><Link href="/forgot-password">Forgot password?</Link></div><PasswordInput id="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e)=>setPassword(e.target.value)} required/></div><FormError error={error}/><button type="submit" className="auth-primary" disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button></form><p className="auth-secondary"><Link href="/otp-verification">Email me a one-time code instead</Link></p><p className="auth-secondary">New to Triax? <Link className="auth-inline" href="/sign-up">Create an account</Link></p><AuthLegal/></div>;
 }

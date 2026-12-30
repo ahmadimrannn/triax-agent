@@ -1,0 +1,16 @@
+Provider marks obtained 2026-12-29 from Simple Icons (https://simpleicons.org/).
+The files gmail.svg, google.svg, shopify.svg, stripe.svg and hubspot.svg
+are third-party monochrome representations of those brands, not proof of
+endorsement or a substitute for each provider's trademark guidelines.
+Review source assets and permitted uses before public launch.
+
+google-signin-light.svg and google-signin-dark.svg are Google-provided
+pre-approved sign-in buttons downloaded from
+https://developers.google.com/static/identity/images/signin-assets.zip.
+gmail.ico is the icon served at https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico.
+
+ship24.svg was obtained from the Ship24 homepage's logo asset at
+https://cdn.ship24.com/assets/images/logo.svg on 2026-12-29.
+slack.svg was obtained from Slack's homepage logo asset at
+https://a.slack-edge.com/1f40066/marketing/img/nav/logo.svg on 2026-12-29.
+Slack's media kit and usage guidelines are at https://slack.com/media-kit.

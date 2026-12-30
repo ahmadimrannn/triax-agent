@@ -11,7 +11,7 @@ from tools.database.jobs import enqueue_job
 
 
 async def queue_health_checks():
-    rows = await db_pool.fetch_all("""SELECT id, tenant_id FROM connector_configs WHERE enabled AND kind IN ('shopify', 'stripe', 'hubspot', 'ship24')
+    rows = await db_pool.fetch_all("""SELECT id, tenant_id FROM connector_configs c WHERE enabled AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=c.tenant_id AND t.status='active') AND kind IN ('shopify', 'stripe', 'hubspot', 'ship24')
         AND (health_checked_at IS NULL OR health_checked_at < now() - interval '1 day')""")
     for row in rows:
         await enqueue_job(row["tenant_id"], "connector_health", f"connector-health:{row['id']}:{__import__('datetime').date.today().isoformat()}",

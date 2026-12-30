@@ -3,13 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Lock, Mail, User } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
+import { PasswordInput, GoogleButton, AuthLegal, FormError } from "@/components/marketing/auth-controls";
 import { authClient } from "@/lib/auth/client";
 
 export default function SignUpPage() {
@@ -74,105 +68,5 @@ export default function SignUpPage() {
     }
   }
 
-  return (
-    <Card>
-      <CardHeader className="text-center">
-        <CardTitle className="text-2xl">Create account</CardTitle>
-        <CardDescription>Get started with your support workspace.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        <Button
-          type="button"
-          variant="outline"
-          disabled={loading}
-          onClick={handleGoogleSignUp}
-          className="w-full"
-        >
-          Continue with Google
-        </Button>
-
-        <div className="relative flex items-center py-1">
-          <Separator className="flex-1" />
-          <span className="px-3 text-xs uppercase text-muted-foreground">or</span>
-          <Separator className="flex-1" />
-        </div>
-
-        <form onSubmit={handleSignUp} className="space-y-4">
-          <Field>
-            <FieldLabel htmlFor="name">Full name</FieldLabel>
-            <div className="relative">
-              <User className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-              <Input
-                id="name"
-                type="text"
-                autoComplete="name"
-                placeholder="Jane Doe"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="pl-9"
-                required
-              />
-            </div>
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                placeholder="you@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="pl-9"
-                required
-              />
-            </div>
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="password">Password</FieldLabel>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-              <Input
-                id="password"
-                type="password"
-                autoComplete="new-password"
-                placeholder="At least 8 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pl-9"
-                required
-              />
-            </div>
-          </Field>
-
-          <Button type="submit" disabled={loading} className="w-full">
-            {loading ? "Creating account..." : "Create account"}
-          </Button>
-        </form>
-
-        <p className="text-center text-[11px] text-muted-foreground">
-          By continuing, you agree to our{" "}
-          <Link href="/terms" className="underline">Terms</Link> and{" "}
-          <Link href="/privacy" className="underline">Privacy Policy</Link>.
-        </p>
-
-        <div className="border-t pt-3 text-center text-xs text-muted-foreground">
-          Already have an account?{" "}
-          <Link href="/sign-in" className="font-medium text-primary hover:underline">
-            Sign in
-          </Link>
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <div className="auth-page-content"><h1>Create your&nbsp;workspace</h1><p className="auth-subtitle">Early access. No billing is set up yet.</p><GoogleButton loading={loading} onClick={handleGoogleSignUp}/><div className="auth-divider"><span>or</span></div><form onSubmit={handleSignUp} className="auth-form"><div className="auth-field"><label htmlFor="name">Full name</label><input id="name" type="text" autoComplete="name" placeholder="Jane Doe" value={name} onChange={(e)=>setName(e.target.value)} required/></div><div className="auth-field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" inputMode="email" placeholder="you@company.com" value={email} onChange={(e)=>setEmail(e.target.value)} required/></div><div className="auth-field"><label htmlFor="password">Password</label><PasswordInput id="password" aria-describedby="password-hint" autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={(e)=>setPassword(e.target.value)} required/><p id="password-hint" className="auth-hint">At least 8 characters.</p></div><FormError error={error}/><button type="submit" className="auth-primary" disabled={loading}>{loading ? "Creating account…" : "Create account"}</button></form><p className="auth-secondary">Already have an account? <Link className="auth-inline" href="/sign-in">Sign in</Link></p><AuthLegal/></div>;
 }

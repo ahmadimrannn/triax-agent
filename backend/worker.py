@@ -205,6 +205,9 @@ async def process_one_job(graph, job: dict) -> None:
     tenant_id: UUID = job["tenant_id"]
     job_type: str = job["job_type"]
     payload: dict = job.get("payload") or {}
+    from services.tenant_status import is_active_tenant
+    if not await is_active_tenant(tenant_id):
+        return
 
     try:
         if job_type == "inbound_ticket":
@@ -286,9 +289,9 @@ async def process_one_job(graph, job: dict) -> None:
 async def _active_gmail_tenants() -> list[UUID]:
     rows = await db_pool.fetch_all(
         """
-        SELECT DISTINCT tenant_id
-        FROM integrations
-        WHERE provider = 'gmail' AND status = 'active' AND tenant_id IS NOT NULL
+        SELECT DISTINCT i.tenant_id
+        FROM integrations i JOIN tenants t ON t.id = i.tenant_id
+        WHERE i.provider = 'gmail' AND i.status = 'active' AND t.status = 'active'
         """
     )
     return [r["tenant_id"] for r in rows]

@@ -69,8 +69,9 @@ async def list_retryable_inbound_events(limit: int = 50) -> list[dict[str, Any]]
     return await db_pool.fetch_all(
         """
         SELECT id, tenant_id, source, idempotency_key, payload, status, attempts
-        FROM inbound_events
+        FROM inbound_events e
         WHERE tenant_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=e.tenant_id AND t.status='active')
           AND (status = 'pending' OR (status = 'failed' AND attempts < 3))
         ORDER BY created_at ASC
         LIMIT %s

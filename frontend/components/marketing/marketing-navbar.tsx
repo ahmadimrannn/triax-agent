@@ -1,86 +1,15 @@
 "use client";
-
 import Link from "next/link";
-import { useState } from "react";
-import { ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  MobileNav,
-  MobileNavHeader,
-  MobileNavMenu,
-  MobileNavToggle,
-  Navbar,
-  NavbarButton,
-  NavBody,
-  NavItems,
-} from "@/components/ui/resizable-navbar";
-
-const NAV_LINKS = [
-  { name: "Features", link: "/#features" },
-  { name: "How it works", link: "/#how-it-works" },
-  { name: "Security", link: "/security" },
-  { name: "Pricing", link: "/pricing" },
-];
-
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useTheme } from "next-themes";
+import { Menu, Moon, Sun } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+const links = [["Product", "/product"], ["Integrations", "/integrations"], ["Security", "/security"], ["Pricing", "/pricing"]];
 export function MarketingNavbar() {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  return (
-    <Navbar className="top-2">
-      <NavBody>
-        <Link href="/" className="relative z-20 flex items-center gap-2 px-2 py-1 text-foreground">
-          <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <ShieldCheck className="size-4" aria-hidden="true" />
-          </span>
-          <span className="font-heading text-xl tracking-tight">Triax</span>
-        </Link>
-
-        <NavItems items={NAV_LINKS} />
-
-        <div className="relative z-20 flex items-center gap-2">
-          <NavbarButton href="/sign-in" variant="secondary">
-            Sign in
-          </NavbarButton>
-          <Button size="sm" render={<Link href="/sign-up" />}>
-            Start a pilot
-          </Button>
-        </div>
-      </NavBody>
-
-      <MobileNav>
-        <MobileNavHeader>
-          <Link href="/" className="flex items-center gap-2 text-foreground">
-            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <ShieldCheck className="size-4" aria-hidden="true" />
-            </span>
-            <span className="font-heading text-xl">Triax</span>
-          </Link>
-          <MobileNavToggle isOpen={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)} />
-        </MobileNavHeader>
-
-        <MobileNavMenu isOpen={mobileOpen} onClose={() => setMobileOpen(false)}>
-          <div className="flex w-full flex-col gap-3">
-            {NAV_LINKS.map((item) => (
-              <Link
-                key={item.link}
-                href={item.link}
-                onClick={() => setMobileOpen(false)}
-                className="text-sm font-medium text-foreground"
-              >
-                {item.name}
-              </Link>
-            ))}
-            <div className="flex flex-col gap-2 pt-2">
-              <Button variant="outline" render={<Link href="/sign-in" />} className="w-full">
-                Sign in
-              </Button>
-              <Button render={<Link href="/sign-up" />} className="w-full">
-                Start a pilot
-              </Button>
-            </div>
-          </div>
-        </MobileNavMenu>
-      </MobileNav>
-    </Navbar>
-  );
+ const pathname=usePathname(); const {resolvedTheme,setTheme}=useTheme(); const [scrolled,setScrolled]=useState(false); const [menuOpen,setMenuOpen]=useState(false);
+ useEffect(()=>{const onScroll=()=>setScrolled(window.scrollY>8); onScroll(); window.addEventListener("scroll",onScroll); return ()=>window.removeEventListener("scroll",onScroll)},[]);
+ useEffect(()=>{if(!resolvedTheme)return; const root=document.querySelector<HTMLElement>(".marketing"); if(!root)return; const color=getComputedStyle(root).getPropertyValue(`--m-palette-${resolvedTheme}-bg`).trim(); const tags=Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')); const previous=tags.map(tag=>tag.content); tags.forEach(tag=>{tag.content=color}); return ()=>tags.forEach((tag,index)=>{tag.content=previous[index]})},[resolvedTheme]);
+ const nav=links.map(([label,url])=><Link key={url} href={url} aria-current={pathname===url?"page":undefined}>{label}</Link>);
+ return <header className={`m-header ${scrolled?"is-scrolled":""}`}><Link href="/" className="m-wordmark">triax</Link><nav className="m-desktop-nav" aria-label="Main navigation">{nav}</nav><div className="m-header-actions"><button className="m-theme" aria-label="Toggle theme" onClick={()=>setTheme(resolvedTheme==="dark"?"light":"dark")}><Sun className="m-sun" size={17}/><Moon className="m-moon" size={17}/></button><Link className="m-signin" href="/sign-in">Sign in</Link><Link className="m-button m-header-cta" href="/sign-up">Get started</Link><Sheet open={menuOpen} onOpenChange={setMenuOpen}><SheetTrigger className="m-menu" aria-label="Open menu"><Menu size={20}/></SheetTrigger><SheetContent className="m-sheet"><SheetTitle className="m-sheet-title">Menu</SheetTitle><nav aria-label="Mobile navigation">{links.map(([label,url])=><Link key={url} href={url} aria-current={pathname===url?"page":undefined} onClick={()=>setMenuOpen(false)}>{label}</Link>)}</nav><div className="m-sheet-actions"><Link href="/sign-in" className="m-button m-outline" onClick={()=>setMenuOpen(false)}>Sign in</Link><Link href="/sign-up" className="m-button" onClick={()=>setMenuOpen(false)}>Get started</Link></div></SheetContent></Sheet></div></header>
 }

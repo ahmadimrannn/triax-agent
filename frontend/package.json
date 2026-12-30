@@ -6,9 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint && node scripts/check-design-tokens.mjs",
+    "lint:tokens": "node scripts/check-design-tokens.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types lib/review-utils.test.ts lib/slack-utils.test.ts lib/ticket-thread.test.mjs"
+    "test": "node --test --experimental-strip-types lib/review-utils.test.ts lib/slack-utils.test.ts lib/ticket-thread.test.mjs",
+    "test:e2e": "playwright test tests/ui-redesign.spec.cjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -41,6 +43,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",

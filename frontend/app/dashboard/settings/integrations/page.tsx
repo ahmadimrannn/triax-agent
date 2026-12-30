@@ -6,6 +6,7 @@ import { CheckCircle2, MessageSquare, RefreshCw, Send, Unplug, XCircle } from "l
 import { toast } from "sonner";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { PlatformMark } from "@/components/ui/platform-mark";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -226,7 +227,7 @@ export default function IntegrationsSettingsPage() {
               <MessageSquare className="size-4 text-primary" aria-hidden="true" />
             </div>
             <div>
-              <CardTitle className="text-base">Slack</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base"><PlatformMark provider="slack" size={20} />Slack</CardTitle>
               <CardDescription className="text-xs">
                 Receive channel messages, hold drafts for review, and post approved replies in the same thread.
               </CardDescription>
