@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useState, type RefObject } from "react"
-import { motion } from "motion/react"
+import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/lib/utils"
 
@@ -49,6 +49,7 @@ export const AnimatedBeam: React.FC<AnimatedBeamProps> = ({
   endYOffset = 0,
 }) => {
   const id = useId()
+  const reducedMotion = useReducedMotion()
   const [pathD, setPathD] = useState("")
   const [svgDimensions, setSvgDimensions] = useState({ width: 0, height: 0 })
 
@@ -142,7 +143,7 @@ export const AnimatedBeam: React.FC<AnimatedBeamProps> = ({
         strokeOpacity={pathOpacity}
         strokeLinecap="round"
       />
-      <path
+      {!reducedMotion && <><path
         d={pathD}
         strokeWidth={pathWidth}
         stroke={`url(#${id})`}
@@ -183,7 +184,7 @@ export const AnimatedBeam: React.FC<AnimatedBeamProps> = ({
             stopOpacity="0"
           ></stop>
         </motion.linearGradient>
-      </defs>
+      </defs></>}
     </svg>
   )
 }

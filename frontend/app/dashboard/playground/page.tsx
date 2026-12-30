@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, CheckCircle2, FlaskConical, Send, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { UrgencyBadge } from "@/components/dashboard/status-badge";
@@ -21,7 +20,7 @@ const SAMPLES = [
   "Someone leaked our production API key on GitHub. How do we rotate it?",
 ];
 
-export default function PlaygroundPage() {
+export default function PlaygroundPage({ embedded = false }: { embedded?: boolean }) {
   const [text, setText] = useState("");
   const [result, setResult] = useState<PlaygroundSubmitResponse | null>(null);
   const submitMutation = useSubmitTicket();
@@ -40,19 +39,16 @@ export default function PlaygroundPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Playground"
         description="Run a sample customer ticket through triage, retrieval, drafting, and the confidence gate."
-      />
+      />}
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <FlaskConical className="size-4 text-primary" aria-hidden="true" />
-            Test ticket input
-          </CardTitle>
+          <CardTitle className="text-base">Test ticket input</CardTitle>
           <CardDescription>
-            Held tickets appear in Review Queue. Nothing is emailed to external customers from Playground.
+            Held tickets appear in Review.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -80,8 +76,7 @@ export default function PlaygroundPage() {
               aria-label="Customer support message"
             />
             <Button type="submit" disabled={submitMutation.isPending || !text.trim()} className="gap-2">
-              <Send className="size-4" aria-hidden="true" />
-              {submitMutation.isPending ? "Running pipeline..." : "Run pipeline"}
+              {submitMutation.isPending ? "Running..." : "Run"}
             </Button>
           </form>
         </CardContent>
@@ -97,14 +92,9 @@ export default function PlaygroundPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <Alert>
-              {result.gate_decision?.route === "auto_send" ? (
-                <CheckCircle2 className="size-4 text-status-success" aria-hidden="true" />
-              ) : (
-                <ShieldAlert className="size-4 text-status-warning" aria-hidden="true" />
-              )}
               <AlertTitle>
                 Gate route:{" "}
-                <span className="font-semibold">
+                <span className="font-medium">
                   {result.gate_decision?.route === "auto_send" ? "Auto-send" : "Human review"}
                 </span>
               </AlertTitle>
@@ -126,7 +116,6 @@ export default function PlaygroundPage() {
                     className="gap-1.5"
                   >
                     Inspect in Review Queue
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
                   </Button>
                 )}
               </AlertDescription>

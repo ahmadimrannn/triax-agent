@@ -1,15 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
-import { AppSidebar } from "@/components/dashboard/app-sidebar";
+import { DashboardContent } from "@/components/dashboard/dashboard-content";
 import { Topbar } from "@/components/dashboard/topbar";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { auth } from "@/lib/auth/server";
 import DashboardLoading from "./loading";
 
 async function DashboardShellServer({ children }: { children: React.ReactNode }) {
-  // Neon Auth reads request cookies and must run after a request exists.
-  await connection();
   const session = await auth.getSession();
   const user = session?.data?.user;
 
@@ -18,15 +14,12 @@ async function DashboardShellServer({ children }: { children: React.ReactNode })
   }
 
   return (
-    <SidebarProvider>
-      <AppSidebar userEmail={user.email} />
-      <SidebarInset>
-        <Topbar />
-        <main id="main-content" className="flex-1 p-4 md:p-6">
-          <div className="mx-auto w-full max-w-7xl">{children}</div>
-        </main>
-      </SidebarInset>
-    </SidebarProvider>
+    <div className="dashboard-shell">
+      <Topbar userEmail={user.email} userImage={user.image} />
+      <main id="main-content" className="dashboard-main">
+        <DashboardContent>{children}</DashboardContent>
+      </main>
+    </div>
   );
 }
 

@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Coins, Mail, ShieldAlert } from "lucide-react";
+import { Coins } from "lucide-react";
 import { ErrorState } from "@/components/dashboard/error-state";
+import { AgeLabel, CopyButton } from "@/components/dashboard/primitives";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TicketThread } from "@/components/dashboard/ticket-thread";
 import {
@@ -54,13 +55,12 @@ export default function TicketDetailPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Ticket detail"
-        description={ticketId ? `ID: ${ticketId}` : undefined}
+        title={ticket?.subject || "Ticket detail"}
+        description={ticketId ? `Ticket ${ticketId}` : undefined}
         actions={
-          <Button variant="outline" size="sm" render={<Link href="/dashboard/tickets" />} className="gap-1.5">
-            <ArrowLeft className="size-4" aria-hidden="true" />
+          <div className="flex items-center gap-2">{ticketId && <CopyButton value={ticketId} label="Copy ticket ID" />}<Button variant="outline" size="sm" render={<Link href="/dashboard/tickets" />} className="gap-1.5">
             Back to tickets
-          </Button>
+          </Button></div>
         }
       />
 
@@ -85,7 +85,7 @@ export default function TicketDetailPage() {
                   <Badge variant="outline" className="capitalize">{ticket?.identity_level ?? "unverified"}</Badge>
                   {ticket?.turn_status === "waiting_on_customer" && <Badge variant="secondary">Waiting on customer</Badge>}
                   <span className="ml-auto text-xs text-muted-foreground">
-                    {formatDateTime(detail.data.ticket.created_at)}
+                    <AgeLabel date={detail.data.ticket.created_at} />
                   </span>
                 </div>
                 <CardTitle className="pt-2 text-base">Conversation</CardTitle>
@@ -193,38 +193,13 @@ export default function TicketDetailPage() {
                 <CardTitle className="text-base">Timeline</CardTitle>
                 <CardDescription>Audit trail for this ticket.</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3 text-xs">
-                <div className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 size-4 text-status-success" aria-hidden="true" />
-                  <div>
-                    <div className="font-medium">Received via {detail.data.ticket.source || "API"}</div>
-                    <div className="text-muted-foreground">
-                      {formatDateTime(detail.data.ticket.created_at)}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <ShieldAlert className="mt-0.5 size-4 text-primary" aria-hidden="true" />
-                  <div>
-                    <div className="font-medium">
-                      Triaged into {detail.data.issues.length} issue(s)
-                    </div>
-                    <div className="text-muted-foreground">
-                      {detail.data.issues.map((i) => i.summary).join("; ")}
-                    </div>
-                  </div>
-                </div>
-                {detail.data.outbound_log.map((o) => (
-                  <div key={o.id} className="flex items-start gap-2">
-                    <Mail className="mt-0.5 size-4 text-status-success" aria-hidden="true" />
-                    <div>
-                      <div className="font-medium">Reply sent via {o.source}</div>
-                      <div className="font-mono text-[11px] text-muted-foreground">
-                        {o.message_id}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              <CardContent>
+                <ol className="dashboard-timeline text-sm">
+                  {[{ id: `received-${ticketId}`, at: detail.data.ticket.created_at, label: `Received via ${detail.data.ticket.source || "API"}` },
+                    ...detail.data.proposals.filter(proposal => proposal.decided_at).map(proposal => ({ id: proposal.proposal_id, at: proposal.decided_at!, label: `Issue ${proposal.issue_id}: ${proposal.status.replaceAll("_", " ")}` })),
+                    ...detail.data.outbound_log.map(entry => ({ id: entry.id, at: entry.sent_at, label: `Reply sent via ${entry.source}` }))]
+                    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(event => <li key={event.id}><span className="dashboard-timeline-dot" aria-hidden="true" /><span>{event.label}</span><time dateTime={event.at} className="block font-mono text-xs text-muted-foreground">{new Date(event.at).toLocaleString()}</time></li>)}
+                </ol>
               </CardContent>
             </Card>
 

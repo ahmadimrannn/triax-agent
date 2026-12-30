@@ -1,26 +1,26 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ticket } from "lucide-react";
 import { DataTable } from "@/components/dashboard/data-table";
-import { EmptyState } from "@/components/dashboard/empty-state";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TicketStatusBadge, UrgencyBadge } from "@/components/dashboard/status-badge";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PlatformMark } from "@/components/ui/platform-mark";
-import { useTickets } from "@/lib/api/queries";
+import { useReviewQueue, useTickets } from "@/lib/api/queries";
 import type { TicketSummary } from "@/lib/api/types";
 import { formatRelativeTime } from "@/lib/format";
 
 export default function TicketsPage() {
-  const router = useRouter();
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
-  const tickets = useTickets(100, statusFilter);
+  const tickets = useTickets(100, statusFilter === "waiting" ? undefined : statusFilter === "failed" ? "needs_human_reply" : statusFilter);
+  const queue = useReviewQueue();
+  const waiting = statusFilter === "waiting";
+  const rows: TicketSummary[] = waiting ? (queue.data?.items ?? []).map(item => ({ id: item.ticket_id, body: item.ticket_body, subject: item.subject, sender: item.sender, category: item.issues[0]?.category || "Unknown", urgency: item.issues[0]?.urgency || "unknown", status: item.issues.some(issue => issue.status === "failed") ? "failed" : "human_review", source: item.ticket_source, created_at: item.created_at })) : (tickets.data?.tickets ?? []).filter(item => statusFilter === "failed" ? ["failed", "send_failed"].includes(item.status) : statusFilter === "needs_human_reply" ? ["needs_human_reply", "partially_resolved", "held_connector"].includes(item.status) : true);
+  const loading = waiting ? queue.isPending : tickets.isPending;
+  const error = waiting ? queue.error : tickets.error;
+  const retry = waiting ? queue.refetch : tickets.refetch;
 
   const columns = useMemo<ColumnDef<TicketSummary>[]>(
     () => [
@@ -28,21 +28,24 @@ export default function TicketsPage() {
         accessorKey: "body",
         header: "Ticket",
         cell: ({ row }) => (
-          <div className="max-w-md"><p className="truncate font-medium text-foreground">{row.original.subject || "Untitled conversation"}</p><p className="mt-1 truncate text-xs text-muted-foreground">{row.original.body}</p></div>
+          <Link href={`/dashboard/tickets/${encodeURIComponent(row.original.id)}`} className="block max-w-md truncate text-foreground hover:underline"><span className="block truncate">{row.original.subject || row.original.body}</span><span className="block truncate text-xs text-muted-foreground">{row.original.id}</span></Link>
         ),
+      },
+      {
+        accessorKey: "sender",
+        header: "Customer",
+        cell: ({ row }) => <span className="text-muted-foreground">{row.original.sender || "Unknown"}</span>,
       },
       {
         accessorKey: "category",
         header: "Category",
         cell: ({ row }) => (
-          <Badge variant="outline" className="capitalize">
-            {row.original.category}
-          </Badge>
+          <span className="capitalize text-muted-foreground">{row.original.category}</span>
         ),
       },
       {
         accessorKey: "urgency",
-        header: "Urgency",
+        header: "Priority",
         cell: ({ row }) => <UrgencyBadge urgency={row.original.urgency} />,
       },
       {
@@ -52,10 +55,9 @@ export default function TicketsPage() {
       },
       {
         accessorKey: "source",
-        header: "Channel",
+        header: "Source",
         cell: ({ row }) => (
-          <span className="inline-flex items-center gap-2 text-xs capitalize text-muted-foreground">
-            <PlatformMark provider={row.original.source || "api"} size={16} />
+          <span className="text-xs capitalize text-muted-foreground">
             {row.original.source || "api"}
           </span>
         ),
@@ -64,7 +66,7 @@ export default function TicketsPage() {
         accessorKey: "created_at",
         header: "Created",
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span title={new Date(row.original.created_at).toLocaleString()} className="text-xs text-muted-foreground tabular-nums">
             {formatRelativeTime(row.original.created_at)}
           </span>
         ),
@@ -78,60 +80,23 @@ export default function TicketsPage() {
       <PageHeader
         title="Tickets"
         description="All inbound customer tickets processed for your workspace."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant={statusFilter === undefined ? "default" : "outline"}
-              onClick={() => setStatusFilter(undefined)}
-            >
-              All
-            </Button>
-            <Button
-              size="sm"
-              variant={statusFilter === "needs_human_reply" ? "default" : "outline"}
-              onClick={() => setStatusFilter("needs_human_reply")}
-            >
-              Needs human reply
-            </Button>
-            <Button
-              size="sm"
-              variant={statusFilter === "failed" ? "default" : "outline"}
-              onClick={() => setStatusFilter("failed")}
-            >
-              Failed
-            </Button>
-            <Button
-              size="sm"
-              variant={statusFilter === "ignored" ? "default" : "outline"}
-              onClick={() => setStatusFilter("ignored")}
-            >
-              Ignored
-            </Button>
-          </div>
-        }
+
       />
 
-      {tickets.isError && (
-        <ErrorState message={tickets.error.message} onRetry={() => tickets.refetch()} />
-      )}
+      {error && <ErrorState message={error.message} onRetry={() => retry()} />}
 
-      {tickets.isPending ? (
+      {error ? null : loading ? (
         <Skeleton className="h-96 rounded-xl" />
-      ) : !tickets.data?.tickets?.length ? (
-        <EmptyState
-          icon={Ticket}
-          title="No tickets yet"
-          description="Connect a channel or submit a test ticket in Playground."
-        />
       ) : (
-        <DataTable
+        <><DataTable
           columns={columns}
-          data={tickets.data.tickets}
+          data={rows}
           searchPlaceholder="Filter tickets..."
           caption="Customer support tickets"
-          onRowClick={(row) => router.push(`/dashboard/tickets/${row.id}`)}
-        />
+          toolbar={
+          <div className="review-filter-tabs" role="group" aria-label="Ticket status">{[{value: undefined, label: "All"}, {value: "waiting", label: "Waiting"}, {value: "needs_human_reply", label: "Needs human reply"}, {value: "failed", label: "Failed"}, {value: "resolved", label: "Resolved"}, {value: "ignored", label: "Ignored"}].map(option => <button key={option.label} type="button" aria-pressed={statusFilter === option.value} onClick={() => setStatusFilter(option.value)}>{option.label}</button>)}</div>
+        }
+        />{!waiting && <p className="text-xs text-muted-foreground">Showing up to 100 tickets.</p>}</>
       )}
     </div>
   );

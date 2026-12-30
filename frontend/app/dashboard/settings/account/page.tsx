@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, LogOut, User } from "lucide-react";
+import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,16 +25,15 @@ export default function AccountSettingsPage() {
         description="Your signed-in profile and session."
         actions={
           <Button variant="outline" size="sm" render={<Link href="/dashboard/settings" />} className="gap-1.5">
-            <ArrowLeft className="size-4" aria-hidden="true" />
             Settings
           </Button>
         }
       />
 
+      {me.isError && <ErrorState message={me.error.message} onRetry={() => me.refetch()} />}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <User className="size-4 text-primary" aria-hidden="true" />
             Profile
           </CardTitle>
           <CardDescription>Managed by Neon Auth.</CardDescription>
@@ -42,19 +41,18 @@ export default function AccountSettingsPage() {
         <CardContent className="space-y-4 text-sm">
           <div className="flex items-center justify-between border-b pb-3">
             <span className="text-muted-foreground">Name</span>
-            <span className="font-medium">{me.data?.name || "—"}</span>
+            <span className="font-medium">{me.data?.name || "-"}</span>
           </div>
           <div className="flex items-center justify-between border-b pb-3">
             <span className="text-muted-foreground">Email</span>
-            <span className="font-medium">{me.data?.email || "—"}</span>
+            <span className="font-medium">{me.data?.email || "-"}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Role</span>
-            <span className="capitalize">{me.data?.role || "admin"}</span>
+            <span className="capitalize">{me.data?.role || "Unknown"}</span>
           </div>
           <div className="pt-2">
             <Button variant="destructive" onClick={handleSignOut} className="gap-2">
-              <LogOut className="size-4" aria-hidden="true" />
               Sign out
             </Button>
           </div>

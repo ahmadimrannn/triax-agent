@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { Calendar as CalendarIcon, CheckCircle2, Coins, Cpu, Ticket } from "lucide-react";
+import { Calendar as CalendarIcon } from "lucide-react";
 import { ErrorState } from "@/components/dashboard/error-state";
-import { KpiCard } from "@/components/dashboard/kpi-card";
+import { StatCell, StatStrip } from "@/components/dashboard/primitives";
+import { useReducedMotion } from "@/components/dashboard/use-reduced-motion";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -29,6 +30,9 @@ function toIsoDate(d: Date | undefined): string | undefined {
 }
 
 export default function AnalyticsPage() {
+  const reducedMotion = useReducedMotion();
+  const [showInput, setShowInput] = useState(true);
+  const [showOutput, setShowOutput] = useState(true);
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
 
@@ -85,36 +89,12 @@ export default function AnalyticsPage() {
 
       {usage.isError && <ErrorState message={usage.error.message} onRetry={() => usage.refetch()} />}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          label="Ticket volume"
-          value={usage.data?.ticket_volume ?? "—"}
-          numeric
-          icon={Ticket}
-          loading={usage.isPending}
-        />
-        <KpiCard
-          label="Auto-send rate"
-          value={usage.data ? `${usage.data.auto_send_rate_pct}%` : "—"}
-          icon={CheckCircle2}
-          loading={usage.isPending}
-          helper={usage.data ? `${usage.data.auto_sent_count} auto / ${usage.data.human_review_count} held` : "Data unavailable"}
-        />
-        <KpiCard
-          label="Total tokens"
-          value={usage.data?.total_tokens ?? "—"}
-          numeric
-          icon={Cpu}
-          loading={usage.isPending}
-          helper={usage.data ? `${formatNumber(usage.data.input_tokens)} in · ${formatNumber(usage.data.output_tokens)} out` : "Data unavailable"}
-        />
-        <KpiCard
-          label="Estimated cost"
-          value={usage.data ? formatCurrency(usage.data.estimated_cost_usd) : "—"}
-          icon={Coins}
-          loading={usage.isPending}
-        />
-      </div>
+      <StatStrip>
+        <StatCell label="Ticket volume" value={usage.isPending ? <Skeleton className="h-10 w-20" /> : usage.data ? formatNumber(usage.data.ticket_volume) : "Unknown"} />
+        <StatCell label="Auto-send rate" value={usage.isPending ? <Skeleton className="h-10 w-20" /> : usage.data ? `${usage.data.auto_send_rate_pct}%` : "Unknown"} detail={usage.data ? `${usage.data.auto_sent_count} auto-sent, ${usage.data.human_review_count} held` : undefined} />
+        <StatCell label="Total tokens" value={usage.isPending ? <Skeleton className="h-10 w-20" /> : usage.data ? formatNumber(usage.data.total_tokens) : "Unknown"} detail={usage.data ? `${formatNumber(usage.data.input_tokens)} input, ${formatNumber(usage.data.output_tokens)} output` : undefined} />
+        <StatCell label="Estimated cost" value={usage.isPending ? <Skeleton className="h-10 w-20" /> : usage.data ? formatCurrency(usage.data.estimated_cost_usd) : "Unknown"} />
+      </StatStrip>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
@@ -125,14 +105,12 @@ export default function AnalyticsPage() {
           <CardContent>
             {usage.isPending ? (
               <Skeleton className="h-64 w-full" />
-            ) : usage.isError && !usage.data ? (
-              <p className="py-12 text-center text-sm text-muted-foreground">Usage data is unavailable.</p>
-            ) : chartData.length === 0 ? (
+            ) : usage.isError ? <p className="py-12 text-center text-sm text-muted-foreground">Token usage is unavailable.</p> : chartData.length === 0 ? (
               <p className="py-12 text-center text-sm text-muted-foreground">
                 No token usage recorded in this period.
               </p>
             ) : (
-              <ChartContainer
+              <div><div className="chart-legend" aria-label="Visible token series"><button type="button" aria-pressed={showInput} onClick={() => { if (showOutput || !showInput) setShowInput(!showInput); }}><span className="chart-legend-input" aria-hidden="true" />Input tokens</button><button type="button" aria-pressed={showOutput} onClick={() => { if (showInput || !showOutput) setShowOutput(!showOutput); }}><span className="chart-legend-output" aria-hidden="true" />Output tokens</button></div><ChartContainer
                 config={{
                   input: { label: "Input tokens", color: "var(--chart-1)" },
                   output: { label: "Output tokens", color: "var(--chart-2)" },
@@ -144,10 +122,10 @@ export default function AnalyticsPage() {
                   <XAxis dataKey="model" tickLine={false} axisLine={false} fontSize={12} />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} />
                   <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="input" fill="var(--color-input)" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="output" fill="var(--color-output)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="input" hide={!showInput} fill="var(--color-input)" radius={[4, 4, 0, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
+                  <Bar dataKey="output" hide={!showOutput} fill="var(--color-output)" radius={[4, 4, 0, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
                 </BarChart>
-              </ChartContainer>
+              </ChartContainer></div>
             )}
           </CardContent>
         </Card>
@@ -158,7 +136,7 @@ export default function AnalyticsPage() {
             <CardDescription>Exact token counts for billing reconciliation.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Table>
+            <Table className="dashboard-compact-table">
               <caption className="sr-only">Token breakdown by model</caption>
               <TableHeader>
                 <TableRow>
@@ -171,22 +149,22 @@ export default function AnalyticsPage() {
               <TableBody>
                 {(usage.data?.by_model ?? []).map((row) => (
                   <TableRow key={row.model}>
-                    <TableCell className="font-mono text-xs">{row.model}</TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell data-label="Model" className="font-mono text-xs">{row.model}</TableCell>
+                    <TableCell data-label="Input" className="text-right tabular-nums">
                       {formatNumber(row.input_tokens)}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell data-label="Output" className="text-right tabular-nums">
                       {formatNumber(row.output_tokens)}
                     </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
+                    <TableCell data-label="Total" className="text-right font-medium tabular-nums">
                       {formatNumber(row.total_tokens)}
                     </TableCell>
                   </TableRow>
                 ))}
-                {usage.data && usage.data.by_model.length === 0 && (
+                {(!usage.data?.by_model || usage.data.by_model.length === 0) && (
                   <TableRow>
                     <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                      No token usage recorded in this period.
+                      {usage.isError ? "Token usage is unavailable." : "No token usage recorded in this period."}
                     </TableCell>
                   </TableRow>
                 )}

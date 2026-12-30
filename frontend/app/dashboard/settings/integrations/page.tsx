@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, MessageSquare, RefreshCw, Send, Unplug, XCircle } from "lucide-react";
+import { CheckCircle2, MessageSquare, RefreshCw, Send, Unplug, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -158,7 +158,6 @@ export default function IntegrationsSettingsPage() {
         description="Connect external channels so Triax can receive tickets and send approved replies."
         actions={
           <Button variant="outline" size="sm" render={<Link href="/dashboard/settings" />} className="gap-1.5">
-            <ArrowLeft className="size-4" aria-hidden="true" />
             Settings
           </Button>
         }
@@ -235,7 +234,7 @@ export default function IntegrationsSettingsPage() {
             </div>
           </div>
           {statusQuery.isPending ? (
-            <Skeleton className="h-6 w-24 rounded-full" />
+            <Skeleton className="h-6 w-24 rounded-md" />
           ) : connected ? (
             <Badge className="gap-1 border-status-success/30 bg-status-success/15 text-status-success">
               <CheckCircle2 className="size-3" aria-hidden="true" />
@@ -282,7 +281,7 @@ export default function IntegrationsSettingsPage() {
               <div className="grid grid-cols-1 gap-3 border-b pb-4 md:grid-cols-2">
                 <div>
                   <p className="text-xs text-muted-foreground">Workspace</p>
-                  <p className="font-medium">{status?.team_name || "—"}</p>
+                  <p className="font-medium">{status?.team_name || "-"}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Connected</p>

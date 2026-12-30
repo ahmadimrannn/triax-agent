@@ -1,16 +1,18 @@
 export function formatRelativeTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "Unknown";
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
-  if (diffSec < 60) return "just now";
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDays = Math.floor(diffHr / 24);
-  if (diffDays < 30) return `${diffDays}d ago`;
-  return date.toLocaleDateString();
+  if (Number.isNaN(date.getTime())) return "Unknown";
+  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (seconds < 60) return "just now";
+  const units: [number, string][] = [[86400, "day"], [3600, "hour"], [60, "minute"]];
+  const [size, label] = units.find(([size]) => seconds >= size) ?? units[2];
+  const count = Math.floor(seconds / size);
+  return `${new Intl.NumberFormat().format(count)} ${label}${count === 1 ? "" : "s"} ago`;
+}
+
+export function formatWaitingAge(iso: string | null | undefined): string {
+  const relative = formatRelativeTime(iso);
+  return relative === "just now" ? "less than a minute" : relative.replace(/ ago$/, "");
 }
 
 export function ageMinutes(iso: string | null | undefined): number {
