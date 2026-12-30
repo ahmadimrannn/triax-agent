@@ -1,7 +1,8 @@
 // Configure customer data sources and inspect their health.
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Cable, Database, Layers3, Settings2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,8 @@ export default function ConnectorsPage() {
   const cache = useQueryClient();
   const data = useQuery({ queryKey: ["connectors"], queryFn: apiClient.listConnectors });
   const postApprovals = useQuery({ queryKey: ["connector-post-approvals"], queryFn: apiClient.listConnectorPostApprovals });
+  const [section, setSection] = useState<"health" | "provider" | "configuration" | "fields">("configuration");
+  useEffect(() => { if (section === "fields") document.getElementById("connector-fields")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }, [section]);
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"rest" | "sql">("rest");
@@ -177,7 +180,8 @@ export default function ConnectorsPage() {
   const credentialKeys = kind === "sql" ? ["username", "password"] : auth.type === "bearer" ? ["token"] : auth.type === "api_key" ? ["api_key"] : auth.type === "basic" ? ["username", "password"] : auth.type === "oauth_client_credentials" ? ["client_id", "client_secret"] : [];
   return <div className="space-y-6">
     <PageHeader title="Data connectors" description="Connect customer data and choose which fields the agent may see." />
-    <Card><CardHeader><CardTitle>Connector health</CardTitle></CardHeader><CardContent className="space-y-3">
+    <div className="connection-layout"><nav className="dashboard-section-nav connection-sidebar" aria-label="Connector sections"><button type="button" aria-current={section === "configuration" ? "page" : undefined} onClick={() => setSection("configuration")}><Settings2 aria-hidden="true" />Configuration</button><button type="button" aria-current={section === "health" ? "page" : undefined} onClick={() => setSection("health")}><Cable aria-hidden="true" />Connections</button><button type="button" aria-current={section === "provider" ? "page" : undefined} onClick={() => setSection("provider")}><Database aria-hidden="true" />Commerce and CRM</button><button type="button" aria-current={section === "fields" ? "page" : undefined} onClick={() => setSection("fields")}><Layers3 aria-hidden="true" />Fields and access</button></nav><div className="connection-main space-y-6">
+    <Card id="connector-health" hidden={section !== "health"}><CardHeader><CardTitle>Connector health</CardTitle></CardHeader><CardContent className="space-y-3">
       <p className="text-sm text-muted-foreground">Outbound IP: {data.data?.outbound_ip || "Not configured"}. Free hosting usually does not provide a fixed outbound IP.</p>
       {data.isPending && <p>Loading connectors...</p>}
       {data.isError && <p role="alert">Could not load connectors. <Button variant="ghost" onClick={() => data.refetch()}>Try again</Button></p>}
@@ -191,8 +195,8 @@ export default function ConnectorsPage() {
       {postApprovals.isError && <p role="alert" className="text-sm text-destructive">Could not load POST approval history.</p>}
       {(postApprovals.data?.approvals || []).filter((item) => item.status === "claimed" || item.status === "uncertain").map((item) => <div className="rounded-md border p-3 text-sm" key={item.id}>POST {item.operation || "default"} for ticket {item.ticket_id}: {item.status}. Check the external system before another attempt.</div>)}
     </CardContent></Card>
-    <CommerceConnectors connectors={data.data?.connectors || []} refresh={() => { void refresh(); }} />
-    <Card className="connector-editor"><CardHeader><CardTitle>{id ? "Edit connector" : "Add connector"}</CardTitle></CardHeader><CardContent className="space-y-5">
+    <div hidden={section !== "provider"}><CommerceConnectors connectors={data.data?.connectors || []} refresh={() => { void refresh(); }} /></div>
+    <Card id="connector-configuration" className="connector-editor" hidden={section !== "configuration" && section !== "fields"}><CardHeader><CardTitle>{id ? "Edit connector" : "Add connector"}</CardTitle></CardHeader><CardContent className="space-y-5">
       <div className="connector-section-heading"><h2>Connection details</h2><p>Choose a name and the type of data source.</p></div>
       <label className="connector-field">Connector name<Input placeholder="For example, Orders API" value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label className="block text-sm">Connector type <select className="ml-2 rounded-md border bg-background p-2" value={kind} onChange={(event) => { const next = event.target.value as "rest" | "sql"; setKind(next); setActiveOperation(""); setConfiguration(next === "rest" ? restExample : sqlExample); setFieldNames(next === "rest" ? "status" : "rows.status"); setAllowed([]); setBodyInvalid(false); }}><option value="rest">REST</option><option value="sql">SQL</option></select></label>
@@ -222,7 +226,7 @@ export default function ConnectorsPage() {
       <label className="block text-sm">Cache seconds for reads<Input type="number" min="0" max="300" value={String(config.cache_seconds || 0)} onChange={(event) => updateConfig((value) => { value.cache_seconds = Number(event.target.value); })} /></label>
       {kind === "rest" && <div className="space-y-2"><label className="block text-sm">Sample email for local preview<Input value={sampleEmail} onChange={(event) => setSampleEmail(event.target.value)} /></label><p className="break-all text-sm text-muted-foreground">Path preview: {pathPreview || "Enter an endpoint path"}</p></div>}
       <p className="text-sm text-muted-foreground">For SQL, use a read-only database user. List each allowed schema and table, then write a named parameter such as :email. The parser is an extra layer, not a replacement for database permissions.</p>
-      <div className="connector-section-heading"><h2>Fields and access</h2><p>Choose the information the agent can use.</p></div>
+      <div id="connector-fields" className="connector-section-heading"><h2>Fields and access</h2><p>Choose the information the agent can use.</p></div>
       <Input aria-label="Available fields" placeholder="Available fields, comma separated" value={fieldNames} onChange={(event) => setFieldNames(event.target.value)} />
       <fieldset className="space-y-2"><legend className="text-sm font-medium">Fields the agent may see</legend>{fields.map((field) => <label className="block text-sm" key={field}><input type="checkbox" checked={allowed.includes(field)} onChange={(event) => setAllowed(event.target.checked ? [...allowed, field] : allowed.filter((item) => item !== field))} /> {field}</label>)}</fieldset>
       <label className="block text-sm"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Enable connector</label>
@@ -235,5 +239,6 @@ export default function ConnectorsPage() {
       {id && kind === "sql" && <div className="space-y-2"><label className="block text-sm">Allowed table <select className="ml-2 rounded-md border bg-background p-2" value={tableChoice} onChange={(event) => setTableChoice(event.target.value)}><option value="">Choose a table</option>{tables.map((table) => <option key={`${table.schema}.${table.table}`} value={`${table.schema}.${table.table}`}>{table.schema}.{table.table}</option>)}</select></label><Button variant="outline" disabled={!ticket || !tableChoice} onClick={() => { void suggest(); }}>Suggest fields</Button>{suggestions.map((column) => <div className="flex flex-wrap items-center gap-2 text-sm" key={column.column_name}><span>{column.column_name} ({column.data_type})</span><Button variant="outline" onClick={() => confirmSuggestion(column)}>Confirm field</Button></div>)}</div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}{preview && <pre className="overflow-auto rounded-md bg-muted p-3 text-sm">{preview}</pre>}
     </CardContent></Card>
+    </div></div>
   </div>;
 }

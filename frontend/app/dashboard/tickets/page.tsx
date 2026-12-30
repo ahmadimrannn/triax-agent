@@ -3,9 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ticket } from "lucide-react";
 import { DataTable } from "@/components/dashboard/data-table";
-import { EmptyState } from "@/components/dashboard/empty-state";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TicketStatusBadge, UrgencyBadge } from "@/components/dashboard/status-badge";
@@ -30,7 +28,7 @@ export default function TicketsPage() {
         accessorKey: "body",
         header: "Ticket",
         cell: ({ row }) => (
-          <Link href={`/dashboard/tickets/${encodeURIComponent(row.original.id)}`} className="block max-w-md truncate text-foreground hover:underline">{row.original.subject || row.original.body}</Link>
+          <Link href={`/dashboard/tickets/${encodeURIComponent(row.original.id)}`} className="block max-w-md truncate text-foreground hover:underline"><span className="block truncate">{row.original.subject || row.original.body}</span><span className="block truncate text-xs text-muted-foreground">{row.original.id}</span></Link>
         ),
       },
       {
@@ -82,27 +80,22 @@ export default function TicketsPage() {
       <PageHeader
         title="Tickets"
         description="All inbound customer tickets processed for your workspace."
-        actions={
-          <div className="review-filter-tabs" role="group" aria-label="Ticket status">{[{value: undefined, label: "All"}, {value: "waiting", label: "Waiting"}, {value: "needs_human_reply", label: "Needs human reply"}, {value: "failed", label: "Failed"}, {value: "resolved", label: "Resolved"}, {value: "ignored", label: "Ignored"}].map(option => <button key={option.label} type="button" aria-pressed={statusFilter === option.value} onClick={() => setStatusFilter(option.value)}>{option.label}</button>)}</div>
-        }
+
       />
 
       {error && <ErrorState message={error.message} onRetry={() => retry()} />}
 
       {error ? null : loading ? (
         <Skeleton className="h-96 rounded-xl" />
-      ) : !rows.length ? (
-        <EmptyState
-          icon={Ticket}
-          title={statusFilter ? "No tickets match this filter" : "No tickets yet"}
-          description={statusFilter ? "Choose another status to see more tickets." : "Connect a channel or submit a test ticket in Playground."}
-        />
       ) : (
         <><DataTable
           columns={columns}
           data={rows}
           searchPlaceholder="Filter tickets..."
           caption="Customer support tickets"
+          toolbar={
+          <div className="review-filter-tabs" role="group" aria-label="Ticket status">{[{value: undefined, label: "All"}, {value: "waiting", label: "Waiting"}, {value: "needs_human_reply", label: "Needs human reply"}, {value: "failed", label: "Failed"}, {value: "resolved", label: "Resolved"}, {value: "ignored", label: "Ignored"}].map(option => <button key={option.label} type="button" aria-pressed={statusFilter === option.value} onClick={() => setStatusFilter(option.value)}>{option.label}</button>)}</div>
+        }
         />{!waiting && <p className="text-xs text-muted-foreground">Showing up to 100 tickets.</p>}</>
       )}
     </div>

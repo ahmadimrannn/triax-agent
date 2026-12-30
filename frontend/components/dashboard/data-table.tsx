@@ -33,6 +33,7 @@ interface DataTableProps<TData, TValue> {
   caption?: string;
   onRowClick?: (row: TData) => void;
   pageSize?: number;
+  toolbar?: React.ReactNode;
 }
 
 export function DataTable<TData, TValue>({
@@ -42,6 +43,7 @@ export function DataTable<TData, TValue>({
   caption,
   onRowClick,
   pageSize = 25,
+  toolbar,
 }: DataTableProps<TData, TValue>) {
   const pageSizeLabelId = useId();
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -110,8 +112,9 @@ export function DataTable<TData, TValue>({
 
   return (
     <div ref={tableRef} className="dashboard-table-frame space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="relative max-w-xs flex-1">
+      <div className="dashboard-table-toolbar">
+        {toolbar && <div className="dashboard-table-filters">{toolbar}</div>}
+        <div className="dashboard-table-search relative">
           <Search
             className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground"
             aria-hidden="true"
@@ -125,9 +128,6 @@ export function DataTable<TData, TValue>({
             className="pl-8"
           />
         </div>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {table.getFilteredRowModel().rows.length} items
-        </span>
         <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>Columns</DropdownMenuTrigger><DropdownMenuContent align="end">{table.getAllLeafColumns().filter(column => column.getCanHide()).map(column => <DropdownMenuCheckboxItem key={column.id} checked={column.getIsVisible()} onCheckedChange={value => column.toggleVisibility(Boolean(value))}>{typeof column.columnDef.header === "string" ? column.columnDef.header : column.id}</DropdownMenuCheckboxItem>)}<DropdownMenuCheckboxItem checked={density === "compact"} onCheckedChange={value => { const next = value ? "compact" : "comfortable"; setDensity(next); try { localStorage.setItem("triax-table-density", next); } catch { /* The setting remains active for this session. */ } }}>Compact rows</DropdownMenuCheckboxItem></DropdownMenuContent></DropdownMenu>
       </div>
 
@@ -188,9 +188,8 @@ export function DataTable<TData, TValue>({
       {(
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center gap-2 text-xs text-muted-foreground"><span id={pageSizeLabelId}>Rows per page</span><Select value={String(table.getState().pagination.pageSize)} onValueChange={value => { if (value) table.setPageSize(Number(value)); }}><SelectTrigger aria-labelledby={pageSizeLabelId} size="sm"><SelectValue>{table.getState().pagination.pageSize}</SelectValue></SelectTrigger><SelectContent alignItemWithTrigger={false}>{[25, 50, 100].map(size => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}</SelectContent></Select></div>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
-          </span>
+          <span className="dashboard-table-count text-xs text-muted-foreground tabular-nums">{table.getFilteredRowModel().rows.length ? `${table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1}–${Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, table.getFilteredRowModel().rows.length)} of ${table.getFilteredRowModel().rows.length}` : "0 items"}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}</span>
           <Button
             variant="outline"
             size="sm"

@@ -58,7 +58,7 @@ export function CommerceConnectors({ connectors, refresh }: { connectors: Connec
     } catch { setError("Could not save HubSpot property mapping."); }
   }
 
-  return <Card className="commerce-connectors"><CardHeader><CardTitle>Commerce and CRM</CardTitle><p className="text-sm text-muted-foreground">Connect a provider to give Triax access to the customer information it needs.</p></CardHeader><CardContent className="space-y-4">
+  return <Card id="connector-provider" className="commerce-connectors"><CardHeader><CardTitle>Commerce and CRM</CardTitle><p className="text-sm text-muted-foreground">Connect a provider to give Triax access to the customer information it needs.</p></CardHeader><CardContent className="space-y-4">
     {items.map((item) => <div key={item.id} className="space-y-2 border-b py-4 text-sm">
       <div className="flex flex-wrap items-center gap-4"><span className="text-base">{item.name}</span><span className="text-muted-foreground">{item.kind}</span><TicketStatusBadge status={!item.enabled ? "Not connected" : item.health === "unhealthy" ? "Needs attention" : "Connected"} />{item.last_call && <span className="text-muted-foreground">Last activity <AgeLabel date={item.last_call} /></span>}</div>
       {item.enabled && item.health === "unhealthy" && <p role="alert">This connection needs attention. Tickets requiring it are held for review.</p>}

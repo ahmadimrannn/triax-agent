@@ -4,6 +4,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   BookOpen,
+  FileText,
+  UploadCloud,
   CheckCircle2,
   MoreHorizontal,
   RefreshCw,
@@ -113,7 +115,7 @@ export default function KnowledgePage() {
         accessorKey: "title",
         header: "Title",
         cell: ({ row }) => (
-          <span className="font-medium text-foreground">{row.original.title}</span>
+          <span className="knowledge-document-title"><FileText aria-hidden="true" />{row.original.title}</span>
         ),
       },
       {
@@ -207,7 +209,7 @@ export default function KnowledgePage() {
       )}
 
       <div className="knowledge-layout">
-      <Card>
+      <Card className="knowledge-upload">
         <CardHeader>
           <CardTitle className="text-base">Upload document</CardTitle>
           <CardDescription>Supports .txt, .pdf, and .docx files.</CardDescription>
@@ -216,18 +218,6 @@ export default function KnowledgePage() {
           <form onSubmit={handleUpload} className="space-y-4">
             <div className="space-y-4">
               <Field>
-                <FieldLabel htmlFor="doc-title">Document title</FieldLabel>
-                <Input
-                  id="doc-title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Billing & Refund Policy"
-                  required
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="doc-file">File</FieldLabel>
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -244,23 +234,19 @@ export default function KnowledgePage() {
                     }
                   }}
                   className={cn(
-                    "flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-sm transition-colors",
+                    "knowledge-dropzone",
                     dragOver ? "border-primary bg-primary/5" : "border-border"
                   )}
                 >
-                  <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                    <span className="truncate">
-                      {file
-                        ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`
-                        : "Drop .txt, .pdf or .docx files, or browse"}
-                    </span>
-                  </div>
+                  <UploadCloud aria-hidden="true" className="knowledge-drop-icon" />
+                  <p>{file ? file.name : "Drop a file here or"} <FieldLabel htmlFor="doc-file" className="knowledge-browse">{file ? "Change file" : "browse"}</FieldLabel></p>
+                  <span className="text-xs text-muted-foreground">TXT, PDF or DOCX</span>
                   <Input
                     ref={fileInputRef}
                     id="doc-file"
                     type="file"
                     accept=".txt,.pdf,.docx"
-                    className="max-w-28 cursor-pointer border-0 bg-transparent p-0 text-xs file:mr-2 file:rounded-md file:border file:bg-secondary file:px-2 file:py-1 file:text-xs"
+                    className="sr-only"
                     onChange={(e) => {
                       const f = e.target.files?.[0] ?? null;
                       setFile(f);
@@ -270,6 +256,17 @@ export default function KnowledgePage() {
                   />
                 </div>
               </Field>
+
+              <Field>
+                <FieldLabel htmlFor="doc-title">Document title</FieldLabel>
+                <Input
+                  id="doc-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Billing & Refund Policy"
+                  required
+                />
+              </Field>
             </div>
 
             {uploadMutation.isPending && <p role="status" className="text-sm text-muted-foreground">Uploading and indexing {file?.name}</p>}
@@ -277,7 +274,7 @@ export default function KnowledgePage() {
             <Button
               type="submit"
               disabled={uploadMutation.isPending || !file || !title.trim()}
-              className="gap-2"
+              className="w-full gap-2"
             >
               {uploadMutation.isPending ? "Embedding..." : "Upload & embed"}
             </Button>

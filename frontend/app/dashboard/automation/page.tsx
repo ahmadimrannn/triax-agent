@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Plus, Save, X } from "lucide-react";
+import { AlertTriangle, AudioLines, BellRing, CheckCircle2, Layers3, PackageCheck, Plus, Save, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
@@ -28,6 +29,7 @@ export default function AutomationPage() {
 
   const [edits, setEdits] = useState<TenantConfig | null>(null);
   const [newCategory, setNewCategory] = useState("");
+  const [section, setSection] = useState<"gate" | "categories" | "voice" | "escalation" | "order" | "retrieval">("categories");
   const [vipText, setVipText] = useState<string | null>(null);
   const [keywordText, setKeywordText] = useState<string | null>(null);
   const [bannedText, setBannedText] = useState<string | null>(null);
@@ -42,6 +44,7 @@ export default function AutomationPage() {
   } | null>(null);
 
   const draft = edits ?? cfgQuery.data ?? null;
+  const autonomyCounts = (["shadow", "suggest", "auto"] as const).map(mode => ({ mode, count: (draft?.categories ?? []).filter(category => (draft?.category_autonomy?.[category] ?? "shadow") === mode).length }));
 
   const isDirty =
     vipText !== null || keywordText !== null || bannedText !== null || sampleText !== null || orderConnectors !== null || billingConnectors !== null ||
@@ -78,6 +81,8 @@ export default function AutomationPage() {
     e.preventDefault();
     if (!draft) return;
     setEvalFeedback(null);
+    const incompleteLanguage = draft.enabled_languages.find(lang => { const style = draft.language_styles[lang]; return style && [style.greeting, style.greeting_no_name, style.sign_off, style.sign_off_no_name].some(value => !value.trim()); });
+    if (incompleteLanguage) { setSection("voice"); setEvalFeedback({ passed: false, message: `Complete the required ${incompleteLanguage} greeting and sign-off fields before saving.` }); return; }
     try {
       const list = (text: string) => text.split(",").map((value) => value.trim()).filter(Boolean);
       const res = await updateMutation.mutateAsync({cfg: {
@@ -139,8 +144,8 @@ export default function AutomationPage() {
       {cfgQuery.isPending || !draft ? (
         <Skeleton className="h-96 rounded-xl" />
       ) : (
-        <div className="dashboard-settings-layout"><nav className="dashboard-section-nav" aria-label="Rule sections"><a href="#rule-order">Order status</a><a href="#rule-voice">Voice and language</a><a href="#rule-escalation">Escalation</a><a href="#rule-gate">Gate</a><a href="#rule-categories">Categories</a><a href="#rule-retrieval">Retrieval</a></nav><form id="rules-form" onSubmit={handleSave} className="space-y-6">
-          <Card id="rule-order"><CardHeader><CardTitle>Order status</CardTitle></CardHeader><CardContent className="space-y-4">
+        <div className="rules-layout"><nav className="rules-sidebar dashboard-section-nav" aria-label="Rule sections"><div className="rules-sidebar-intro"><h2>Rules</h2><p>Control how Triax understands and routes support requests.</p></div>{([{id:"gate",label:"Gate",icon:ShieldCheck},{id:"categories",label:"Categories",icon:Layers3},{id:"voice",label:"Voice and language",icon:AudioLines},{id:"escalation",label:"Escalation",icon:BellRing},{id:"order",label:"Order status",icon:PackageCheck},{id:"retrieval",label:"Advanced",icon:SlidersHorizontal}] as const).map(item => <button type="button" key={item.id} aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}><item.icon aria-hidden="true" />{item.label}</button>)}</nav><form id="rules-form" onSubmit={handleSave} className="rules-form space-y-6">
+          <Card id="rule-order" hidden={section !== "order"}><CardHeader><CardTitle>Order status</CardTitle></CardHeader><CardContent className="space-y-4">
             <label>Autonomy level <select value={draft.category_autonomy?.order_status ?? "shadow"} onChange={(e) => setEdits({...draft, category_autonomy: {...draft.category_autonomy, order_status: e.target.value as "shadow" | "suggest" | "auto"}})}><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option></select></label>
             {draft.categories.filter(category => category !== "order_status").map(category => <label key={category} className="block">{category.replaceAll("_", " ")} autonomy <select value={draft.category_autonomy?.[category] ?? "shadow"} onChange={(e) => setEdits({...draft, category_autonomy: {...draft.category_autonomy, [category]: e.target.value as "shadow" | "suggest" | "auto"}})}><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option></select></label>)}
             <label> Days after carrier estimate <Input type="number" min={0} max={30} value={draft.late_after_days ?? 3} onChange={(e) => setEdits({...draft, late_after_days: Number(e.target.value)})} /></label>
@@ -148,7 +153,7 @@ export default function AutomationPage() {
             <label>Billing connectors, comma separated <Input value={billingConnectors ?? (draft.intent_connector_map?.billing ?? []).join(", ")} onChange={(e) => setBillingConnectors(e.target.value)} /></label>
             <label>Early promotion confirmation <Input value={promotionConfirmation} onChange={(e) => setPromotionConfirmation(e.target.value)} placeholder="PROMOTE order_status TO auto" /></label>
           </CardContent></Card>
-          <Card id="rule-voice">
+          <Card id="rule-voice" hidden={section !== "voice"}>
             <CardHeader>
               <CardTitle>Language and brand voice</CardTitle>
               <CardDescription>Each enabled language needs a greeting, sign-off and required lines.</CardDescription>
@@ -198,7 +203,7 @@ export default function AutomationPage() {
                 return <fieldset key={lang} className="space-y-2 rounded border p-3"><legend>{lang} style</legend>
                   {(["greeting", "greeting_no_name", "sign_off", "sign_off_no_name"] as const).map((field) => (
                     <label key={field} className="block">{field.replaceAll("_", " ")}
-                      <Input required value={style[field]} onChange={(e) => setEdits({ ...draft, language_styles: { ...draft.language_styles, [lang]: { ...style, [field]: e.target.value } } })} />
+                      <Input required={section === "voice"} value={style[field]} onChange={(e) => setEdits({ ...draft, language_styles: { ...draft.language_styles, [lang]: { ...style, [field]: e.target.value } } })} />
                     </label>
                   ))}
                   <label className="block">Required lines, one per line
@@ -223,7 +228,7 @@ export default function AutomationPage() {
               </label>
             </CardContent>
           </Card>
-          <Card id="rule-escalation">
+          <Card id="rule-escalation" hidden={section !== "escalation"}>
             <CardHeader>
               <CardTitle>Inbound escalation</CardTitle>
               <CardDescription>Matching tickets require human review.</CardDescription>
@@ -243,7 +248,7 @@ export default function AutomationPage() {
               </Field>
             </CardContent>
           </Card>
-          <Card id="rule-gate">
+          <Card id="rule-gate" hidden={section !== "gate"}>
             <CardHeader>
               <CardTitle className="text-base">Auto-send safety threshold</CardTitle>
               <CardDescription>
@@ -268,7 +273,7 @@ export default function AutomationPage() {
             </CardContent>
           </Card>
 
-          <Card id="rule-categories">
+          <Card id="rule-categories" hidden={section !== "categories"}>
             <CardHeader>
               <CardTitle className="text-base">Always review these categories</CardTitle>
               <CardDescription>
@@ -276,8 +281,8 @@ export default function AutomationPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-              <div className="grid gap-3 sm:grid-cols-2">
-                {draft.categories.map(cat => <label key={cat} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.never_auto_send_categories.includes(cat)} onChange={() => toggleAlwaysReview(cat)} /><span className="capitalize">{cat.replaceAll("_", " ")}</span></label>)}
+              <div className="rules-category-grid">
+                {draft.categories.map(cat => <label key={cat} className="rules-category-option"><input type="checkbox" checked={draft.never_auto_send_categories.includes(cat)} onChange={() => toggleAlwaysReview(cat)} /><span className="capitalize">{cat.replaceAll("_", " ")}</span></label>)}
               </div>
 
               <div className="border-t pt-4">
@@ -318,7 +323,7 @@ export default function AutomationPage() {
             </CardContent>
           </Card>
 
-          <Card id="rule-retrieval">
+          <Card id="rule-retrieval" hidden={section !== "retrieval"}>
             <CardContent className="pt-2">
               <Accordion>
                 <AccordionItem value="advanced" className="border-0">
@@ -367,13 +372,10 @@ export default function AutomationPage() {
             </CardContent>
           </Card>
 
-          <Button type="submit" disabled={updateMutation.isPending} className="gap-2">
-            <Save className="size-4" aria-hidden="true" />
-            {updateMutation.isPending ? "Checking against eval set..." : "Validate & save"}
-          </Button>
-        </form></div>
+          <div className="rules-save-bar"><span>{isDirty ? "You have unsaved changes" : "Changes are checked against your eval set before saving."}</span><div>{isDirty && <Button variant="outline" type="button" onClick={() => { setEdits(null); setVipText(null); setKeywordText(null); setBannedText(null); setSampleText(null); setOrderConnectors(null); setBillingConnectors(null); setPromotionConfirmation(""); }}>Discard</Button>} <Button type="submit" disabled={updateMutation.isPending} className="gap-2"><Save className="size-4" aria-hidden="true" />{updateMutation.isPending ? "Checking..." : "Save changes"}</Button></div></div>
+        </form><aside className="rules-context dashboard-panel"><p className="rules-context-eyebrow">CURRENT SETTINGS</p><h2>{section === "categories" ? "Category overview" : section === "gate" ? "Safety threshold" : "Your rules"}</h2>{section === "categories" ? <><p>Categories configured for ticket triage.</p><div className="rules-context-stat">{draft.categories.length}<span> categories</span></div><p>{draft.never_auto_send_categories.length} always require review.</p><div className="rules-context-chart" style={{ height: 180, minWidth: 0, marginTop: 18 }} role="img" aria-label={`Category autonomy: ${autonomyCounts.map(item => `${item.count} ${item.mode}`).join(", ")}`}><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 240, height: 180 }}><BarChart data={autonomyCounts} margin={{ top: 12, right: 4, left: -25, bottom: 0 }}><XAxis dataKey="mode" tickLine={false} axisLine={false} fontSize={11} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} /><Tooltip /><Bar dataKey="count" name="Categories" radius={[5, 5, 0, 0]} isAnimationActive={false}>{autonomyCounts.map((item, index) => <Cell key={item.mode} fill={["var(--rules-chart-shadow)", "var(--rules-chart-suggest)", "var(--rules-chart-auto)"][index]} />)}</Bar></BarChart></ResponsiveContainer></div><p>Categories by configured autonomy mode.</p></> : section === "gate" ? <><p>Maximum cited distance before a reply is held for review.</p><div className="rules-context-stat">{draft.auto_send_max_distance.toFixed(2)}</div><p>Lower values hold more replies for review.</p></> : <p>Updates are validated against your evaluation set before they are saved.</p>}</aside></div>
       )}
-      {isDirty && <div className="dashboard-unsaved" role="status"><span>Unsaved changes</span><Button variant="ghost" type="button" onClick={() => { setEdits(null); setVipText(null); setKeywordText(null); setBannedText(null); setSampleText(null); setOrderConnectors(null); setBillingConnectors(null); setPromotionConfirmation(""); }}>Discard</Button><Button type="submit" form="rules-form" disabled={updateMutation.isPending}>Save</Button></div>}
+
     </div>
   );
 }
