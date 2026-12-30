@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Ticket } from "lucide-react";
 import { DataTable } from "@/components/dashboard/data-table";
@@ -9,7 +9,6 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { TicketStatusBadge, UrgencyBadge } from "@/components/dashboard/status-badge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTickets } from "@/lib/api/queries";
@@ -17,7 +16,6 @@ import type { TicketSummary } from "@/lib/api/types";
 import { formatRelativeTime } from "@/lib/format";
 
 export default function TicketsPage() {
-  const router = useRouter();
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const tickets = useTickets(100, statusFilter);
 
@@ -27,21 +25,19 @@ export default function TicketsPage() {
         accessorKey: "body",
         header: "Ticket",
         cell: ({ row }) => (
-          <p className="max-w-md truncate font-medium text-foreground">{row.original.body}</p>
+          <Link href={`/dashboard/tickets/${encodeURIComponent(row.original.id)}`} className="block max-w-md truncate text-foreground hover:underline">{row.original.subject || row.original.body}</Link>
         ),
       },
       {
         accessorKey: "category",
         header: "Category",
         cell: ({ row }) => (
-          <Badge variant="outline" className="capitalize">
-            {row.original.category}
-          </Badge>
+          <span className="capitalize text-muted-foreground">{row.original.category}</span>
         ),
       },
       {
         accessorKey: "urgency",
-        header: "Urgency",
+        header: "Priority",
         cell: ({ row }) => <UrgencyBadge urgency={row.original.urgency} />,
       },
       {
@@ -51,7 +47,7 @@ export default function TicketsPage() {
       },
       {
         accessorKey: "source",
-        header: "Channel",
+        header: "Source",
         cell: ({ row }) => (
           <span className="text-xs capitalize text-muted-foreground">
             {row.original.source || "api"}
@@ -62,7 +58,7 @@ export default function TicketsPage() {
         accessorKey: "created_at",
         header: "Created",
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span title={new Date(row.original.created_at).toLocaleString()} className="text-xs text-muted-foreground tabular-nums">
             {formatRelativeTime(row.original.created_at)}
           </span>
         ),
@@ -128,7 +124,6 @@ export default function TicketsPage() {
           data={tickets.data.tickets}
           searchPlaceholder="Filter tickets..."
           caption="Customer support tickets"
-          onRowClick={(row) => router.push(`/dashboard/tickets/${row.id}`)}
         />
       )}
     </div>

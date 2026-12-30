@@ -9,6 +9,7 @@ import { useMe, useReviewQueue } from "@/lib/api/queries";
 import { authClient } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { CommandMenu } from "./command-menu";
 import PlaygroundPage from "@/app/dashboard/playground/page";
@@ -35,11 +36,31 @@ function ThemeControl() {
 }
 export function Topbar({ userEmail }: { userEmail?: string | null }) {
   const pathname = usePathname(); const router = useRouter();
+  const [helpOpen, setHelpOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false); const [menuOpen, setMenuOpen] = useState(false); const [testOpen, setTestOpen] = useState(false);
   const { data: me } = useMe(); const { data: queue } = useReviewQueue();
   const active = nav.find(item => item.paths.some(path => matches(pathname, path)));
   const section = pathname.startsWith("/dashboard/settings") ? "Settings" : active?.label;
   const subs = section && section in subnav ? subnav[section as keyof typeof subnav] : [];
+  useEffect(() => {
+    const match = pathname.match(/^\/dashboard\/tickets\/([^/]+)$/);
+    if (!match || !me?.tenant_id) return;
+    const key = `triax-recent-tickets:${me.tenant_id}`;
+    const id = match[1];
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || "[]");
+      const previous = Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string") : [];
+      localStorage.setItem(key, JSON.stringify([id, ...previous.filter(item => item !== id)].slice(0, 5)));
+    } catch { localStorage.removeItem(key); }
+  }, [pathname, me?.tenant_id]);
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.altKey && !target?.closest("input, textarea, select, [contenteditable=true]")) { event.preventDefault(); setHelpOpen(true); }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const navRef = useRef<HTMLElement>(null); const indicator = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const element = navRef.current; const bar = indicator.current; if (!element || !bar) return;
@@ -64,6 +85,7 @@ export function Topbar({ userEmail }: { userEmail?: string | null }) {
     {subs.length > 0 && <nav className="dashboard-subnav" aria-label={`${section} sections`}>{subs.map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined}>{item.label}</Link>)}</nav>}
     <Sheet open={menuOpen} onOpenChange={setMenuOpen}><SheetContent className="overflow-y-auto"><SheetHeader><SheetTitle>Navigation</SheetTitle></SheetHeader><nav className="dashboard-mobile-links" aria-label="Mobile dashboard">{nav.map(item => <div key={item.href}><Link href={item.href} onClick={() => setMenuOpen(false)}>{item.label}</Link>{(item.label in subnav) && subnav[item.label as keyof typeof subnav].map(sub => <Link className="dashboard-mobile-sub" key={sub.href} href={sub.href} onClick={() => setMenuOpen(false)}>{sub.label}</Link>)}</div>)}</nav><div className="flex items-center gap-3 px-4 pb-6"><Button onClick={() => {setMenuOpen(false); setTestOpen(true);}}>Test a ticket</Button><ThemeControl /></div></SheetContent></Sheet>
     <Sheet open={testOpen} onOpenChange={setTestOpen}><SheetContent className="dashboard-playground-sheet overflow-y-auto"><SheetHeader><SheetTitle>Test a ticket</SheetTitle></SheetHeader><div className="px-4 pb-6"><PlaygroundPage embedded /></div></SheetContent></Sheet>
+    <Dialog open={helpOpen} onOpenChange={setHelpOpen}><DialogContent><DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>Move around the dashboard without changing a decision.</DialogDescription></DialogHeader><dl className="grid grid-cols-2 gap-3 text-sm"><dt>Search or jump</dt><dd>Ctrl or Cmd + K</dd><dt>Focus list search</dt><dd>/</dd><dt>Move through Review</dt><dd>J or K</dd><dt>Open a focused link</dt><dd>Enter</dd><dt>Close a dialog</dt><dd>Esc</dd><dt>Show shortcuts</dt><dd>?</dd></dl></DialogContent></Dialog>
     <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} onTest={() => {setCmdOpen(false); setTestOpen(true);}} />
   </>;
 }

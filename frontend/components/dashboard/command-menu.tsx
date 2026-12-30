@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useMe, useReviewQueue } from "@/lib/api/queries";
 import { useRouter } from "next/navigation";
 import {
   CommandDialog,
@@ -37,6 +38,19 @@ export function CommandMenu({
   onTest?: () => void;
 }) {
   const router = useRouter();
+  const queue = useReviewQueue();
+  const { data: me } = useMe();
+  const [recent, setRecent] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!open || !me?.tenant_id) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(`triax-recent-tickets:${me.tenant_id}`) || "[]");
+      // Refresh the recent list when the palette opens.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRecent(Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string").slice(0, 5) : []);
+    } catch { setRecent([]); }
+  }, [open, me?.tenant_id]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -60,8 +74,8 @@ export function CommandMenu({
       <CommandInput placeholder="Jump to a page..." />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
-        <CommandGroup heading="Pages">
-          {COMMANDS.map((cmd) => {
+        <CommandGroup heading="Go to">
+          {COMMANDS.filter(cmd => cmd.href !== "/dashboard/playground").map((cmd) => {
             return (
               <CommandItem key={cmd.href} onSelect={() => go(cmd.href)}>
                 <span>{cmd.label}</span>
@@ -69,6 +83,12 @@ export function CommandMenu({
             );
           })}
         </CommandGroup>
+        <CommandGroup heading="Actions">
+          <CommandItem onSelect={() => go("/dashboard/playground")}>Test a ticket</CommandItem>
+          <CommandItem onSelect={() => go("/dashboard/knowledge")}>Upload document</CommandItem>
+          {queue.data?.items.length ? <CommandItem onSelect={() => { const oldest = [...queue.data.items].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))[0]; go(`/dashboard/review?ticket=${encodeURIComponent(oldest.ticket_id)}`); }}>Open oldest waiting reply</CommandItem> : null}
+        </CommandGroup>
+        {recent.length > 0 && <CommandGroup heading="Recent tickets">{recent.map(id => <CommandItem key={id} onSelect={() => go(`/dashboard/tickets/${encodeURIComponent(id)}`)}>{id}</CommandItem>)}</CommandGroup>}
       </CommandList>
     </CommandDialog>
   );

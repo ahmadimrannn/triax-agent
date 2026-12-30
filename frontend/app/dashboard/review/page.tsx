@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
-  Clock,
   HelpCircle,
   Inbox,
   Keyboard,
@@ -41,19 +40,25 @@ import {
   canApproveIssue,
   canSubmitReject,
   formatDecisionProgress,
-  sortReviewTickets,
 } from "@/lib/review-utils";
 import { cn } from "@/lib/utils";
 
 export default function ReviewQueuePage() {
+  const searchParams = useSearchParams();
   const queue = useReviewQueue();
   const decideMutation = useDecideReview();
 
   const sortedTickets = useMemo(
-    () => sortReviewTickets(queue.data?.items ?? []),
+    () => [...(queue.data?.items ?? [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)),
     [queue.data?.items]
   );
 
+  const [search, setSearch] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const filteredTickets = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return query ? sortedTickets.filter(ticket => [ticket.ticket_body, ticket.subject, ticket.sender, ticket.ticket_source, ...ticket.issues.map(issue => issue.category)].some(value => value?.toLowerCase().includes(query))) : sortedTickets;
+  }, [search, sortedTickets]);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [activeIssueId, setActiveIssueId] = useState<string>("0");
@@ -68,12 +73,13 @@ export default function ReviewQueuePage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const ticketParam = new URLSearchParams(window.location.search).get("ticket");
+    const ticketParam = searchParams.get("ticket");
     if (ticketParam) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time deep-link selection from the Slack "Open in dashboard" button
       setSelectedTicketId(ticketParam);
+      setMobileShowDetail(true);
     }
-  }, []);
+  }, [searchParams]);
 
   const selected: ReviewQueueTicket | null = useMemo(() => {
     if (!sortedTickets.length) return null;
@@ -90,6 +96,7 @@ export default function ReviewQueuePage() {
 
   const handleSelectTicket = useCallback((ticketId: string) => {
     setSelectedTicketId(ticketId);
+    window.history.replaceState(window.history.state, "", `/dashboard/review?ticket=${encodeURIComponent(ticketId)}`);
     setActiveIssueId("0");
     setEditingIssueId(null);
     setHighlightedChunkId(null);
@@ -170,9 +177,16 @@ export default function ReviewQueuePage() {
       if (tag === "input" || tag === "textarea" || target?.isContentEditable) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (e.key === "?") {
-        e.preventDefault();
-        setShortcutsOpen((v) => !v);
+      if (!selectedTicketId && !mobileShowDetail) {
+        if (e.key === "/") { e.preventDefault(); searchRef.current?.focus(); return; }
+        if (e.key.toLowerCase() === "j" || e.key.toLowerCase() === "k") {
+          const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-review-link]"));
+          if (!links.length) return;
+          e.preventDefault();
+          const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+          const next = e.key.toLowerCase() === "j" ? Math.min(index + 1, links.length - 1) : Math.max(index - 1, 0);
+          links[next]?.focus();
+        }
         return;
       }
       if (!selected || !selected.issues.length) return;
@@ -192,13 +206,13 @@ export default function ReviewQueuePage() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, activeIssue]);
+  }, [selected, activeIssue, selectedTicketId, mobileShowDetail]);
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Review Queue"
-        description="Decide every issue on a ticket. Nothing is sent until all issues are decided."
+        title="Review"
+        description={sortedTickets.length ? `${sortedTickets.length.toLocaleString()} waiting. Oldest ${formatRelativeTime(sortedTickets[0].created_at)}.` : "Nothing is waiting for review."}
         actions={
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="tabular-nums">
@@ -217,6 +231,7 @@ export default function ReviewQueuePage() {
         }
       />
 
+      {selectedTicketId && <div className="flex flex-wrap items-center gap-3"><Button variant="ghost" onClick={() => { setSelectedTicketId(null); setMobileShowDetail(false); window.history.replaceState(null, "", "/dashboard/review"); }}>Back to Review</Button><span className="font-mono text-xs text-muted-foreground">{selectedTicketId}</span><Button variant="ghost" disabled={sortedTickets.findIndex(item => item.ticket_id === selectedTicketId) <= 0} onClick={() => { const index = sortedTickets.findIndex(item => item.ticket_id === selectedTicketId); if (index > 0) handleSelectTicket(sortedTickets[index - 1].ticket_id); }}>Previous</Button><Button variant="ghost" disabled={sortedTickets.findIndex(item => item.ticket_id === selectedTicketId) >= sortedTickets.length - 1} onClick={() => { const index = sortedTickets.findIndex(item => item.ticket_id === selectedTicketId); if (index >= 0 && index < sortedTickets.length - 1) handleSelectTicket(sortedTickets[index + 1].ticket_id); }}>Next</Button></div>}
       {queue.isError && (
         <ErrorState message={queue.error.message} onRetry={() => queue.refetch()} />
       )}
@@ -229,92 +244,26 @@ export default function ReviewQueuePage() {
       ) : sortedTickets.length === 0 ? (
         <EmptyState
           icon={Inbox}
-          title="Inbox zero"
-          description="Nothing is waiting for human review right now."
+          title="Nothing is waiting"
+          description="The review queue is clear."
         />
+      ) : !selectedTicketId && !mobileShowDetail ? (
+        <section className="dashboard-panel" aria-label="Waiting replies">
+          <label className="sr-only" htmlFor="review-search">Search waiting replies</label><input ref={searchRef} id="review-search" className="mb-4 w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Search waiting replies" value={search} onChange={event => setSearch(event.target.value)} />
+          {filteredTickets.length === 0 && <p className="py-4 text-sm text-muted-foreground">No replies match this search.</p>}
+          <div className="overflow-x-auto"><table className="dashboard-overview-table"><thead><tr><th>Ticket</th><th>Issues</th><th>Category</th><th>Priority</th><th>Why held</th><th>Source</th><th>Waiting</th></tr></thead><tbody>
+            {filteredTickets.map(ticket => <tr key={ticket.ticket_id}>
+              <td><a data-review-link href={`/dashboard/review?ticket=${encodeURIComponent(ticket.ticket_id)}`} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); handleSelectTicket(ticket.ticket_id); } }} className="block hover:underline"><span className="block">{ticket.sender || ticket.subject || "Ticket"}</span><span className="block truncate text-muted-foreground">{ticket.subject || ticket.ticket_body}</span></a></td>
+              <td>{ticket.decided_count} of {ticket.total_issues} decided</td><td className="capitalize">{ticket.issues[0]?.category || "Unknown"}</td><td>{ticket.issues[0] && <UrgencyBadge urgency={ticket.issues[0].urgency} />}</td><td>{ticket.gate_reasons?.[0]?.replaceAll("_", " ") || ticket.connector_hold_reason || "Review required"}</td><td>{ticket.ticket_source || "Unknown"}</td><td title={new Date(ticket.created_at).toLocaleString()}>{formatRelativeTime(ticket.created_at)}</td>
+            </tr>)}
+          </tbody></table></div>
+        </section>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:h-[calc(100vh-11rem)] lg:min-h-96">
-          {/* Left: Ticket List */}
-          <div
-            className={cn(
-              "rounded-xl border bg-card lg:col-span-3 lg:flex lg:flex-col lg:min-h-0",
-              mobileShowDetail ? "hidden lg:flex" : "block"
-            )}
-          >
-            <ScrollArea className="h-full max-h-96 lg:max-h-none lg:flex-1">
-              <div className="divide-y p-2">
-                {sortedTickets.map((ticket) => {
-                  const isSelected = selected?.ticket_id === ticket.ticket_id;
-                  const topIssue = ticket.issues[0];
-                  return (
-                    <button
-                      key={ticket.ticket_id}
-                      type="button"
-                      onClick={() => handleSelectTicket(ticket.ticket_id)}
-                      className={cn(
-                        "w-full rounded-lg p-3 text-left transition-colors",
-                        isSelected ? "bg-primary/10 ring-1 ring-primary/40" : "hover:bg-muted/60"
-                      )}
-                    >
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {topIssue && <UrgencyBadge urgency={topIssue.urgency} />}
-                          <Badge variant="outline" className="tabular-nums">
-                            {ticket.decided_count}/{ticket.total_issues} decided
-                          </Badge>
-                        </div>
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 text-xs tabular-nums",
-                            ticket.sla_breached
-                              ? "font-medium text-status-warning"
-                              : "text-muted-foreground"
-                          )}
-                        >
-                          <Clock className="size-3" aria-hidden="true" />
-                          {formatRelativeTime(ticket.created_at)}
-                        </span>
-                      </div>
-                      {ticket.subject && (
-                        <p className="truncate text-xs font-medium text-foreground">{ticket.subject}</p>
-                      )}
-                      <p className="line-clamp-2 text-sm text-foreground">{ticket.ticket_body}</p>
-                      {ticket.sender && (
-                        <p className="mt-1 truncate text-xs text-muted-foreground">{ticket.sender}</p>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </ScrollArea>
-          </div>
-
-          {/* Center: Ticket + Per-Issue Breakdown + Final Message Preview */}
-          <div
-            className={cn(
-              "rounded-xl border bg-card lg:col-span-6 lg:flex lg:flex-col lg:min-h-0",
-              mobileShowDetail ? "block" : "hidden lg:flex"
-            )}
-          >
-            {selected && (
-              <>
-                <div className="flex items-center justify-between border-b px-4 py-2.5 lg:hidden">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setMobileShowDetail(false)}
-                    className="gap-1.5"
-                  >
-                    <ArrowLeft className="size-4" aria-hidden="true" />
-                    Back to queue
-                  </Button>
-                  <Badge variant="outline" className="tabular-nums">
-                    {selected.decided_count}/{selected.total_issues} decided
-                  </Badge>
-                </div>
-
-                <ScrollArea className="lg:flex-1 p-4">
-                  <div className="space-y-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:min-h-96">
+          {/* Customer message and facts */}
+          <div className={cn("rounded-xl border bg-card lg:col-span-3 lg:flex lg:flex-col lg:min-h-0", mobileShowDetail ? "block" : "hidden lg:flex")}>
+            <ScrollArea className="h-full p-4">{selected && <div className="space-y-4">
+              <h2 className="text-base">Customer message</h2>
                     {/* Customer message + sender/subject */}
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -357,6 +306,34 @@ export default function ReviewQueuePage() {
                       />
                     </div>
 
+            </div>}</ScrollArea>
+          </div>
+
+          {/* Center: Ticket + Per-Issue Breakdown + Final Message Preview */}
+          <div
+            className={cn(
+              "rounded-xl border bg-card lg:col-span-6 lg:flex lg:flex-col lg:min-h-0",
+              mobileShowDetail ? "block" : "hidden lg:flex"
+            )}
+          >
+            {selected && (
+              <>
+                <div className="flex items-center justify-between border-b px-4 py-2.5 lg:hidden">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => { setSelectedTicketId(null); setMobileShowDetail(false); window.history.replaceState(window.history.state, "", "/dashboard/review"); }}
+                    className="gap-1.5"
+                  >
+                    Back to queue
+                  </Button>
+                  <Badge variant="outline" className="tabular-nums">
+                    {selected.decided_count}/{selected.total_issues} decided
+                  </Badge>
+                </div>
+
+                <ScrollArea className="lg:flex-1 p-4">
+                  <div className="space-y-5">
                     {/* Per-issue cards */}
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
@@ -443,7 +420,7 @@ export default function ReviewQueuePage() {
                               {issue.status === "failed" && (
                                 <div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
                                   <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                                  Draft failed — write a reply via Edit or reject this issue.
+                                  Draft failed - write a reply via Edit or reject this issue.
                                 </div>
                               )}
 
@@ -605,7 +582,7 @@ export default function ReviewQueuePage() {
                           </span>
                         ) : (
                           <span className="italic text-muted-foreground">
-                            All decided issues are rejected — nothing will be sent; ticket moves to Needs human reply.
+                            All decided issues are rejected - nothing will be sent; ticket moves to Needs human reply.
                           </span>
                         )}
                       </CardContent>
@@ -625,7 +602,7 @@ export default function ReviewQueuePage() {
           >
             <div className="border-b px-4 py-3">
               <h2 className="text-sm font-medium text-foreground">
-                Sources — Issue {activeIssue ? Number(activeIssue.issue_id) + 1 : 1} (
+                Sources - Issue {activeIssue ? Number(activeIssue.issue_id) + 1 : 1} (
                 {activeIssue?.retrieved_chunks?.length ?? 0})
               </h2>
               <p className="text-xs text-muted-foreground">
@@ -669,7 +646,7 @@ export default function ReviewQueuePage() {
                                 Section #{chunk.chunk_index !== null && chunk.chunk_index !== undefined ? chunk.chunk_index + 1 : idx + 1}
                               </span>
                               <span>
-                                dist {typeof chunk.distance === "number" ? chunk.distance.toFixed(3) : "—"} / {selected?.threshold?.toFixed(2) ?? "0.50"}
+                                dist {typeof chunk.distance === "number" ? chunk.distance.toFixed(3) : "-"} / {selected?.threshold?.toFixed(2) ?? "0.50"}
                               </span>
                             </div>
                           </CardHeader>

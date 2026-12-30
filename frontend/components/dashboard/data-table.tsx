@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -10,6 +10,7 @@ import {
   useReactTable,
   type ColumnDef,
   type SortingState,
+  type PaginationState,
 } from "@tanstack/react-table";
 import { Search } from "lucide-react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -42,20 +43,55 @@ export function DataTable<TData, TValue>({
   pageSize = 25,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize });
+  const [urlReady, setUrlReady] = useState(false);
   const [globalFilter, setGlobalFilter] = useState("");
-  const [density, setDensity] = useState(() => typeof window !== "undefined" && localStorage.getItem("triax-table-density") === "compact" ? "compact" : "comfortable");
+  const [density, setDensity] = useState("comfortable");
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const page = Number(params.get("page"));
+    const sort = params.get("sort");
+    // Initialize table state from the URL after hydration.
+    if (Number.isInteger(page) && page > 0) setPagination(current => ({ ...current, pageIndex: page - 1 }));
+    if (sort && /^[a-zA-Z0-9_]+$/.test(sort)) setSorting([{ id: sort, desc: params.get("dir") === "desc" }]);
+    setUrlReady(true);
+    const saved = localStorage.getItem("triax-table-density");
+    if (saved === "compact") {
+      // Restore the preference after hydration.
+        setDensity(saved);
+    }
+    function handleKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !target?.closest("input, textarea, select, [contenteditable=true]")) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
+
+  useEffect(() => {
+    if (!urlReady) return;
+    const params = new URLSearchParams(window.location.search);
+    if (pagination.pageIndex > 0) params.set("page", String(pagination.pageIndex + 1)); else params.delete("page");
+    if (sorting[0]) { params.set("sort", sorting[0].id); params.set("dir", sorting[0].desc ? "desc" : "asc"); } else { params.delete("sort"); params.delete("dir"); }
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [urlReady, pagination.pageIndex, sorting]);
 
   const table = useReactTable({
     data,
     columns,
-    state: { sorting, globalFilter },
+    state: { sorting, globalFilter, pagination },
     onSortingChange: setSorting,
+    onPaginationChange: setPagination,
     onGlobalFilterChange: setGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
-    initialState: { pagination: { pageSize } },
   });
 
   return (
@@ -67,6 +103,7 @@ export function DataTable<TData, TValue>({
             aria-hidden="true"
           />
           <Input
+            ref={searchRef}
             value={globalFilter ?? ""}
             onChange={(e) => setGlobalFilter(e.target.value)}
             placeholder={searchPlaceholder}
@@ -117,7 +154,7 @@ export function DataTable<TData, TValue>({
                   className={onRowClick ? "cursor-pointer hover:bg-muted/50" : undefined}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell key={cell.id} data-label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : cell.column.id}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}
@@ -135,7 +172,8 @@ export function DataTable<TData, TValue>({
       </div>
 
       {(
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <label className="text-xs text-muted-foreground">Rows per page <select className="ml-2 rounded-md border bg-card p-1" value={table.getState().pagination.pageSize} onChange={event => table.setPageSize(Number(event.target.value))}>{[25, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}</select></label>
           <span className="text-xs text-muted-foreground tabular-nums">
             Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
           </span>
