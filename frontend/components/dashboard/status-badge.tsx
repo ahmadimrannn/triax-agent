@@ -9,7 +9,7 @@ export function GroundingBadge({ status }: { status: string | null | undefined }
 }
 export function TicketStatusBadge({ status }: { status: string }) {
   const value = status.toLowerCase();
-  const kind = ["sent", "auto_sent", "resolved", "approved"].includes(value) ? "sent" : ["failed", "rejected", "error"].includes(value) ? "failed" : ["human_review", "pending", "held", "drafted"].includes(value) ? "held" : ["needs_human_reply"].includes(value) ? "human" : "draft";
+  const kind = ["sent", "auto_sent", "resolved", "approved", "connected", "active", "passed"].includes(value) ? "sent" : ["failed", "send_failed", "rejected", "error", "needs attention"].includes(value) ? "failed" : ["human_review", "pending", "held", "held_connector"].includes(value) ? "held" : ["needs_human_reply", "partially_resolved"].includes(value) ? "human" : "draft";
   const label = value === "human_review" ? "Needs review" : status.replaceAll("_", " ");
   return <span className="dashboard-status"><span aria-hidden="true" className={cn("dashboard-status-dot", `dashboard-status-${kind}`)} />{label}</span>;
 }

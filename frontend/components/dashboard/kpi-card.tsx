@@ -19,14 +19,12 @@ export function KpiCard({
   numeric = false,
   suffix,
   helper,
-  icon: Icon,
   loading = false,
 }: KpiCardProps) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-xs font-medium text-muted-foreground">{label}</CardTitle>
-        <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -36,7 +34,7 @@ export function KpiCard({
           </div>
         ) : (
           <>
-            <div className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+            <div className="text-4xl font-normal tracking-tight text-foreground tabular-nums">
               {numeric && typeof value === "number" ? <NumberTicker value={value} /> : value}
               {suffix && (
                 <span className="ml-1.5 text-xs font-normal text-muted-foreground">{suffix}</span>
