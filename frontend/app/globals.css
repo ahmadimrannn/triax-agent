@@ -339,8 +339,7 @@ body:has(.dashboard-shell), .dashboard-shell {
 @media (min-width: 1280px) { .dashboard-review-workspace { grid-template-columns: 28% 44% 28%; } .dashboard-review-workspace > div { grid-column: auto; display: flex; } .dashboard-review-workspace > div + div { border-top: 0; border-left: 1px solid var(--border); } }
 
 /* White page canvases and the compact, centered dashboard navigation. */
-body:has(.dashboard-shell), .dashboard-shell,
-.dark body:has(.dashboard-shell), .dark .dashboard-shell {
+body:has(.dashboard-shell), .dashboard-shell {
   --background: #ffffff; --foreground: #0a0a0a; --card: #ffffff; --card-foreground: #0a0a0a;
   --popover: #ffffff; --popover-foreground: #0a0a0a; --primary: #0a0a0a; --primary-foreground: #ffffff;
   --secondary: #f5f5f4; --secondary-foreground: #0a0a0a; --muted: #f1f2f3; --muted-foreground: #57534e;
@@ -719,3 +718,21 @@ body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
 .dashboard-overview-table, .dashboard-data-table td { font-size:.875rem; }
 .dashboard-overview-table th, .dashboard-data-table th { font-size:.75rem; letter-spacing:.01em; }
 .dashboard-overview-table td, .dashboard-data-table td { line-height:1.45; }
+
+/* Dark dashboard uses neutral translucent glass; light mode remains pure white. */
+.dark body:has(.dashboard-shell), .dark .dashboard-shell {
+  --background:#101112; --foreground:#f1f1f1; --card:#191a1c; --card-foreground:#f1f1f1;
+  --popover:#222326; --popover-foreground:#f1f1f1; --primary:#f1f1f1; --primary-foreground:#111214;
+  --secondary:#262729; --secondary-foreground:#f1f1f1; --muted:#292a2d; --muted-foreground:#b6b6b8;
+  --accent:#303135; --accent-foreground:#f1f1f1; --border:#3a3b3f; --input:#4b4c50; --ring:#dedee0;
+  --status-success:#66d194; --status-warning:#f4bd63; --destructive:#f48e98;
+  --brand-primary:#aaa3ff; --brand-accent:#73d7dd;
+  --glass-surface:rgba(27,28,30,.98); --glass-blur-surface:rgba(27,28,30,.84);
+  --glass-border:rgba(255,255,255,.13); --glass-shadow:0 8px 28px rgba(0,0,0,.28);
+  --status-held-bg:#49351a; --status-held-text:#ffda9a; --status-sent-bg:#173b2b; --status-sent-text:#a0e7ba;
+  --status-failed-bg:#4a2228; --status-failed-text:#ffb8be; --status-human-bg:#49351a; --status-human-text:#ffda9a;
+  --status-draft-bg:#33353b; --status-draft-text:#d4d5d9;
+}
+.dark .dashboard-shell .app-select-trigger { background:rgba(255,255,255,.04); }
+.dark .dashboard-shell .review-expanded, .dark .dashboard-shell .channels-table th { background:rgba(255,255,255,.035); }
+@media (hover:hover) { .dark .dashboard-shell .dashboard-panel:hover, .dark .dashboard-shell [data-slot="card"]:hover { border-color:rgba(255,255,255,.23); box-shadow:0 10px 30px rgba(0,0,0,.32); } }
