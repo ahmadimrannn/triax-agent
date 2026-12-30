@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   HelpCircle,
@@ -50,6 +50,8 @@ export default function ReviewQueuePage() {
   );
 
   const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const toggleExpanded = useCallback((id: string) => setExpanded(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]), []);
   const searchRef = useRef<HTMLInputElement>(null);
   const filteredTickets = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -186,6 +188,7 @@ export default function ReviewQueuePage() {
 
       if (!selectedTicketId && !mobileShowDetail) {
         if (e.key === "/") { e.preventDefault(); searchRef.current?.focus(); return; }
+        if (e.key.toLowerCase() === "e") { const id = target?.closest("[data-ticket-id]")?.getAttribute("data-ticket-id"); if (id) { e.preventDefault(); toggleExpanded(id); } return; }
         if (e.key.toLowerCase() === "j" || e.key.toLowerCase() === "k") {
           const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-review-link]"));
           if (!links.length) return;
@@ -213,7 +216,7 @@ export default function ReviewQueuePage() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, activeIssue, selectedTicketId, mobileShowDetail]);
+  }, [selected, activeIssue, selectedTicketId, mobileShowDetail, toggleExpanded]);
 
   return (
     <div className="space-y-4">
@@ -259,10 +262,10 @@ export default function ReviewQueuePage() {
           <label className="sr-only" htmlFor="review-search">Search waiting replies</label><input ref={searchRef} id="review-search" className="mb-4 w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Search waiting replies" value={search} onChange={event => setSearch(event.target.value)} />
           {filteredTickets.length === 0 && <p className="py-4 text-sm text-muted-foreground">No replies match this search.</p>}
           <div className="overflow-x-auto"><table className="dashboard-overview-table dashboard-review-table"><thead><tr><th>Ticket</th><th>Issues</th><th>Category</th><th>Priority</th><th>Why held</th><th>Source</th><th>Waiting</th></tr></thead><tbody>
-            {filteredTickets.map(ticket => <tr key={ticket.ticket_id}>
-              <td data-label="Ticket"><a data-review-link href={`/dashboard/review?ticket=${encodeURIComponent(ticket.ticket_id)}`} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); handleSelectTicket(ticket.ticket_id); } }} className="block hover:underline"><span className="block">{ticket.sender || ticket.subject || "Ticket"}</span><span className="block truncate text-muted-foreground">{ticket.subject || ticket.ticket_body}</span></a></td>
+            {filteredTickets.map(ticket => <Fragment key={ticket.ticket_id}><tr data-ticket-id={ticket.ticket_id}>
+              <td data-label="Ticket"><button type="button" aria-expanded={expanded.includes(ticket.ticket_id)} aria-label={`Show details for ${ticket.subject || ticket.sender || "ticket"}`} onClick={() => toggleExpanded(ticket.ticket_id)} className="mr-2">{expanded.includes(ticket.ticket_id) ? "−" : "+"}</button><a data-review-link href={`/dashboard/review?ticket=${encodeURIComponent(ticket.ticket_id)}`} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); handleSelectTicket(ticket.ticket_id); } }} className="block hover:underline"><span className="block">{ticket.sender || ticket.subject || "Ticket"}</span><span className="block truncate text-muted-foreground">{ticket.subject || ticket.ticket_body}</span></a></td>
               <td data-label="Issues">{ticket.decided_count} of {ticket.total_issues} decided</td><td data-label="Category" className="capitalize">{ticket.issues[0]?.category || "Unknown"}</td><td data-label="Priority">{ticket.issues[0] && <UrgencyBadge urgency={ticket.issues[0].urgency} />}</td><td data-label="Why held">{ticket.gate_reasons?.[0] ? humanizeHoldReason(ticket.gate_reasons[0]) : ticket.connector_hold_reason || "Review required"}</td><td data-label="Source">{ticket.ticket_source || "Unknown"}</td><td data-label="Waiting" title={new Date(ticket.created_at).toLocaleString()}><span className={cn("dashboard-status", ageMinutes(ticket.created_at) > 3 * 24 * 60 && "font-medium text-foreground")}><span className="dashboard-status-dot dashboard-status-held" aria-hidden="true" />{formatWaitingAge(ticket.created_at)}</span></td>
-            </tr>)}
+            </tr>{expanded.includes(ticket.ticket_id) && <tr><td colSpan={7}><div className="dashboard-callout space-y-2"><p>Why this was held</p>{ticket.gate_reasons?.length ? <ul>{ticket.gate_reasons.map(reason => <li key={reason}>{humanizeHoldReason(reason)} <code className="text-xs text-muted-foreground">{reason}</code></li>)}</ul> : <p>{ticket.connector_hold_reason || "Review required"}</p>}{ticket.issues[0]?.draft_text && <p className="line-clamp-2 whitespace-pre-wrap">{ticket.issues[0].draft_text}</p>}<Button type="button" variant="outline" size="sm" onClick={() => handleSelectTicket(ticket.ticket_id)}>Review</Button></div></td></tr>}</Fragment>)}
           </tbody></table></div>
         </section>
       ) : (

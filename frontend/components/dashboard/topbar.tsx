@@ -32,7 +32,12 @@ const subnav = {
 function matches(path: string, base: string) { return path === base || (base !== "/dashboard" && path.startsWith(base + "/")); }
 function ThemeControl() {
   const { resolvedTheme, setTheme } = useTheme();
-  return <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>{resolvedTheme === "dark" ? <Sun /> : <Moon />}</Button>;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { /* Theme is known after hydration. */
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
+  return <Button variant="ghost" size="icon" aria-label="Toggle theme" disabled={!mounted} onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>{mounted && resolvedTheme === "dark" ? <Sun /> : <Moon />}</Button>;
 }
 export function Topbar({ userEmail }: { userEmail?: string | null }) {
   const pathname = usePathname(); const router = useRouter(); const { resolvedTheme, setTheme } = useTheme();
@@ -75,7 +80,7 @@ export function Topbar({ userEmail }: { userEmail?: string | null }) {
         <DropdownMenu><DropdownMenuTrigger className="dashboard-workspace">{me?.tenant_name || "Workspace"}</DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuItem onClick={() => { if (me?.tenant_id) void navigator.clipboard.writeText(me.tenant_id); }}>Copy workspace ID</DropdownMenuItem><DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>Settings</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
         <nav ref={navRef} className="dashboard-nav" aria-label="Dashboard" onMouseLeave={() => { if (hoverIndicator.current) hoverIndicator.current.style.opacity = "0"; }}>
           <span ref={hoverIndicator} className="dashboard-nav-hover" />
-          {nav.map(item => <Link key={item.href} href={item.href} onMouseEnter={event => { const el = event.currentTarget; if (hoverIndicator.current) { hoverIndicator.current.style.transform = `translateX(${el.offsetLeft}px) scaleX(${el.offsetWidth})`; hoverIndicator.current.style.opacity = "1"; } }} aria-current={active?.label === item.label ? "page" : undefined}>{item.label}{item.label === "Review" && queue?.items?.length ? <span className="dashboard-count"> {queue.items.length > 99 ? "99+" : queue.items.length}</span> : null}</Link>)}<span ref={indicator} className="dashboard-nav-indicator" />
+          {nav.map(item => <Link key={item.href} href={item.href} onMouseEnter={event => { const el = event.currentTarget; if (hoverIndicator.current) { hoverIndicator.current.style.transform = `translateX(${el.offsetLeft}px) scaleX(${el.offsetWidth})`; hoverIndicator.current.style.opacity = "1"; } }} aria-current={active?.label === item.label ? "page" : undefined}>{item.label}{item.label === "Review" && queue?.items?.length ? <span className="dashboard-count" aria-live="polite"> {queue.items.length > 99 ? "99+" : queue.items.length}</span> : null}</Link>)}<span ref={indicator} className="dashboard-nav-indicator" />
         </nav>
         <div className="dashboard-header-actions"><Button variant="outline" onClick={() => setCmdOpen(true)} className="dashboard-search"><Search aria-hidden="true" /><span>Search or jump to</span><kbd>Ctrl K</kbd></Button><Button onClick={() => setTestOpen(true)} className="dashboard-test">Test a ticket</Button><div className="dashboard-theme"><ThemeControl /></div>
           <DropdownMenu><DropdownMenuTrigger className="dashboard-avatar" aria-label="Account menu">{name.slice(0,2).toUpperCase()}</DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel><div>{name}</div><div className="font-normal text-muted-foreground">{email}</div></DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>Settings</DropdownMenuItem><DropdownMenuItem onClick={() => router.push("/dashboard/settings/account")}>Account</DropdownMenuItem><DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>Theme</DropdownMenuItem><DropdownMenuItem onClick={async () => { await authClient.signOut(); router.push("/sign-in"); }}>Sign out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
