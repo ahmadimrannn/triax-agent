@@ -381,9 +381,9 @@ body:has(.landing-page) footer { background: #ffffff; color: var(--foreground); 
 body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
 
 /* Smooth Base UI accordion panels; the global reduced-motion rule also applies here. */
-.dashboard-shell [data-slot="accordion-content"] { height: var(--accordion-panel-height); overflow: hidden; transition: height 220ms ease-out; }
-.dashboard-shell [data-slot="accordion-content"][data-starting-style],
-.dashboard-shell [data-slot="accordion-content"][data-ending-style] { height: 0; }
+[data-slot="accordion-content"] { height: var(--accordion-panel-height); overflow: hidden; transition: height 220ms ease-out; }
+[data-slot="accordion-content"][data-starting-style],
+[data-slot="accordion-content"][data-ending-style] { height: 0; }
 
 /* Glass surfaces keep an opaque fallback when backdrop blur is unsupported. */
 :root {
@@ -531,3 +531,12 @@ body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
 .dashboard-table-frame .dashboard-data-table th { background: transparent; font-weight: 400; }
 @supports (backdrop-filter: blur(1px)) { .dashboard-table-frame { background: var(--glass-blur-surface); backdrop-filter: blur(16px); } }
 @media (max-width: 767px) { .dashboard-table-frame { padding: 12px; } .dashboard-table-frame > div:first-child { flex-wrap: wrap; } }
+
+.connector-field { display: grid; gap: 6px; font-size: 0.875rem; line-height: 1.5; }
+.connector-field > input { margin-top: 0 !important; }
+.commerce-connectors select, .connector-field select { min-height: 40px; width: 100%; max-width: 100%; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }
+
+.connector-section-heading { padding-top: 18px; border-top: 1px solid var(--glass-border); }
+.connector-section-heading:first-child { padding-top: 0; border-top: 0; }
+.connector-section-heading h2 { font-size: 1rem; line-height: 1.5; }
+.connector-section-heading p { margin-top: 4px; color: var(--muted-foreground); font-size: .875rem; }

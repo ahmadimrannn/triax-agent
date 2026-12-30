@@ -58,7 +58,7 @@ export function CommerceConnectors({ connectors, refresh }: { connectors: Connec
     } catch { setError("Could not save HubSpot property mapping."); }
   }
 
-  return <Card><CardHeader><CardTitle>Commerce and CRM</CardTitle></CardHeader><CardContent className="space-y-4">
+  return <Card className="commerce-connectors"><CardHeader><CardTitle>Commerce and CRM</CardTitle><p className="text-sm text-muted-foreground">Connect a provider to give Triax access to the customer information it needs.</p></CardHeader><CardContent className="space-y-4">
     {items.map((item) => <div key={item.id} className="space-y-2 border-b py-4 text-sm">
       <div className="flex flex-wrap items-center gap-4"><span className="text-base">{item.name}</span><span className="text-muted-foreground">{item.kind}</span><TicketStatusBadge status={!item.enabled ? "Not connected" : item.health === "unhealthy" ? "Needs attention" : "Connected"} />{item.last_call && <span className="text-muted-foreground">Last activity <AgeLabel date={item.last_call} /></span>}</div>
       {item.enabled && item.health === "unhealthy" && <p role="alert">This connection needs attention. Tickets requiring it are held for review.</p>}
@@ -70,10 +70,10 @@ export function CommerceConnectors({ connectors, refresh }: { connectors: Connec
         setThreshold(String(rules.closed_won_threshold ?? "")); setSelected(item.id);
       }}>Map properties</Button>}
     </div>)}
-    <label className="block text-sm">Provider <select value={provider} onChange={(e) => setProvider(e.target.value as Provider)}><option value="shopify">Shopify</option><option value="stripe">Stripe</option><option value="hubspot">HubSpot</option><option value="ship24">Ship24</option></select></label>
-    <Input aria-label="Provider connection name" placeholder="Connection name" value={name} onChange={(e) => setName(e.target.value)} />
-    {provider === "shopify" && <><Input aria-label="Shopify shop" placeholder="your-store.myshopify.com" value={shop} onChange={(e) => setShop(e.target.value)} /><label className="block text-sm"><input type="checkbox" checked={fullHistory} onChange={(e) => setFullHistory(e.target.checked)} /> Request full order history</label><p className="text-sm">Leave this off unless the app has access to older orders. For partner apps, Shopify may require a separate “Read all orders” access request before the scope appears. Public apps also need protected customer data approval.</p></>}
-    {(provider === "stripe" || provider === "ship24") && <Input aria-label="Provider API key" type="password" placeholder={provider === "stripe" ? "Restricted key (rk_)" : "Ship24 API key"} value={secret} onChange={(e) => setSecret(e.target.value)} />}
+    <label className="connector-field">Provider <select value={provider} onChange={(e) => setProvider(e.target.value as Provider)}><option value="shopify">Shopify</option><option value="stripe">Stripe</option><option value="hubspot">HubSpot</option><option value="ship24">Ship24</option></select></label>
+    <label className="connector-field">Connection name<Input placeholder="For example, My store" value={name} onChange={(e) => setName(e.target.value)} /></label>
+    {provider === "shopify" && <><label className="connector-field">Shop domain<Input placeholder="your-store.myshopify.com" value={shop} onChange={(e) => setShop(e.target.value)} /></label><label className="block text-sm"><input type="checkbox" checked={fullHistory} onChange={(e) => setFullHistory(e.target.checked)} /> Request full order history</label><p className="text-sm">Leave this off unless the app has access to older orders. For partner apps, Shopify may require a separate “Read all orders” access request before the scope appears. Public apps also need protected customer data approval.</p></>}
+    {(provider === "stripe" || provider === "ship24") && <label className="connector-field">API key<Input type="password" autoComplete="off" placeholder={provider === "stripe" ? "Restricted key (rk_)" : "Ship24 API key"} value={secret} onChange={(e) => setSecret(e.target.value)} /></label>}
     <Button disabled={busy || !name || (provider === "shopify" && !shop) || ((provider === "stripe" || provider === "ship24") && !secret)} onClick={() => { void create(); }}>Connect</Button>
     {selected && <div className="space-y-2 rounded-md border p-3"><p className="font-medium">HubSpot property mapping</p>
       {properties.isError && <p role="alert">Could not load properties.</p>}
