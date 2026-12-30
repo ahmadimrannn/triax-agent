@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { Calendar as CalendarIcon, CheckCircle2, Coins, Cpu, Ticket } from "lucide-react";
+import { Calendar as CalendarIcon } from "lucide-react";
 import { ErrorState } from "@/components/dashboard/error-state";
-import { KpiCard } from "@/components/dashboard/kpi-card";
+import { StatCell, StatStrip } from "@/components/dashboard/primitives";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -85,36 +85,12 @@ export default function AnalyticsPage() {
 
       {usage.isError && <ErrorState message={usage.error.message} onRetry={() => usage.refetch()} />}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          label="Ticket volume"
-          value={usage.data?.ticket_volume ?? 0}
-          numeric
-          icon={Ticket}
-          loading={usage.isPending}
-        />
-        <KpiCard
-          label="Auto-send rate"
-          value={`${usage.data?.auto_send_rate_pct ?? 0}%`}
-          icon={CheckCircle2}
-          loading={usage.isPending}
-          helper={`${usage.data?.auto_sent_count ?? 0} auto / ${usage.data?.human_review_count ?? 0} held`}
-        />
-        <KpiCard
-          label="Total tokens"
-          value={usage.data?.total_tokens ?? 0}
-          numeric
-          icon={Cpu}
-          loading={usage.isPending}
-          helper={`${formatNumber(usage.data?.input_tokens)} in · ${formatNumber(usage.data?.output_tokens)} out`}
-        />
-        <KpiCard
-          label="Estimated cost"
-          value={formatCurrency(usage.data?.estimated_cost_usd)}
-          icon={Coins}
-          loading={usage.isPending}
-        />
-      </div>
+      <StatStrip>
+        <StatCell label="Ticket volume" value={usage.isPending ? <Skeleton className="h-10 w-20" /> : usage.data ? formatNumber(usage.data.ticket_volume) : "Unknown"} />
+        <StatCell label="Auto-send rate" value={usage.isPending ? <Skeleton className="h-10 w-20" /> : usage.data ? `${usage.data.auto_send_rate_pct}%` : "Unknown"} detail={usage.data ? `${usage.data.auto_sent_count} auto-sent, ${usage.data.human_review_count} held` : undefined} />
+        <StatCell label="Total tokens" value={usage.isPending ? <Skeleton className="h-10 w-20" /> : usage.data ? formatNumber(usage.data.total_tokens) : "Unknown"} detail={usage.data ? `${formatNumber(usage.data.input_tokens)} input, ${formatNumber(usage.data.output_tokens)} output` : undefined} />
+        <StatCell label="Estimated cost" value={usage.isPending ? <Skeleton className="h-10 w-20" /> : usage.data ? formatCurrency(usage.data.estimated_cost_usd) : "Unknown"} />
+      </StatStrip>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>

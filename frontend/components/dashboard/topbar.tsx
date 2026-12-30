@@ -35,7 +35,7 @@ function ThemeControl() {
   return <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>{resolvedTheme === "dark" ? <Sun /> : <Moon />}</Button>;
 }
 export function Topbar({ userEmail }: { userEmail?: string | null }) {
-  const pathname = usePathname(); const router = useRouter();
+  const pathname = usePathname(); const router = useRouter(); const { resolvedTheme, setTheme } = useTheme();
   const [helpOpen, setHelpOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false); const [menuOpen, setMenuOpen] = useState(false); const [testOpen, setTestOpen] = useState(false);
   const { data: me } = useMe(); const { data: queue } = useReviewQueue();
@@ -51,7 +51,7 @@ export function Topbar({ userEmail }: { userEmail?: string | null }) {
       const saved = JSON.parse(localStorage.getItem(key) || "[]");
       const previous = Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string") : [];
       localStorage.setItem(key, JSON.stringify([id, ...previous.filter(item => item !== id)].slice(0, 5)));
-    } catch { localStorage.removeItem(key); }
+    } catch { /* Recent tickets are optional when storage is unavailable. */ }
   }, [pathname, me?.tenant_id]);
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -61,10 +61,10 @@ export function Topbar({ userEmail }: { userEmail?: string | null }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-  const navRef = useRef<HTMLElement>(null); const indicator = useRef<HTMLSpanElement>(null);
+  const navRef = useRef<HTMLElement>(null); const indicator = useRef<HTMLSpanElement>(null); const hoverIndicator = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const element = navRef.current; const bar = indicator.current; if (!element || !bar) return;
-    const update = () => { const selected = element.querySelector<HTMLElement>('[aria-current="page"]'); if (selected) { bar.style.width = `${selected.offsetWidth}px`; bar.style.transform = `translateX(${selected.offsetLeft}px)`; bar.style.opacity = "1"; } else bar.style.opacity = "0"; };
+    const update = () => { const selected = element.querySelector<HTMLElement>('[aria-current="page"]'); if (selected) { bar.style.transform = `translateX(${selected.offsetLeft}px) scaleX(${selected.offsetWidth})`; bar.style.opacity = "1"; } else bar.style.opacity = "0"; };
     update(); const observer = new ResizeObserver(update); observer.observe(element); return () => observer.disconnect();
   }, [pathname]);
   const email = me?.email || userEmail || ""; const name = me?.name || email.split("@")[0] || "Admin";
@@ -73,17 +73,18 @@ export function Topbar({ userEmail }: { userEmail?: string | null }) {
       <div className="dashboard-header-inner">
         <Link className="dashboard-wordmark" href="/dashboard">triax</Link>
         <DropdownMenu><DropdownMenuTrigger className="dashboard-workspace">{me?.tenant_name || "Workspace"}</DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuItem onClick={() => { if (me?.tenant_id) void navigator.clipboard.writeText(me.tenant_id); }}>Copy workspace ID</DropdownMenuItem><DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>Settings</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
-        <nav ref={navRef} className="dashboard-nav" aria-label="Dashboard">
-          {nav.map(item => <Link key={item.href} href={item.href} aria-current={active?.label === item.label ? "page" : undefined}>{item.label}{item.label === "Review" && queue?.items?.length ? <span className="dashboard-count"> {queue.items.length > 99 ? "99+" : queue.items.length}</span> : null}</Link>)}<span ref={indicator} className="dashboard-nav-indicator" />
+        <nav ref={navRef} className="dashboard-nav" aria-label="Dashboard" onMouseLeave={() => { if (hoverIndicator.current) hoverIndicator.current.style.opacity = "0"; }}>
+          <span ref={hoverIndicator} className="dashboard-nav-hover" />
+          {nav.map(item => <Link key={item.href} href={item.href} onMouseEnter={event => { const el = event.currentTarget; if (hoverIndicator.current) { hoverIndicator.current.style.transform = `translateX(${el.offsetLeft}px) scaleX(${el.offsetWidth})`; hoverIndicator.current.style.opacity = "1"; } }} aria-current={active?.label === item.label ? "page" : undefined}>{item.label}{item.label === "Review" && queue?.items?.length ? <span className="dashboard-count"> {queue.items.length > 99 ? "99+" : queue.items.length}</span> : null}</Link>)}<span ref={indicator} className="dashboard-nav-indicator" />
         </nav>
         <div className="dashboard-header-actions"><Button variant="outline" onClick={() => setCmdOpen(true)} className="dashboard-search"><Search aria-hidden="true" /><span>Search or jump to</span><kbd>Ctrl K</kbd></Button><Button onClick={() => setTestOpen(true)} className="dashboard-test">Test a ticket</Button><div className="dashboard-theme"><ThemeControl /></div>
-          <DropdownMenu><DropdownMenuTrigger className="dashboard-avatar" aria-label="Account menu">{name.slice(0,2).toUpperCase()}</DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel><div>{name}</div><div className="font-normal text-muted-foreground">{email}</div></DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>Settings</DropdownMenuItem><DropdownMenuItem onClick={() => router.push("/dashboard/settings/account")}>Account</DropdownMenuItem><DropdownMenuItem onClick={async () => { await authClient.signOut(); router.push("/sign-in"); }}>Sign out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+          <DropdownMenu><DropdownMenuTrigger className="dashboard-avatar" aria-label="Account menu">{name.slice(0,2).toUpperCase()}</DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel><div>{name}</div><div className="font-normal text-muted-foreground">{email}</div></DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>Settings</DropdownMenuItem><DropdownMenuItem onClick={() => router.push("/dashboard/settings/account")}>Account</DropdownMenuItem><DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>Theme</DropdownMenuItem><DropdownMenuItem onClick={async () => { await authClient.signOut(); router.push("/sign-in"); }}>Sign out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
           <Button variant="ghost" size="icon" className="dashboard-mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu /></Button>
         </div>
       </div>
     </header>
     {subs.length > 0 && <nav className="dashboard-subnav" aria-label={`${section} sections`}>{subs.map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined}>{item.label}</Link>)}</nav>}
-    <Sheet open={menuOpen} onOpenChange={setMenuOpen}><SheetContent className="overflow-y-auto"><SheetHeader><SheetTitle>Navigation</SheetTitle></SheetHeader><nav className="dashboard-mobile-links" aria-label="Mobile dashboard">{nav.map(item => <div key={item.href}><Link href={item.href} onClick={() => setMenuOpen(false)}>{item.label}</Link>{(item.label in subnav) && subnav[item.label as keyof typeof subnav].map(sub => <Link className="dashboard-mobile-sub" key={sub.href} href={sub.href} onClick={() => setMenuOpen(false)}>{sub.label}</Link>)}</div>)}</nav><div className="flex items-center gap-3 px-4 pb-6"><Button onClick={() => {setMenuOpen(false); setTestOpen(true);}}>Test a ticket</Button><ThemeControl /></div></SheetContent></Sheet>
+    <Sheet open={menuOpen} onOpenChange={setMenuOpen}><SheetContent className="overflow-y-auto"><SheetHeader><SheetTitle>Navigation</SheetTitle></SheetHeader><nav className="dashboard-mobile-links" aria-label="Mobile dashboard">{nav.map(item => <div key={item.href}><Link href={item.href} onClick={() => setMenuOpen(false)}>{item.label}</Link>{(item.label in subnav) && subnav[item.label as keyof typeof subnav].map(sub => <Link className="dashboard-mobile-sub" key={sub.href} href={sub.href} onClick={() => setMenuOpen(false)}>{sub.label}</Link>)}</div>)}<div><Link href="/dashboard/settings" onClick={() => setMenuOpen(false)}>Settings</Link>{subnav.Settings.slice(1).map(sub => <Link className="dashboard-mobile-sub" key={sub.href} href={sub.href} onClick={() => setMenuOpen(false)}>{sub.label}</Link>)}</div></nav><div className="flex items-center gap-3 px-4 pb-6"><Button onClick={() => {setMenuOpen(false); setTestOpen(true);}}>Test a ticket</Button><ThemeControl /></div></SheetContent></Sheet>
     <Sheet open={testOpen} onOpenChange={setTestOpen}><SheetContent className="dashboard-playground-sheet overflow-y-auto"><SheetHeader><SheetTitle>Test a ticket</SheetTitle></SheetHeader><div className="px-4 pb-6"><PlaygroundPage embedded /></div></SheetContent></Sheet>
     <Dialog open={helpOpen} onOpenChange={setHelpOpen}><DialogContent><DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>Move around the dashboard without changing a decision.</DialogDescription></DialogHeader><dl className="grid grid-cols-2 gap-3 text-sm"><dt>Search or jump</dt><dd>Ctrl or Cmd + K</dd><dt>Focus list search</dt><dd>/</dd><dt>Move through Review</dt><dd>J or K</dd><dt>Open a focused link</dt><dd>Enter</dd><dt>Close a dialog</dt><dd>Esc</dd><dt>Show shortcuts</dt><dd>?</dd></dl></DialogContent></Dialog>
     <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} onTest={() => {setCmdOpen(false); setTestOpen(true);}} />

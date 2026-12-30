@@ -41,6 +41,7 @@ export function CommandMenu({
   const queue = useReviewQueue();
   const { data: me } = useMe();
   const [recent, setRecent] = useState<string[]>([]);
+  const [recentTenant, setRecentTenant] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !me?.tenant_id) return;
@@ -49,7 +50,8 @@ export function CommandMenu({
       // Refresh the recent list when the palette opens.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setRecent(Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string").slice(0, 5) : []);
-    } catch { setRecent([]); }
+      setRecentTenant(me.tenant_id);
+    } catch { setRecent([]); setRecentTenant(me.tenant_id); }
   }, [open, me?.tenant_id]);
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export function CommandMenu({
           <CommandItem onSelect={() => go("/dashboard/knowledge")}>Upload document</CommandItem>
           {queue.data?.items.length ? <CommandItem onSelect={() => { const oldest = [...queue.data.items].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))[0]; go(`/dashboard/review?ticket=${encodeURIComponent(oldest.ticket_id)}`); }}>Open oldest waiting reply</CommandItem> : null}
         </CommandGroup>
-        {recent.length > 0 && <CommandGroup heading="Recent tickets">{recent.map(id => <CommandItem key={id} onSelect={() => go(`/dashboard/tickets/${encodeURIComponent(id)}`)}>{id}</CommandItem>)}</CommandGroup>}
+        {recentTenant === me?.tenant_id && recent.length > 0 && <CommandGroup heading="Recent tickets">{recent.map(id => <CommandItem key={id} onSelect={() => go(`/dashboard/tickets/${encodeURIComponent(id)}`)}>{id}</CommandItem>)}</CommandGroup>}
       </CommandList>
     </CommandDialog>
   );

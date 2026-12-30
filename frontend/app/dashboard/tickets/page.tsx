@@ -29,6 +29,11 @@ export default function TicketsPage() {
         ),
       },
       {
+        accessorKey: "sender",
+        header: "Customer",
+        cell: ({ row }) => <span className="text-muted-foreground">{row.original.sender || "Unknown"}</span>,
+      },
+      {
         accessorKey: "category",
         header: "Category",
         cell: ({ row }) => (

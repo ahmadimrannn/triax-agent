@@ -10,6 +10,11 @@ export function formatRelativeTime(iso: string | null | undefined): string {
   return `${new Intl.NumberFormat().format(count)} ${label}${count === 1 ? "" : "s"} ago`;
 }
 
+export function formatWaitingAge(iso: string | null | undefined): string {
+  const relative = formatRelativeTime(iso);
+  return relative === "just now" ? "less than a minute" : relative.replace(/ ago$/, "");
+}
+
 export function ageMinutes(iso: string | null | undefined): number {
   if (!iso) return 0;
   const ms = new Date(iso).getTime();
