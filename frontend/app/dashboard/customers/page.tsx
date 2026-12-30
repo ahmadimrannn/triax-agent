@@ -31,16 +31,14 @@ export default function CustomersPage() {
         </form>
         {create.isError && <p role="alert" className="mt-2 text-sm text-destructive">{create.error.message}</p>}
       </CardContent></Card>
-      <Card><CardHeader><CardTitle>Customer profiles</CardTitle></CardHeader><CardContent className="space-y-3">
+      <section className="dashboard-panel" aria-label="Customer profiles">
+        <div className="dashboard-panel-heading"><h2>Customer profiles</h2><span className="text-sm text-muted-foreground">{customers.data?.customers.length ?? 0} shown</span></div>
         <Input aria-label="Search customers" placeholder="Search name or email" value={search} onChange={(event) => setSearch(event.target.value)} />
-        {customers.isError && <p role="alert">{customers.error.message}</p>}
-        {customers.isPending && <p>Loading customers...</p>}
-        {customers.data?.customers.map((customer) => <Link className="block rounded-md border p-3 hover:bg-muted" href={`/dashboard/customers/${customer.id}`} key={customer.id}>
-          <p className="font-medium">{customer.display_name || "Unnamed customer"}</p>
-          <p className="break-all text-sm text-muted-foreground">{customer.emails.join(", ") || "No email"}</p>
-        </Link>)}
-        {customers.data?.customers.length === 0 && <p className="text-sm text-muted-foreground">No customers found.</p>}
-      </CardContent></Card>
+        {customers.isError && <div role="alert" className="mt-4 text-sm">{customers.error.message} <Button variant="ghost" onClick={() => customers.refetch()}>Try again</Button></div>}
+        {customers.isPending && <p className="py-6 text-sm text-muted-foreground">Loading customers...</p>}
+        {customers.data && customers.data.customers.length > 0 && <div className="overflow-x-auto"><table className="dashboard-overview-table"><thead><tr><th>Customer</th><th>Email</th></tr></thead><tbody>{customers.data.customers.map(customer => <tr key={customer.id}><td><Link href={`/dashboard/customers/${encodeURIComponent(customer.id)}`} className="hover:underline">{customer.display_name || "Unnamed customer"}</Link></td><td className="text-muted-foreground">{customer.emails.join(", ") || "No email"}</td></tr>)}</tbody></table></div>}
+        {customers.data?.customers.length === 0 && <p className="py-6 text-sm text-muted-foreground">No customers found.</p>}
+      </section>
     </div>
   );
 }

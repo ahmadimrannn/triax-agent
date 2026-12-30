@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, LogOut, User } from "lucide-react";
+import { LogOut, User } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,7 +25,6 @@ export default function AccountSettingsPage() {
         description="Your signed-in profile and session."
         actions={
           <Button variant="outline" size="sm" render={<Link href="/dashboard/settings" />} className="gap-1.5">
-            <ArrowLeft className="size-4" aria-hidden="true" />
             Settings
           </Button>
         }
@@ -42,11 +41,11 @@ export default function AccountSettingsPage() {
         <CardContent className="space-y-4 text-sm">
           <div className="flex items-center justify-between border-b pb-3">
             <span className="text-muted-foreground">Name</span>
-            <span className="font-medium">{me.data?.name || "—"}</span>
+            <span className="font-medium">{me.data?.name || "-"}</span>
           </div>
           <div className="flex items-center justify-between border-b pb-3">
             <span className="text-muted-foreground">Email</span>
-            <span className="font-medium">{me.data?.email || "—"}</span>
+            <span className="font-medium">{me.data?.email || "-"}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Role</span>

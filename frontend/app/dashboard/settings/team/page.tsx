@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -30,7 +30,6 @@ export default function TeamSettingsPage() {
         description="Admins with access to this workspace."
         actions={
           <Button variant="outline" size="sm" render={<Link href="/dashboard/settings" />} className="gap-1.5">
-            <ArrowLeft className="size-4" aria-hidden="true" />
             Settings
           </Button>
         }

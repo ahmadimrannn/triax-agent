@@ -4,13 +4,12 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { AgeLabel, CopyButton } from "@/components/dashboard/primitives";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api/client";
-import { formatDateTime } from "@/lib/format";
 
 // Show one customer and allow a manual merge.
 export default function CustomerPage() {
@@ -22,20 +21,13 @@ export default function CustomerPage() {
   const choices = useQuery({ queryKey: ["customers", search], queryFn: () => apiClient.listCustomers(search) });
   const merge = useMutation({ mutationFn: () => apiClient.mergeCustomer(customer.data!.customer.id, target), onSuccess: () => router.push(`/dashboard/customers/${target}`) });
   return <div className="space-y-6">
-    <PageHeader title={customer.data?.customer.display_name || "Customer"} description="Customer identifiers and ticket history" />
+    <PageHeader title={customer.data?.customer.display_name || "Customer"} description="Customer identifiers and ticket history" actions={customer.data ? <CopyButton value={customer.data.customer.id} label="Copy customer ID" /> : undefined} />
     <Link href="/dashboard/customers" className="text-sm underline">Back to customers</Link>
     {customer.isError && <p role="alert">{customer.error.message}</p>}
     {customer.isPending && <p>Loading customer...</p>}
     {customer.data && <>
-      <Card><CardHeader><CardTitle>Identifiers</CardTitle></CardHeader><CardContent className="space-y-2">
-        {customer.data.identifiers.map((item) => <p className="break-all text-sm" key={`${item.type}:${item.system}:${item.value}`}><strong>{item.type}</strong>{item.system ? ` (${item.system})` : ""}: {item.value}</p>)}
-      </CardContent></Card>
-      <Card><CardHeader><CardTitle>Ticket history</CardTitle></CardHeader><CardContent className="space-y-3">
-        {customer.data.tickets.map((ticket) => <Link className="block rounded-md border p-3 hover:bg-muted" href={`/dashboard/tickets/${ticket.id}`} key={ticket.id}>
-          <div className="flex flex-wrap items-center gap-2"><span>{ticket.subject || "Support ticket"}</span><Badge variant="outline">{ticket.identity_level}</Badge></div>
-          <p className="text-sm text-muted-foreground">{formatDateTime(ticket.created_at)} · {ticket.status}</p>
-        </Link>)}
-        {customer.data.tickets.length === 0 && <p className="text-sm text-muted-foreground">No tickets yet.</p>}
+      <div className="dashboard-customer-layout"><div className="space-y-6"><Card><CardHeader><CardTitle>Identifiers</CardTitle></CardHeader><CardContent className="space-y-2">
+        {customer.data.identifiers.map((item) => <p className="break-all text-sm" key={`${item.type}:${item.system}:${item.value}`}><span className="font-medium">{item.type}</span>{item.system ? ` (${item.system})` : ""}: {item.value}</p>)}
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Merge customer</CardTitle></CardHeader><CardContent className="space-y-3">
         <label className="block text-sm" htmlFor="merge-target">Move this customer into</label>
@@ -46,7 +38,11 @@ export default function CustomerPage() {
         </select>
         <Button variant="outline" disabled={!target || merge.isPending} onClick={() => { if (window.confirm("Move this customer's identifiers and tickets into the selected customer?")) merge.mutate(); }}>Merge</Button>
         {merge.isError && <p role="alert" className="text-sm text-destructive">{merge.error.message}</p>}
+      </CardContent></Card></div>
+      <Card><CardHeader><CardTitle>Ticket history</CardTitle></CardHeader><CardContent>
+        {customer.data.tickets.length ? <div className="overflow-x-auto"><table className="dashboard-overview-table"><thead><tr><th>Ticket</th><th>Status</th><th>Identity</th><th>Created</th></tr></thead><tbody>{customer.data.tickets.map(ticket => <tr key={ticket.id}><td><Link className="hover:underline" href={`/dashboard/tickets/${encodeURIComponent(ticket.id)}`}>{ticket.subject || "Support ticket"}</Link></td><td>{ticket.status.replaceAll("_", " ")}</td><td>{ticket.identity_level}</td><td><AgeLabel date={ticket.created_at} /></td></tr>)}</tbody></table></div> : <p className="text-sm text-muted-foreground">No tickets yet.</p>}
       </CardContent></Card>
+      </div>
     </>}
   </div>;
 }

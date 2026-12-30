@@ -21,7 +21,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { useConfig, useUpdateConfig } from "@/lib/api/queries";
 import type { EvalRun, TenantConfig } from "@/lib/api/types";
-import { cn } from "@/lib/utils";
 
 export default function AutomationPage() {
   const cfgQuery = useConfig();
@@ -114,7 +113,7 @@ export default function AutomationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Automation rules"
+        title="Rules"
         description="Control when Triax auto-sends vs. holds for human review. Every change is tested against your eval set first."
         actions={
           isDirty ? <Badge variant="secondary">Unsaved changes</Badge> : undefined
@@ -140,8 +139,8 @@ export default function AutomationPage() {
       {cfgQuery.isPending || !draft ? (
         <Skeleton className="h-96 rounded-xl" />
       ) : (
-        <form onSubmit={handleSave} className="space-y-6">
-          <Card><CardHeader><CardTitle>Order status</CardTitle></CardHeader><CardContent className="space-y-4">
+        <div className="dashboard-settings-layout"><nav className="dashboard-section-nav" aria-label="Rule sections"><a href="#rule-order">Order status</a><a href="#rule-voice">Voice and language</a><a href="#rule-escalation">Escalation</a><a href="#rule-gate">Gate</a><a href="#rule-categories">Categories</a><a href="#rule-retrieval">Retrieval</a></nav><form id="rules-form" onSubmit={handleSave} className="space-y-6">
+          <Card id="rule-order"><CardHeader><CardTitle>Order status</CardTitle></CardHeader><CardContent className="space-y-4">
             <label>Autonomy level <select value={draft.category_autonomy?.order_status ?? "shadow"} onChange={(e) => setEdits({...draft, category_autonomy: {...draft.category_autonomy, order_status: e.target.value as "shadow" | "suggest" | "auto"}})}><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option></select></label>
             {draft.categories.filter(category => category !== "order_status").map(category => <label key={category} className="block">{category.replaceAll("_", " ")} autonomy <select value={draft.category_autonomy?.[category] ?? "shadow"} onChange={(e) => setEdits({...draft, category_autonomy: {...draft.category_autonomy, [category]: e.target.value as "shadow" | "suggest" | "auto"}})}><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option></select></label>)}
             <label> Days after carrier estimate <Input type="number" min={0} max={30} value={draft.late_after_days ?? 3} onChange={(e) => setEdits({...draft, late_after_days: Number(e.target.value)})} /></label>
@@ -149,7 +148,7 @@ export default function AutomationPage() {
             <label>Billing connectors, comma separated <Input value={billingConnectors ?? (draft.intent_connector_map?.billing ?? []).join(", ")} onChange={(e) => setBillingConnectors(e.target.value)} /></label>
             <label>Early promotion confirmation <Input value={promotionConfirmation} onChange={(e) => setPromotionConfirmation(e.target.value)} placeholder="PROMOTE order_status TO auto" /></label>
           </CardContent></Card>
-          <Card>
+          <Card id="rule-voice">
             <CardHeader>
               <CardTitle>Language and brand voice</CardTitle>
               <CardDescription>Each enabled language needs a greeting, sign-off and required lines.</CardDescription>
@@ -224,7 +223,7 @@ export default function AutomationPage() {
               </label>
             </CardContent>
           </Card>
-          <Card>
+          <Card id="rule-escalation">
             <CardHeader>
               <CardTitle>Inbound escalation</CardTitle>
               <CardDescription>Matching tickets require human review.</CardDescription>
@@ -244,7 +243,7 @@ export default function AutomationPage() {
               </Field>
             </CardContent>
           </Card>
-          <Card>
+          <Card id="rule-gate">
             <CardHeader>
               <CardTitle className="text-base">Auto-send safety threshold</CardTitle>
               <CardDescription>
@@ -254,9 +253,7 @@ export default function AutomationPage() {
             <CardContent className="space-y-3">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium">Max cited distance</span>
-                <span className="font-mono font-semibold tabular-nums">
-                  {draft.auto_send_max_distance.toFixed(2)}
-                </span>
+                <Input aria-label="Maximum cited distance" type="number" min={0.1} max={1} step={0.05} className="w-24" value={draft.auto_send_max_distance} onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value)) setEdits({ ...draft, auto_send_max_distance: value }); }} />
               </div>
               <Slider
                 value={[draft.auto_send_max_distance]}
@@ -267,13 +264,11 @@ export default function AutomationPage() {
                   setEdits({ ...draft, auto_send_max_distance: Array.isArray(v) ? v[0] : v })
                 }
               />
-              <p className="text-xs text-muted-foreground">
-                Lower = stricter (holds more drafts for humans). Higher = auto-sends more freely.
-              </p>
+              <p className="text-xs text-muted-foreground">Replies are held when a cited match is farther than {draft.auto_send_max_distance.toFixed(2)}. Lower values hold more replies.</p>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="rule-categories">
             <CardHeader>
               <CardTitle className="text-base">Always review these categories</CardTitle>
               <CardDescription>
@@ -281,26 +276,8 @@ export default function AutomationPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-              <div className="flex flex-wrap gap-2">
-                {draft.categories.map((cat) => {
-                  const blocked = draft.never_auto_send_categories.includes(cat);
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => toggleAlwaysReview(cat)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                        blocked
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "bg-background text-foreground hover:bg-muted"
-                      )}
-                    >
-                      <span className="capitalize">{cat.replace(/_/g, " ")}</span>
-                      {blocked && <span className="text-[10px] opacity-80">(held)</span>}
-                    </button>
-                  );
-                })}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {draft.categories.map(cat => <label key={cat} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.never_auto_send_categories.includes(cat)} onChange={() => toggleAlwaysReview(cat)} /><span className="capitalize">{cat.replaceAll("_", " ")}</span></label>)}
               </div>
 
               <div className="border-t pt-4">
@@ -317,7 +294,7 @@ export default function AutomationPage() {
                           type="button"
                           onClick={() => removeCategory(cat)}
                           aria-label={`Remove ${cat}`}
-                          className="rounded-full p-0.5 hover:bg-muted"
+                          className="rounded-md p-0.5 hover:bg-muted"
                         >
                           <X className="size-3" />
                         </button>
@@ -341,7 +318,7 @@ export default function AutomationPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="rule-retrieval">
             <CardContent className="pt-2">
               <Accordion>
                 <AccordionItem value="advanced" className="border-0">
@@ -394,8 +371,9 @@ export default function AutomationPage() {
             <Save className="size-4" aria-hidden="true" />
             {updateMutation.isPending ? "Checking against eval set..." : "Validate & save"}
           </Button>
-        </form>
+        </form></div>
       )}
+      {isDirty && <div className="dashboard-unsaved" role="status"><span>Unsaved changes</span><Button variant="ghost" type="button" onClick={() => { setEdits(null); setVipText(null); setKeywordText(null); setBannedText(null); setSampleText(null); setOrderConnectors(null); setBillingConnectors(null); setPromotionConfirmation(""); }}>Discard</Button><Button type="submit" form="rules-form" disabled={updateMutation.isPending}>Save</Button></div>}
     </div>
   );
 }

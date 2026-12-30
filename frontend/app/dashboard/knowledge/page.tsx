@@ -5,11 +5,9 @@ import type { ColumnDef } from "@tanstack/react-table";
 import {
   BookOpen,
   CheckCircle2,
-  FileUp,
   MoreHorizontal,
   RefreshCw,
   Trash2,
-  Upload,
   AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,7 +26,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -48,6 +45,7 @@ import {
 } from "@/lib/api/queries";
 import type { EvalRun, KnowledgeDocument } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { formatRelativeTime } from "@/lib/format";
 
 export default function KnowledgePage() {
   const docs = useDocuments();
@@ -58,6 +56,7 @@ export default function KnowledgePage() {
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [lastEval, setLastEval] = useState<{ label: string; evalRun: EvalRun } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<KnowledgeDocument | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -65,6 +64,7 @@ export default function KnowledgePage() {
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     if (!file || !title.trim()) return;
+    setUploadError(null);
     try {
       const res = await uploadMutation.mutateAsync({ title: title.trim(), file });
       toast.success(`Uploaded "${title.trim()}" (${res.chunks_created} chunks).`);
@@ -72,7 +72,9 @@ export default function KnowledgePage() {
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Upload failed.");
+      const message = err instanceof Error ? err.message : "Upload failed.";
+      setUploadError(message);
+      toast.error(message);
     }
   }
 
@@ -115,12 +117,20 @@ export default function KnowledgePage() {
         ),
       },
       {
+        accessorKey: "source",
+        header: "Source",
+        cell: ({ row }) => <span className="text-muted-foreground">{row.original.source}</span>,
+      },
+      {
+        accessorKey: "created_at",
+        header: "Uploaded",
+        cell: ({ row }) => row.original.created_at ? <span title={new Date(row.original.created_at).toLocaleString()}>{formatRelativeTime(row.original.created_at)}</span> : "Unknown",
+      },
+      {
         accessorKey: "chunk_count",
         header: "Chunks",
         cell: ({ row }) => (
-          <Badge variant="secondary" className="tabular-nums">
-            {row.original.chunk_count}
-          </Badge>
+          <span className="tabular-nums">{row.original.chunk_count}</span>
         ),
       },
       {
@@ -175,8 +185,8 @@ export default function KnowledgePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Knowledge Base"
-        description="Upload, replace, and manage the documentation Triax uses to draft and cite replies."
+        title="Knowledge"
+        description={docs.data ? `${docs.data.documents.length.toLocaleString()} documents, ${docs.data.documents.reduce((total, doc) => total + doc.chunk_count, 0).toLocaleString()} chunks.` : "Manage the documents used to draft replies."}
       />
 
       {lastEval && (
@@ -203,7 +213,7 @@ export default function KnowledgePage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleUpload} className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-4">
               <Field>
                 <FieldLabel htmlFor="doc-title">Document title</FieldLabel>
                 <Input
@@ -238,11 +248,10 @@ export default function KnowledgePage() {
                   )}
                 >
                   <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                    <FileUp className="size-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">
                       {file
                         ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`
-                        : "Drag & drop or choose file"}
+                        : "Drop .txt, .pdf or .docx files, or browse"}
                     </span>
                   </div>
                   <Input
@@ -250,7 +259,7 @@ export default function KnowledgePage() {
                     id="doc-file"
                     type="file"
                     accept=".txt,.pdf,.docx"
-                    className="max-w-[115px] cursor-pointer border-0 bg-transparent p-0 text-xs file:mr-2 file:rounded-md file:border file:bg-secondary file:px-2 file:py-1 file:text-xs"
+                    className="max-w-28 cursor-pointer border-0 bg-transparent p-0 text-xs file:mr-2 file:rounded-md file:border file:bg-secondary file:px-2 file:py-1 file:text-xs"
                     onChange={(e) => {
                       const f = e.target.files?.[0] ?? null;
                       setFile(f);
@@ -262,12 +271,13 @@ export default function KnowledgePage() {
               </Field>
             </div>
 
+            {uploadMutation.isPending && <p role="status" className="text-sm text-muted-foreground">Uploading and indexing {file?.name}</p>}
+            {uploadError && <p role="alert" className="text-sm text-destructive">{uploadError}</p>}
             <Button
               type="submit"
               disabled={uploadMutation.isPending || !file || !title.trim()}
               className="gap-2"
             >
-              <Upload className="size-4" aria-hidden="true" />
               {uploadMutation.isPending ? "Embedding..." : "Upload & embed"}
             </Button>
           </form>

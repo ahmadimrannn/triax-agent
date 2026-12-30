@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient, type ConnectorInfo, type ConnectorSettings } from "@/lib/api/client";
+import { TicketStatusBadge } from "@/components/dashboard/status-badge";
+import { AgeLabel } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -57,8 +59,8 @@ export function CommerceConnectors({ connectors, refresh }: { connectors: Connec
   }
 
   return <Card><CardHeader><CardTitle>Commerce and CRM</CardTitle></CardHeader><CardContent className="space-y-4">
-    {items.map((item) => <div key={item.id} className="rounded-md border p-3 text-sm">
-      <strong>{item.name}</strong> · {item.kind} · {item.health}
+    {items.map((item) => <div key={item.id} className="space-y-2 border-b py-4 text-sm">
+      <div className="flex flex-wrap items-center gap-4"><span className="text-base">{item.name}</span><span className="text-muted-foreground">{item.kind}</span><TicketStatusBadge status={!item.enabled ? "Not connected" : item.health === "unhealthy" ? "Needs attention" : "Connected"} />{item.last_call && <span className="text-muted-foreground">Last activity <AgeLabel date={item.last_call} /></span>}</div>
       {item.enabled && item.health === "unhealthy" && <p role="alert">This connection needs attention. Tickets requiring it are held for review.</p>}
       {(item.kind === "shopify" || item.kind === "hubspot") && <Button variant="outline" size="sm" onClick={() => { void apiClient.startProviderConnect(item.kind as "shopify" | "hubspot", item.id).then((v) => window.location.assign(v.authorize_url), () => setError("Could not start authorization.")); }}>Reconnect</Button>}
       {item.kind === "hubspot" && item.enabled && <Button variant="outline" size="sm" onClick={() => {
