@@ -51,6 +51,9 @@ async def poll_once(
     """
     Poll the support label and record delivery dispositions through conversation intake.
     """
+    from services.tenant_status import is_active_tenant
+    if not await is_active_tenant(tenant_id):
+        return {"checked": 0, "ingested": 0, "skipped_duplicate": 0, "skipped_filtered": 0}
     try:
         service, integration = await get_gmail_service(tenant_id)
     except RefreshError as exc:

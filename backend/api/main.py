@@ -108,8 +108,8 @@ app.add_middleware(
 app.include_router(dashboard_router)
 app.include_router(customer_router)
 app.include_router(connector_router)
-app.include_router(provider_router)
 app.include_router(slack_router)
+app.include_router(provider_router)
 
 
 # Tiny protected health check used by eval runners.
@@ -268,6 +268,8 @@ async def process_ticket(
             raise HTTPException(status_code=403, detail="Cross-tenant access denied.")
         effective_tenant_id = auth_ctx.admin.tenant_id
 
+    from services.tenant_status import require_active_tenant
+    await require_active_tenant(UUID(str(effective_tenant_id)))
     thread_id = str(uuid.uuid4())
 
     try:
@@ -322,6 +324,9 @@ async def _process_inbound_slack_event(
     event_row_id: UUID,
     payload: dict,
 ) -> None:
+    from services.tenant_status import is_active_tenant
+    if not await is_active_tenant(tenant_id):
+        return
     adapter = SlackAdapter(tenant_id=tenant_id)
     ticket = adapter.parse_inbound(payload)
     try:
@@ -349,6 +354,9 @@ async def _sweep_pending_inbound_events(graph) -> int:
 
 
 async def _process_inbound_email_forward(graph, tenant_id: UUID, event_row_id: UUID, payload: dict) -> None:
+    from services.tenant_status import is_active_tenant
+    if not await is_active_tenant(tenant_id):
+        return
     adapter = EmailForwardAdapter(tenant_id=tenant_id)
     ticket = adapter.parse_inbound(payload)
     try:
@@ -463,6 +471,8 @@ async def decide_via_hmac_link(request: Request, token: str):
     if not tenant_id_str:
         raise HTTPException(status_code=400, detail="Approval token missing tenant_id.")
     tenant_id = UUID(tenant_id_str)
+    from services.tenant_status import require_active_tenant
+    await require_active_tenant(tenant_id)
 
     action = claims["action"]
     new_status = "approved" if action == "approve" else "rejected"
@@ -551,38 +561,27 @@ async def update_tenant_config_endpoint(
     return updated
 
 
-@app.delete("/tenants/{tenant_id}")
+class DeleteTenantRequest(BaseModel):
+    confirm_name: str
+
+
+@app.delete("/tenants/{tenant_id}", status_code=202)
 async def delete_tenant_endpoint(
     tenant_id: UUID,
+    body: DeleteTenantRequest,
+    background_tasks: BackgroundTasks,
     _: bool = Depends(require_superadmin),
 ):
-    """GDPR/retention delete cascading across all tenant-scoped tables."""
-    tenant = await get_tenant(tenant_id)
-    if not tenant:
-        raise HTTPException(status_code=404, detail="Tenant not found.")
+    from services.tenant_deletion import DeletionError, prepare_operator_deletion, run_background_deletion
+    try:
+        await prepare_operator_deletion(tenant_id, body.confirm_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except DeletionError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    background_tasks.add_task(run_background_deletion, tenant_id)
+    return {"status": "deleting"}
 
-    await db_pool.execute(
-        "DELETE FROM outbound_log WHERE ticket_id IN (SELECT id FROM tickets WHERE tenant_id = %s)",
-        (tenant_id,),
-    )
-    await db_pool.execute("DELETE FROM token_usage_log WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM proposals WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute(
-        "DELETE FROM ticket_issues WHERE ticket_id IN (SELECT id FROM tickets WHERE tenant_id = %s)",
-        (tenant_id,),
-    )
-    await db_pool.execute("DELETE FROM tickets WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM approved_qa WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM eval_runs WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM inbound_events WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM jobs WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM dead_letter_jobs WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM document_chunks WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM documents WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM integrations WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM tenant_admins WHERE tenant_id = %s", (tenant_id,))
-    await db_pool.execute("DELETE FROM tenants WHERE id = %s", (tenant_id,))
-    return {"deleted": True, "tenant_id": str(tenant_id)}
 
 
 @app.get("/tickets")
