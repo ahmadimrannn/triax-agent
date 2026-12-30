@@ -645,3 +645,30 @@ body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
 .dashboard-shell { --rules-chart-shadow:#8b6ee8; --rules-chart-suggest:#e7a933; --rules-chart-auto:#55b978; }
 
 .dashboard-content { max-width:1600px; }
+
+/* Consistent shadcn selects and organized Rules forms. */
+.dashboard-shell { --rules-chart-blue:#5685d6; --rules-chart-rose:#c7608a; }
+.app-select-trigger { width:100%; min-height:42px; border-radius:10px; padding:9px 12px; background:rgba(255,255,255,.7); }
+.app-select-content { padding:5px; border-radius:12px; box-shadow:0 12px 35px rgba(0,0,0,.12); }
+.app-select-content [data-slot="select-item"] { padding:9px 30px 9px 10px; border-radius:8px; }
+.rules-order-content { display:grid; gap:28px; }
+.rules-order-section { display:grid; gap:16px; }
+.rules-order-section + .rules-order-section { border-top:1px solid var(--border); padding-top:24px; }
+.rules-order-section h3 { font-size:1rem; font-weight:400; }
+.rules-order-section p { margin-top:5px; color:var(--muted-foreground); font-size:.875rem; line-height:1.5; }
+.rules-autonomy-grid, .rules-order-fields, .rules-voice-selects { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.rules-autonomy-field { display:grid; gap:8px; padding:14px; border:1px solid var(--border); border-radius:12px; }
+.rules-autonomy-name { font-size:.875rem; text-transform:capitalize; }
+.rules-order-fields label, .rules-order-confirmation, .rules-voice-selects > div { display:grid; gap:8px; min-width:0; font-size:.875rem; }
+.rules-save-bar { position:static; }
+.rules-chart-legend { display:grid; gap:8px; margin-top:16px; font-size:.8125rem; }
+.rules-chart-legend li { display:flex; align-items:center; gap:8px; text-transform:capitalize; }
+.rules-chart-legend li span:last-child { margin-left:auto; font-variant-numeric:tabular-nums; }
+.rules-chart-dot { width:9px; height:9px; border-radius:50%; flex:none; }
+@media(max-width:767px) { .rules-autonomy-grid, .rules-order-fields, .rules-voice-selects { grid-template-columns:minmax(0,1fr); } }
+
+/* Spacious, pill-shaped controls in the right header group. */
+.dashboard-header-actions { gap:6px; padding:6px 10px; border-radius:999px; }
+.dashboard-header-actions .dashboard-search, .dashboard-header-actions .dashboard-test { min-height:38px; padding-inline:16px; border-radius:999px; }
+.dashboard-header-actions .dashboard-theme button { width:auto; min-width:44px; height:38px; padding-inline:13px; border-radius:999px; }
+@media (max-width:1100px) { .dashboard-header-actions { padding-inline:6px; } .dashboard-header-actions .dashboard-search { min-width:44px; padding-inline:12px; } }

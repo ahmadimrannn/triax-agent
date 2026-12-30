@@ -8,6 +8,7 @@ import { AgeLabel } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AppSelect } from "@/components/ui/app-select";
 
 type Provider = "shopify" | "stripe" | "hubspot" | "ship24";
 
@@ -70,15 +71,15 @@ export function CommerceConnectors({ connectors, refresh }: { connectors: Connec
         setThreshold(String(rules.closed_won_threshold ?? "")); setSelected(item.id);
       }}>Map properties</Button>}
     </div>)}
-    <label className="connector-field">Provider <select value={provider} onChange={(e) => setProvider(e.target.value as Provider)}><option value="shopify">Shopify</option><option value="stripe">Stripe</option><option value="hubspot">HubSpot</option><option value="ship24">Ship24</option></select></label>
+    <div className="connector-field"><span>Provider</span><AppSelect label="Provider" value={provider} onChange={value => setProvider(value as Provider)} options={[{value:"shopify",label:"Shopify"},{value:"stripe",label:"Stripe"},{value:"hubspot",label:"HubSpot"},{value:"ship24",label:"Ship24"}]} /></div>
     <label className="connector-field">Connection name<Input placeholder="For example, My store" value={name} onChange={(e) => setName(e.target.value)} /></label>
     {provider === "shopify" && <><label className="connector-field">Shop domain<Input placeholder="your-store.myshopify.com" value={shop} onChange={(e) => setShop(e.target.value)} /></label><label className="block text-sm"><input type="checkbox" checked={fullHistory} onChange={(e) => setFullHistory(e.target.checked)} /> Request full order history</label><p className="text-sm">Leave this off unless the app has access to older orders. For partner apps, Shopify may require a separate “Read all orders” access request before the scope appears. Public apps also need protected customer data approval.</p></>}
     {(provider === "stripe" || provider === "ship24") && <label className="connector-field">API key<Input type="password" autoComplete="off" placeholder={provider === "stripe" ? "Restricted key (rk_)" : "Ship24 API key"} value={secret} onChange={(e) => setSecret(e.target.value)} /></label>}
     <Button disabled={busy || !name || (provider === "shopify" && !shop) || ((provider === "stripe" || provider === "ship24") && !secret)} onClick={() => { void create(); }}>Connect</Button>
     {selected && <div className="space-y-2 rounded-md border p-3"><p className="font-medium">HubSpot property mapping</p>
       {properties.isError && <p role="alert">Could not load properties.</p>}
-      <label className="block text-sm">Plan <select value={plan} onChange={(e) => setPlan(e.target.value)}><option value="">Not mapped</option>{properties.data?.properties.map((p) => <option key={p.name} value={p.name}>{p.label}</option>)}</select></label>
-      <label className="block text-sm">VIP <select value={vip} onChange={(e) => setVip(e.target.value)}><option value="">Not mapped</option>{properties.data?.properties.map((p) => <option key={p.name} value={p.name}>{p.label}</option>)}</select></label>
+      <div className="connector-field"><span>Plan</span><AppSelect label="Plan" value={plan} onChange={setPlan} options={[{value:"",label:"Not mapped"}, ...(properties.data?.properties ?? []).map(p => ({value:p.name,label:p.label}))]} /></div>
+      <div className="connector-field"><span>VIP</span><AppSelect label="VIP" value={vip} onChange={setVip} options={[{value:"",label:"Not mapped"}, ...(properties.data?.properties ?? []).map(p => ({value:p.name,label:p.label}))]} /></div>
       <Input aria-label="VIP plans" placeholder="VIP plans, comma separated" value={vipPlans} onChange={(e) => setVipPlans(e.target.value)} />
       <Input aria-label="Closed won threshold" placeholder="Closed-won threshold" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
       <Button variant="outline" onClick={() => { void saveMapping(); }}>Save mapping</Button>

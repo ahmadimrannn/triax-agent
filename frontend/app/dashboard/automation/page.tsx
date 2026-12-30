@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { AppSelect } from "@/components/ui/app-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { useConfig, useUpdateConfig } from "@/lib/api/queries";
@@ -45,6 +46,18 @@ export default function AutomationPage() {
 
   const draft = edits ?? cfgQuery.data ?? null;
   const autonomyCounts = (["shadow", "suggest", "auto"] as const).map(mode => ({ mode, count: (draft?.categories ?? []).filter(category => (draft?.category_autonomy?.[category] ?? "shadow") === mode).length }));
+
+  const chartColors = ["var(--rules-chart-shadow)", "var(--rules-chart-suggest)", "var(--rules-chart-auto)", "var(--rules-chart-blue)", "var(--rules-chart-rose)"];
+  const countList = (text: string | null, saved: string[] | undefined) => text === null ? (saved ?? []).length : text.split(",").map(value => value.trim()).filter(Boolean).length;
+  const orderCategories = Array.from(new Set(["order_status", ...(draft?.categories ?? [])]));
+  const orderCounts = (["shadow", "suggest", "auto"] as const).map(mode => ({ label: mode, value: orderCategories.filter(category => (draft?.category_autonomy?.[category] ?? "shadow") === mode).length }));
+  const ruleChart = section === "categories" || section === "order"
+    ? { title: "Autonomy by category", description: "Configured modes for the current categories.", data: section === "order" ? orderCounts : autonomyCounts.map(item => ({ label: item.mode, value: item.count })) }
+    : section === "voice"
+      ? { title: "Required lines by language", description: "Non-empty required lines for each enabled language.", data: (draft?.enabled_languages ?? []).map(lang => ({ label: lang, value: (draft?.language_styles?.[lang]?.required_lines ?? []).filter(line => line.trim()).length })) }
+      : section === "escalation"
+        ? { title: "Escalation conditions", description: "Configured sender identities and keywords.", data: [{ label: "Senders", value: countList(vipText, draft?.vip_senders) }, { label: "Keywords", value: countList(keywordText, draft?.escalation_keywords) }] }
+        : { title: "Distance limits", description: "Maximum cited distance for auto-send and the retrieval distance limit.", data: [{ label: "Auto-send", value: draft?.auto_send_max_distance ?? 0 }, { label: "Retrieval", value: draft?.retrieval_max_distance ?? 0 }] };
 
   const isDirty =
     vipText !== null || keywordText !== null || bannedText !== null || sampleText !== null || orderConnectors !== null || billingConnectors !== null ||
@@ -145,14 +158,20 @@ export default function AutomationPage() {
         <Skeleton className="h-96 rounded-xl" />
       ) : (
         <div className="rules-layout"><nav className="rules-sidebar dashboard-section-nav" aria-label="Rule sections"><div className="rules-sidebar-intro"><h2>Rules</h2><p>Control how Triax understands and routes support requests.</p></div>{([{id:"gate",label:"Gate",icon:ShieldCheck},{id:"categories",label:"Categories",icon:Layers3},{id:"voice",label:"Voice and language",icon:AudioLines},{id:"escalation",label:"Escalation",icon:BellRing},{id:"order",label:"Order status",icon:PackageCheck},{id:"retrieval",label:"Advanced",icon:SlidersHorizontal}] as const).map(item => <button type="button" key={item.id} aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}><item.icon aria-hidden="true" />{item.label}</button>)}</nav><form id="rules-form" onSubmit={handleSave} className="rules-form space-y-6">
-          <Card id="rule-order" hidden={section !== "order"}><CardHeader><CardTitle>Order status</CardTitle></CardHeader><CardContent className="space-y-4">
-            <label>Autonomy level <select value={draft.category_autonomy?.order_status ?? "shadow"} onChange={(e) => setEdits({...draft, category_autonomy: {...draft.category_autonomy, order_status: e.target.value as "shadow" | "suggest" | "auto"}})}><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option></select></label>
-            {draft.categories.filter(category => category !== "order_status").map(category => <label key={category} className="block">{category.replaceAll("_", " ")} autonomy <select value={draft.category_autonomy?.[category] ?? "shadow"} onChange={(e) => setEdits({...draft, category_autonomy: {...draft.category_autonomy, [category]: e.target.value as "shadow" | "suggest" | "auto"}})}><option value="shadow">Shadow</option><option value="suggest">Suggest</option><option value="auto">Auto</option></select></label>)}
-            <label> Days after carrier estimate <Input type="number" min={0} max={30} value={draft.late_after_days ?? 3} onChange={(e) => setEdits({...draft, late_after_days: Number(e.target.value)})} /></label>
-            <label>Order status connectors, comma separated <Input value={orderConnectors ?? (draft.intent_connector_map?.order_status ?? []).join(", ")} onChange={(e) => setOrderConnectors(e.target.value)} /></label>
-            <label>Billing connectors, comma separated <Input value={billingConnectors ?? (draft.intent_connector_map?.billing ?? []).join(", ")} onChange={(e) => setBillingConnectors(e.target.value)} /></label>
-            <label>Early promotion confirmation <Input value={promotionConfirmation} onChange={(e) => setPromotionConfirmation(e.target.value)} placeholder="PROMOTE order_status TO auto" /></label>
-          </CardContent></Card>
+          <Card id="rule-order" hidden={section !== "order"}>
+            <CardHeader><CardTitle>Order status and autonomy</CardTitle><CardDescription>Choose how Triax handles each category, then configure the order-status sources.</CardDescription></CardHeader>
+            <CardContent className="rules-order-content">
+              <section className="rules-order-section"><div><h3>Category autonomy</h3><p>Shadow observes, suggest requires review, and auto can send when the safety checks pass.</p></div><div className="rules-autonomy-grid">
+                {["order_status", ...draft.categories.filter(category => category !== "order_status")].map(category => <div className="rules-autonomy-field" key={category}><span id={`autonomy-label-${category}`} className="rules-autonomy-name">{category.replaceAll("_", " ")}</span><AppSelect label={`${category.replaceAll("_", " ")} autonomy`} value={draft.category_autonomy?.[category] ?? "shadow"} options={[{value:"shadow",label:"Shadow"},{value:"suggest",label:"Suggest"},{value:"auto",label:"Auto"}]} onChange={value => setEdits({...draft, category_autonomy: {...draft.category_autonomy, [category]: value as "shadow" | "suggest" | "auto"}})} /></div>)}
+              </div></section>
+              <section className="rules-order-section"><div><h3>Order timing and sources</h3><p>Set when an order is late and which connectors can supply context.</p></div><div className="rules-order-fields">
+                <label><span>Days after carrier estimate</span><Input type="number" min={0} max={30} value={draft.late_after_days ?? 3} onChange={e => setEdits({...draft, late_after_days: Number(e.target.value)})} /></label>
+                <label><span>Order status connectors <span className="text-muted-foreground">(comma separated)</span></span><Input value={orderConnectors ?? (draft.intent_connector_map?.order_status ?? []).join(", ")} onChange={e => setOrderConnectors(e.target.value)} /></label>
+                <label><span>Billing connectors <span className="text-muted-foreground">(comma separated)</span></span><Input value={billingConnectors ?? (draft.intent_connector_map?.billing ?? []).join(", ")} onChange={e => setBillingConnectors(e.target.value)} /></label>
+              </div></section>
+              <section className="rules-order-section"><div><h3>Early promotion confirmation</h3><p>Provide the required confirmation when promoting order status early.</p></div><label className="rules-order-confirmation"><span className="sr-only">Early promotion confirmation</span><Input value={promotionConfirmation} onChange={e => setPromotionConfirmation(e.target.value)} placeholder="PROMOTE order_status TO auto" /></label></section>
+            </CardContent>
+          </Card>
           <Card id="rule-voice" hidden={section !== "voice"}>
             <CardHeader>
               <CardTitle>Language and brand voice</CardTitle>
@@ -182,21 +201,11 @@ export default function AutomationPage() {
                   </label>
                 ))}
               </fieldset>
-              <label className="block">Knowledge base language
-                <select className="ml-2 rounded border p-1" value={draft.kb_language} onChange={(e) => setEdits({ ...draft, kb_language: e.target.value })}>
-                  {["en", "es", "hi", "ur", "roman_ur"].map((lang) => <option key={lang}>{lang}</option>)}
-                </select>
-              </label>
-              <label className="block">Tone
-                <select className="ml-2 rounded border p-1" value={draft.tone || "professional"} onChange={(e) => setEdits({ ...draft, tone: e.target.value })}>
-                  {["friendly", "professional", "warm", "direct"].map((value) => <option key={value}>{value}</option>)}
-                </select>
-              </label>
-              <label className="block">Formality
-                <select className="ml-2 rounded border p-1" value={draft.formality} onChange={(e) => setEdits({ ...draft, formality: e.target.value })}>
-                  {["casual", "neutral", "formal"].map((value) => <option key={value}>{value}</option>)}
-                </select>
-              </label>
+              <div className="rules-voice-selects">
+                <div><span>Knowledge base language</span><AppSelect label="Knowledge base language" value={draft.kb_language} onChange={value => setEdits({ ...draft, kb_language: value })} options={["en", "es", "hi", "ur", "roman_ur"].map(value => ({value,label:value}))} /></div>
+                <div><span>Tone</span><AppSelect label="Tone" value={draft.tone || "professional"} onChange={value => setEdits({ ...draft, tone: value })} options={["friendly", "professional", "warm", "direct"].map(value => ({value,label:value}))} /></div>
+                <div><span>Formality</span><AppSelect label="Formality" value={draft.formality} onChange={value => setEdits({ ...draft, formality: value })} options={["casual", "neutral", "formal"].map(value => ({value,label:value}))} /></div>
+              </div>
               {draft.enabled_languages.map((lang) => {
                 const style = draft.language_styles[lang];
                 if (!style) return null;
@@ -373,7 +382,7 @@ export default function AutomationPage() {
           </Card>
 
           <div className="rules-save-bar"><span>{isDirty ? "You have unsaved changes" : "Changes are checked against your eval set before saving."}</span><div>{isDirty && <Button variant="outline" type="button" onClick={() => { setEdits(null); setVipText(null); setKeywordText(null); setBannedText(null); setSampleText(null); setOrderConnectors(null); setBillingConnectors(null); setPromotionConfirmation(""); }}>Discard</Button>} <Button type="submit" disabled={updateMutation.isPending} className="gap-2"><Save className="size-4" aria-hidden="true" />{updateMutation.isPending ? "Checking..." : "Save changes"}</Button></div></div>
-        </form><aside className="rules-context dashboard-panel"><p className="rules-context-eyebrow">CURRENT SETTINGS</p><h2>{section === "categories" ? "Category overview" : section === "gate" ? "Safety threshold" : "Your rules"}</h2>{section === "categories" ? <><p>Categories configured for ticket triage.</p><div className="rules-context-stat">{draft.categories.length}<span> categories</span></div><p>{draft.never_auto_send_categories.length} always require review.</p><div className="rules-context-chart" style={{ height: 180, minWidth: 0, marginTop: 18 }} role="img" aria-label={`Category autonomy: ${autonomyCounts.map(item => `${item.count} ${item.mode}`).join(", ")}`}><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 240, height: 180 }}><BarChart data={autonomyCounts} margin={{ top: 12, right: 4, left: -25, bottom: 0 }}><XAxis dataKey="mode" tickLine={false} axisLine={false} fontSize={11} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} /><Tooltip /><Bar dataKey="count" name="Categories" radius={[5, 5, 0, 0]} isAnimationActive={false}>{autonomyCounts.map((item, index) => <Cell key={item.mode} fill={["var(--rules-chart-shadow)", "var(--rules-chart-suggest)", "var(--rules-chart-auto)"][index]} />)}</Bar></BarChart></ResponsiveContainer></div><p>Categories by configured autonomy mode.</p></> : section === "gate" ? <><p>Maximum cited distance before a reply is held for review.</p><div className="rules-context-stat">{draft.auto_send_max_distance.toFixed(2)}</div><p>Lower values hold more replies for review.</p></> : <p>Updates are validated against your evaluation set before they are saved.</p>}</aside></div>
+        </form><aside className="rules-context dashboard-panel"><p className="rules-context-eyebrow">{isDirty ? "DRAFT SETTINGS" : "CURRENT SETTINGS"}</p><h2>{ruleChart.title}</h2><p>{ruleChart.description}</p>{ruleChart.data.length ? <><div className="rules-context-chart" style={{ height: 190, minWidth: 0, marginTop: 18 }} role="img" aria-label={`${ruleChart.title}: ${ruleChart.data.map(item => `${item.label} ${item.value}`).join(", ")}`}><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 240, height: 190 }}><BarChart data={ruleChart.data} margin={{ top: 12, right: 4, left: -24, bottom: 0 }}><XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} /><YAxis allowDecimals={section === "gate" || section === "retrieval"} domain={section === "gate" || section === "retrieval" ? [0, 1] : [0, "auto"]} tickLine={false} axisLine={false} fontSize={11} /><Tooltip /><Bar dataKey="value" name="Value" radius={[5, 5, 0, 0]} isAnimationActive={false}>{ruleChart.data.map((item, index) => <Cell key={item.label} fill={chartColors[index % chartColors.length]} />)}</Bar></BarChart></ResponsiveContainer></div><ul className="rules-chart-legend">{ruleChart.data.map((item, index) => <li key={item.label}><span className="rules-chart-dot" style={{ backgroundColor: chartColors[index % chartColors.length] }} aria-hidden="true" /><span>{item.label.replaceAll("_", " ")}</span><span>{item.value}</span></li>)}</ul></> : <p>No enabled languages to display.</p>}</aside></div>
       )}
 
     </div>
