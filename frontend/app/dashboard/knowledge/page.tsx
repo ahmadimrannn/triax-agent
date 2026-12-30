@@ -206,6 +206,7 @@ export default function KnowledgePage() {
         </Alert>
       )}
 
+      <div className="knowledge-layout">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Upload document</CardTitle>
@@ -284,6 +285,7 @@ export default function KnowledgePage() {
         </CardContent>
       </Card>
 
+      <div className="min-w-0 space-y-4">
       {docs.isError && <ErrorState message={docs.error.message} onRetry={() => docs.refetch()} />}
 
       {docs.isPending ? (
@@ -302,6 +304,9 @@ export default function KnowledgePage() {
           caption="Indexed knowledge base documents"
         />
       )}
+
+      </div>
+      </div>
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
         <AlertDialogContent>

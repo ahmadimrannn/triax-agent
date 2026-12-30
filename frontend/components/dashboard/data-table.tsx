@@ -109,7 +109,7 @@ export function DataTable<TData, TValue>({
   });
 
   return (
-    <div ref={tableRef} className="space-y-3">
+    <div ref={tableRef} className="dashboard-table-frame space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div className="relative max-w-xs flex-1">
           <Search
@@ -131,7 +131,7 @@ export function DataTable<TData, TValue>({
         <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>Columns</DropdownMenuTrigger><DropdownMenuContent align="end">{table.getAllLeafColumns().filter(column => column.getCanHide()).map(column => <DropdownMenuCheckboxItem key={column.id} checked={column.getIsVisible()} onCheckedChange={value => column.toggleVisibility(Boolean(value))}>{typeof column.columnDef.header === "string" ? column.columnDef.header : column.id}</DropdownMenuCheckboxItem>)}<DropdownMenuCheckboxItem checked={density === "compact"} onCheckedChange={value => { const next = value ? "compact" : "comfortable"; setDensity(next); try { localStorage.setItem("triax-table-density", next); } catch { /* The setting remains active for this session. */ } }}>Compact rows</DropdownMenuCheckboxItem></DropdownMenuContent></DropdownMenu>
       </div>
 
-      <div className={`rounded-xl border bg-card dashboard-data-table ${density === "compact" ? "dashboard-table-compact" : ""}`}>
+      <div className={`dashboard-data-table ${density === "compact" ? "dashboard-table-compact" : ""}`}>
         <Table>
           {caption && <caption className="sr-only">{caption}</caption>}
           <TableHeader>

@@ -388,9 +388,9 @@ body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
 /* Glass surfaces keep an opaque fallback when backdrop blur is unsupported. */
 :root {
   --glass-surface: rgba(255, 255, 255, .94);
-  --glass-blur-surface: rgba(245, 249, 255, .74);
-  --glass-border: rgba(190, 202, 220, .56);
-  --glass-shadow: 0 8px 28px rgba(28, 46, 75, .07);
+  --glass-blur-surface: rgba(255, 255, 255, .68);
+  --glass-border: rgba(0, 0, 0, .10);
+  --glass-shadow: 0 8px 28px rgba(0, 0, 0, .06);
   --status-held-bg: #fff2d6; --status-held-text: #854400;
   --status-sent-bg: #dff7e9; --status-sent-text: #12643b;
   --status-failed-bg: #ffe6e8; --status-failed-text: #a3192a;
@@ -494,3 +494,40 @@ body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
 
 .dashboard-content { overflow-wrap: anywhere; }
 .dashboard-content > *, .dashboard-shell [data-slot="card"] { min-width: 0; }
+
+/* Independent neutral glass groups keep the canvas visible between controls. */
+.dashboard-header { background: transparent; border: 0; }
+.dashboard-header-inner { height: auto; min-height: 72px; padding: 12px 24px; gap: 14px; }
+.dashboard-brand, .dashboard-nav, .dashboard-header-actions { background: var(--glass-blur-surface); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); backdrop-filter: blur(16px); }
+.dashboard-brand { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; }
+.dashboard-nav { margin-inline: auto; flex: 0 1 auto; }
+.dashboard-header-actions { flex: 0 0 auto; padding: 4px; border-radius: 999px; }
+.dashboard-page-title { font-family: var(--font-geist-sans), sans-serif; font-size: clamp(1.75rem, 2.4vw, 2.125rem); font-weight: 400; }
+.dashboard-shell h1, .dashboard-shell h2, .dashboard-shell h3, .dashboard-shell h4, .dashboard-shell [data-slot="card-title"] { font-weight: 400; }
+.knowledge-layout { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); align-items: start; gap: 24px; }
+@media (max-width: 1100px) { .dashboard-header-inner { gap: 8px; padding-inline: 16px; } .dashboard-nav a { padding-inline: 10px; } .dashboard-search span, .dashboard-search kbd { display: none; } }
+@media (max-width: 899px) { .dashboard-header-inner { justify-content: space-between; } .dashboard-header-actions { margin-left: auto; } }
+@media (max-width: 767px) { .knowledge-layout { grid-template-columns: minmax(0, 1fr); } .dashboard-header-inner { padding-inline: 12px; } }
+
+/* Make long configuration forms easier to scan without hiding their controls. */
+.connector-editor label, #rules-form label { line-height: 1.5; }
+.connector-editor label > input, #rules-form label > input:not([type="checkbox"]):not([type="radio"]) { margin-top: 6px; }
+.connector-editor fieldset { padding: 16px; border: 1px solid var(--glass-border); border-radius: 14px; }
+.connector-editor fieldset legend { padding-inline: 6px; }
+.connector-editor select { min-height: 40px; max-width: 100%; }
+.dashboard-shell [data-slot="card"] { border-radius: 18px; }
+.dashboard-overview-table th { font-weight: 400; color: var(--muted-foreground); }
+
+@media (max-width: 1150px) {
+  .dashboard-nav, .dashboard-test, .dashboard-theme { display: none; }
+  .dashboard-mobile-menu { display: inline-flex; }
+  .dashboard-avatar { display: inline-flex; }
+  .dashboard-header-inner { justify-content: space-between; }
+  .dashboard-header-actions { margin-left: auto; }
+}
+
+.dashboard-table-frame { padding: 18px; border: 1px solid var(--glass-border); border-radius: 18px; background: var(--glass-surface); box-shadow: var(--glass-shadow); }
+.dashboard-table-frame .dashboard-data-table { border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+.dashboard-table-frame .dashboard-data-table th { background: transparent; font-weight: 400; }
+@supports (backdrop-filter: blur(1px)) { .dashboard-table-frame { background: var(--glass-blur-surface); backdrop-filter: blur(16px); } }
+@media (max-width: 767px) { .dashboard-table-frame { padding: 12px; } .dashboard-table-frame > div:first-child { flex-wrap: wrap; } }

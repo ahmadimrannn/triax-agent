@@ -15,7 +15,7 @@ async function DashboardShellServer({ children }: { children: React.ReactNode })
 
   return (
     <div className="dashboard-shell">
-      <Topbar userEmail={user.email} />
+      <Topbar userEmail={user.email} userImage={user.image} />
       <main id="main-content" className="dashboard-main">
         <DashboardContent>{children}</DashboardContent>
       </main>

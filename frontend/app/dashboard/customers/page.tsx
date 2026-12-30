@@ -8,32 +8,37 @@ import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { AgeLabel } from "@/components/dashboard/primitives";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api/client";
 
 // Show and create customer profiles.
 export default function CustomersPage() {
   const [search, setSearch] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const qc = useQueryClient();
   const customers = useQuery({ queryKey: ["customers", search], queryFn: () => apiClient.listCustomers(search) });
   const create = useMutation({
     mutationFn: () => apiClient.createCustomer({ display_name: name, type: "email", value: email }),
-    onSuccess: () => { setName(""); setEmail(""); void qc.invalidateQueries({ queryKey: ["customers"] }); },
+    onSuccess: () => { setName(""); setEmail(""); setCreateOpen(false); void qc.invalidateQueries({ queryKey: ["customers"] }); },
   });
   return (
     <div className="space-y-6">
-      <PageHeader title="Customers" description="Search and manage customer profiles." />
-      <Card><CardHeader><CardTitle>Create customer</CardTitle></CardHeader><CardContent>
-        <form className="flex flex-col gap-3 sm:flex-row" onSubmit={(event) => { event.preventDefault(); create.mutate(); }}>
-          <Input aria-label="Name" placeholder="Name" value={name} onChange={(event) => setName(event.target.value)} />
-          <Input aria-label="Email" type="email" placeholder="Email" required value={email} onChange={(event) => setEmail(event.target.value)} />
-          <Button type="submit" disabled={create.isPending}>Create</Button>
-        </form>
-        {create.isError && <p role="alert" className="mt-2 text-sm text-destructive">{create.error.message}</p>}
-      </CardContent></Card>
+      <PageHeader title="Customers" description="Search and manage customer profiles." actions={<Button onClick={() => { create.reset(); setCreateOpen(true); }}>Add customer</Button>} />
+      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
+        <SheetContent className="overflow-y-auto">
+          <SheetHeader><SheetTitle>Create customer</SheetTitle><SheetDescription>Add a customer profile with an email address.</SheetDescription></SheetHeader>
+          <form className="space-y-5 px-4 pb-6" onSubmit={(event) => { event.preventDefault(); create.mutate(); }}>
+            <div className="space-y-2"><Label htmlFor="customer-name">Name</Label><Input id="customer-name" autoComplete="name" placeholder="Customer name" value={name} onChange={(event) => setName(event.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="customer-email">Email</Label><Input id="customer-email" type="email" autoComplete="email" placeholder="customer@example.com" required value={email} onChange={(event) => setEmail(event.target.value)} /></div>
+            {create.isError && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
+            <Button type="submit" disabled={create.isPending}>{create.isPending ? "Creating..." : "Create customer"}</Button>
+          </form>
+        </SheetContent>
+      </Sheet>
       <section className="dashboard-panel" aria-label="Customer profiles">
         <div className="dashboard-panel-heading"><h2>Customer profiles</h2><span className="text-sm text-muted-foreground">{customers.data?.customers.length ?? 0} shown</span></div>
         <Input aria-label="Search customers" placeholder="Search name or email" value={search} onChange={(event) => setSearch(event.target.value)} />
