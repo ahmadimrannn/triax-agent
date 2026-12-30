@@ -1,0 +1,15 @@
+Platform icon sources
+
+Slack: Font Awesome Free Brands, copyright Fonticons, Inc.,
+https://fontawesome.com/. The Slack icon is distributed under the Creative
+Commons Attribution 4.0 International license:
+https://creativecommons.org/licenses/by/4.0/. The icon is displayed in a single
+brand color; its SVG path is unchanged.
+
+Shopify, Stripe, HubSpot, and Gmail: Simple Icons,
+https://simpleicons.org/, distributed under CC0 1.0. The marks are displayed in
+color; their SVG paths are unchanged. Brand names and marks remain the property
+of their respective owners.
+
+Ship24: unmodified image from https://docs.ship24.com/img/ship24.png,
+used to identify the Ship24 integration. Ship24's mark remains its property.

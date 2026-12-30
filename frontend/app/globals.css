@@ -672,3 +672,50 @@ body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
 .dashboard-header-actions .dashboard-search, .dashboard-header-actions .dashboard-test { min-height:38px; padding-inline:16px; border-radius:999px; }
 .dashboard-header-actions .dashboard-theme button { width:auto; min-width:44px; height:38px; padding-inline:13px; border-radius:999px; }
 @media (max-width:1100px) { .dashboard-header-actions { padding-inline:6px; } .dashboard-header-actions .dashboard-search { min-width:44px; padding-inline:12px; } }
+
+/* Platform identities and responsive channel table. */
+.platform-icon { display:inline-flex; width:36px; height:36px; flex:none; align-items:center; justify-content:center; border:1px solid rgba(0,0,0,.07); border-radius:11px; background:#fff; }
+.platform-icon svg, .platform-icon img { width:21px; height:21px; object-fit:contain; fill:currentColor; }
+.platform-icon[data-platform="shopify"] { color:#5e8e3e; background:#f1f8ed; }
+.platform-icon[data-platform="stripe"] { color:#635bff; background:#f1f0ff; }
+.platform-icon[data-platform="hubspot"] { color:#e65f3e; background:#fff1ed; }
+.platform-icon[data-platform="gmail"] { color:#d93025; background:#fff3f1; }
+.platform-icon[data-platform="slack"] { color:#4a154b; background:#f9f1f8; }
+.platform-icon[data-platform="ship24"] { background:#f0f5ff; }
+.platform-icon[data-platform="webhook"] { color:#526b91; background:#f2f5f9; }
+.platform-icon[data-platform="webhook"] svg { fill:none; }
+.app-select-option, .provider-connected-name { display:inline-flex; align-items:center; gap:10px; min-width:0; }
+.app-select-option .platform-icon { width:27px; height:27px; border-radius:8px; }
+.app-select-option .platform-icon svg, .app-select-option .platform-icon img { width:17px; height:17px; }
+.app-select-trigger:has(.platform-icon) { min-height:46px; }
+.channels-panel { padding:0; overflow:hidden; }
+.channels-table-wrap { width:100%; overflow-x:auto; }
+.channels-table { width:100%; border-collapse:collapse; text-align:left; font-size:.875rem; }
+.channels-table th { padding:15px 24px; color:var(--muted-foreground); font-size:.75rem; font-weight:400; background:rgba(245,245,245,.55); }
+.channels-table td { padding:22px 24px; border-top:1px solid var(--border); vertical-align:middle; }
+.channels-table th:nth-child(2), .channels-table td:nth-child(2) { width:180px; }
+.channels-table th:nth-child(3), .channels-table td:nth-child(3) { width:200px; }
+.channel-identity { display:flex; align-items:flex-start; gap:14px; min-width:0; }
+.channel-copy { min-width:0; overflow-wrap:anywhere; }
+.channel-copy h2 { font-size:1rem; font-weight:400; line-height:1.35; }
+.channel-copy p { margin-top:4px; color:var(--muted-foreground); line-height:1.5; }
+.channel-copy .channel-account, .channel-scopes, .channel-updated { font-size:.75rem; color:var(--muted-foreground); }
+.channel-scopes { margin-top:6px; }
+.channel-scopes summary { width:fit-content; cursor:pointer; text-underline-offset:3px; }
+.channel-scopes summary:hover { text-decoration:underline; }
+.channel-scopes p { max-width:70ch; overflow-wrap:anywhere; }
+.dashboard-table-frame .dashboard-data-table th, .dashboard-table-frame .dashboard-data-table td { vertical-align:middle; }
+@media(max-width:767px) { .channels-table, .channels-table tbody { display:block; width:100%; } .channels-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } .channels-table tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; padding:18px; border-bottom:1px solid var(--border); } .channels-table td, .channels-table td:nth-child(2), .channels-table td:nth-child(3) { display:block; width:auto; min-width:0; padding:0; border:0; } .channels-table td:first-child { grid-column:1 / -1; } .channels-table td:not(:first-child)::before { content:attr(data-label); display:block; margin-bottom:6px; color:var(--muted-foreground); font-size:.7rem; } }
+
+/* Keep brand colors when a select option is highlighted. */
+.platform-icon[data-platform="shopify"], .platform-icon[data-platform="shopify"] svg { color:#5e8e3e !important; }
+.platform-icon[data-platform="stripe"], .platform-icon[data-platform="stripe"] svg { color:#635bff !important; }
+.platform-icon[data-platform="hubspot"], .platform-icon[data-platform="hubspot"] svg { color:#e65f3e !important; }
+.platform-icon[data-platform="gmail"], .platform-icon[data-platform="gmail"] svg { color:#d93025 !important; }
+.platform-icon[data-platform="slack"], .platform-icon[data-platform="slack"] svg { color:#4a154b !important; }
+
+.platform-icon svg path { color:inherit !important; }
+
+.dashboard-overview-table, .dashboard-data-table td { font-size:.875rem; }
+.dashboard-overview-table th, .dashboard-data-table th { font-size:.75rem; letter-spacing:.01em; }
+.dashboard-overview-table td, .dashboard-data-table td { line-height:1.45; }
