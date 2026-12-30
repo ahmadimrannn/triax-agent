@@ -1,52 +1,17 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, ShieldAlert } from "lucide-react";
 import { AnimatedShinyText } from "@/components/ui/animated-shiny-text";
 import { Badge } from "@/components/ui/badge";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
 
-const DotGrid = dynamic(() => import("@/components/DotGrid"), { ssr: false });
-
 export function HeroSection() {
-  const heroRef = useRef<HTMLElement | null>(null);
-  const [showBg, setShowBg] = useState(false);
-
-  useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
-
-    const el = heroRef.current;
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => setShowBg(entry.isIntersecting),
-      { threshold: 0.05 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   return (
     <section
-      ref={heroRef}
       className="relative overflow-hidden border-b bg-background pt-28 pb-20"
     >
-      {showBg && (
-        <div className="pointer-events-none absolute inset-0 opacity-35" aria-hidden="true">
-          <DotGrid
-            dotSize={3}
-            gap={28}
-            baseColor="#cbd5e1"
-            activeColor="#06B6D4"
-            proximity={100}
-          />
-        </div>
-      )}
-
       <div className="relative z-10 mx-auto max-w-5xl px-6 text-center">
         <div className="mb-6 inline-flex items-center rounded-full border bg-card px-4 py-1.5 shadow-xs">
           <AnimatedShinyText className="text-xs font-medium text-primary">

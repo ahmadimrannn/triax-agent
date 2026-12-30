@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { DashboardContent } from "@/components/dashboard/dashboard-content";
 import { Topbar } from "@/components/dashboard/topbar";
 import { auth } from "@/lib/auth/server";
 import DashboardLoading from "./loading";
@@ -16,7 +17,7 @@ async function DashboardShellServer({ children }: { children: React.ReactNode })
     <div className="dashboard-shell">
       <Topbar userEmail={user.email} />
       <main id="main-content" className="dashboard-main">
-        <div className="dashboard-content">{children}</div>
+        <DashboardContent>{children}</DashboardContent>
       </main>
     </div>
   );
