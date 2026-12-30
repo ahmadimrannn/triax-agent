@@ -49,6 +49,9 @@ async def handle_slack_event_payload(payload: dict) -> dict:
         logger.info("Ignoring Slack event for unknown or inactive workspace")
         return {"ok": True, "ignored": "unknown_team_id"}
 
+    from services.tenant_status import is_active_tenant
+    if not await is_active_tenant(integration["tenant_id"]):
+        return {"ok": True, "ignored": "workspace_unavailable"}
     event = payload.get("event") or {}
     if not isinstance(event, dict):
         return {"ok": True}
@@ -298,6 +301,9 @@ async def handle_slack_interaction_payload(payload: dict) -> dict | None:
     if not integration:
         return {"ok": True}
 
+    from services.tenant_status import is_active_tenant
+    if not await is_active_tenant(integration["tenant_id"]):
+        return {"ok": True}
     payload_type = payload.get("type")
     if payload_type == "block_actions":
         return await _handle_slack_block_actions(payload, integration)

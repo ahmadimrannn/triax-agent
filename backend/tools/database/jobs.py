@@ -22,11 +22,11 @@ async def enqueue_job(
     row = await db_pool.fetch_one(
         """
         INSERT INTO jobs (tenant_id, job_type, idempotency_key, payload, status, max_attempts)
-        VALUES (%s, %s, %s, %s, 'pending', %s)
+        SELECT id, %s, %s, %s, 'pending', %s FROM tenants WHERE id=%s AND status='active'
         ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
         RETURNING id
         """,
-        (tenant_id, job_type, idempotency_key, Json(payload), max_attempts),
+        (job_type, idempotency_key, Json(payload), max_attempts, tenant_id),
     )
     return row["id"] if row else None
 
@@ -44,8 +44,9 @@ async def claim_next_job(job_types: list[str] | None = None) -> dict[str, Any] |
         f"""
         WITH next_job AS (
             SELECT id, tenant_id
-            FROM jobs
+            FROM jobs j
             WHERE tenant_id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM tenants t WHERE t.id = j.tenant_id AND t.status = 'active')
               AND (status = 'pending' OR (status = 'failed' AND attempts < max_attempts))
               AND run_after <= now()
               {type_filter}

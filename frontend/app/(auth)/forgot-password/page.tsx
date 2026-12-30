@@ -3,12 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { KeyRound, Lock, Mail } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { PasswordInput, FormError } from "@/components/marketing/auth-controls";
 import { authClient } from "@/lib/auth/client";
 
 export default function ForgotPasswordPage() {
@@ -75,107 +70,5 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  return (
-    <Card>
-      <CardHeader className="text-center">
-        <h1 className="font-serif text-3xl tracking-tight">Reset password</h1>
-        <CardDescription>
-          {step === "request"
-            ? "Enter your email to receive a 6-digit reset code."
-            : "Enter the code and your new password."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        {status && (
-          <Alert>
-            <AlertDescription>{status}</AlertDescription>
-          </Alert>
-        )}
-
-        {step === "request" ? (
-          <form onSubmit={handleSendResetOtp} className="space-y-4">
-            <Field>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="you@company.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="pl-9"
-                  required
-                />
-              </div>
-            </Field>
-            <Button type="submit" disabled={loading} className="w-full">
-              {loading ? "Sending code..." : "Send reset code"}
-            </Button>
-          </form>
-        ) : (
-          <form onSubmit={handleResetPassword} className="space-y-4">
-            <Field>
-              <FieldLabel htmlFor="otp">6-digit code</FieldLabel>
-              <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-                <Input
-                  id="otp"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  placeholder="123456"
-                  className="pl-9 font-mono"
-                  required
-                />
-              </div>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="new-pw">New password</FieldLabel>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-                <Input
-                  id="new-pw"
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  className="pl-9"
-                  required
-                />
-              </div>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="confirm-pw">Confirm password</FieldLabel>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-                <Input
-                  id="confirm-pw"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Repeat password"
-                  className="pl-9"
-                  required
-                />
-              </div>
-            </Field>
-            <Button type="submit" disabled={loading} className="w-full">
-              {loading ? "Resetting..." : "Reset password"}
-            </Button>
-          </form>
-        )}
-
-        <div className="border-t pt-3 text-center text-xs text-muted-foreground">
-          <Link href="/sign-in" className="text-primary hover:underline">
-            Back to sign in
-          </Link>
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <div className="auth-page-content"><h1>{step === "request" ? "Reset your password" : "Choose a new password"}</h1><p className="auth-subtitle">{step === "request" ? "Enter your email and we will send you a code." : "Enter the code sent to your email and choose a new password."}</p>{status && <p className="auth-status" role="status">{status}</p>}{step === "request" ? <form onSubmit={handleSendResetOtp} className="auth-form"><div className="auth-field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" inputMode="email" placeholder="you@company.com" value={email} onChange={(e)=>setEmail(e.target.value)} required/></div><FormError error={error}/><button className="auth-primary" type="submit" disabled={loading}>{loading ? "Sending…" : "Send reset code"}</button></form> : <form onSubmit={handleResetPassword} className="auth-form"><div className="auth-field"><label htmlFor="otp">6-digit code</label><input id="otp" autoComplete="one-time-code" inputMode="numeric" value={otp} onChange={(e)=>setOtp(e.target.value)} placeholder="123456" required/></div><div className="auth-field"><label htmlFor="new-pw">New password</label><PasswordInput id="new-pw" autoComplete="new-password" value={newPassword} onChange={(e)=>setNewPassword(e.target.value)} placeholder="At least 8 characters" required/></div><div className="auth-field"><label htmlFor="confirm-pw">Confirm password</label><PasswordInput id="confirm-pw" autoComplete="new-password" value={confirmPassword} onChange={(e)=>setConfirmPassword(e.target.value)} placeholder="Repeat password" required/></div><FormError error={error}/><button className="auth-primary" type="submit" disabled={loading}>{loading ? "Updating password…" : "Update password"}</button></form>}<p className="auth-secondary"><Link href="/sign-in">Back to sign in</Link></p></div>;
 }
