@@ -3,18 +3,6 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BarChart3,
-  BookOpen,
-  CheckCircle2,
-  FlaskConical,
-  Inbox,
-  LayoutDashboard,
-  Plug,
-  Settings,
-  Sliders,
-  Ticket,
-} from "lucide-react";
-import {
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -24,25 +12,29 @@ import {
 } from "@/components/ui/command";
 
 const COMMANDS = [
-  { label: "Overview", href: "/dashboard", icon: LayoutDashboard, group: "Navigate" },
-  { label: "Review Queue", href: "/dashboard/review", icon: Inbox, group: "Navigate" },
-  { label: "Tickets", href: "/dashboard/tickets", icon: Ticket, group: "Navigate" },
-  { label: "Playground — Test a ticket", href: "/dashboard/playground", icon: FlaskConical, group: "Navigate" },
-  { label: "Knowledge Base", href: "/dashboard/knowledge", icon: BookOpen, group: "Navigate" },
-  { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3, group: "Navigate" },
-  { label: "Regression Evals", href: "/dashboard/evals", icon: CheckCircle2, group: "Navigate" },
-  { label: "Automation Rules", href: "/dashboard/automation", icon: Sliders, group: "Configure" },
-  { label: "Channels", href: "/dashboard/channels", icon: Plug, group: "Configure" },
-  { label: "Data connectors", href: "/dashboard/connectors", icon: Plug, group: "Configure" },
-  { label: "Workspace Settings", href: "/dashboard/settings", icon: Settings, group: "Configure" },
+  { label: "Overview", href: "/dashboard", group: "Navigate" },
+  { label: "Review Queue", href: "/dashboard/review", group: "Navigate" },
+  { label: "Tickets", href: "/dashboard/tickets", group: "Navigate" },
+  { label: "Customers", href: "/dashboard/customers", group: "Navigate" },
+  { label: "Shadow report", href: "/dashboard/shadow-report", group: "Navigate" },
+  { label: "Test a ticket", href: "/dashboard/playground", group: "Navigate" },
+  { label: "Knowledge Base", href: "/dashboard/knowledge", group: "Navigate" },
+  { label: "Analytics", href: "/dashboard/analytics", group: "Navigate" },
+  { label: "Regression Evals", href: "/dashboard/evals", group: "Navigate" },
+  { label: "Automation Rules", href: "/dashboard/automation", group: "Configure" },
+  { label: "Channels", href: "/dashboard/channels", group: "Configure" },
+  { label: "Data connectors", href: "/dashboard/connectors", group: "Configure" },
+  { label: "Workspace Settings", href: "/dashboard/settings", group: "Configure" },
 ];
 
 export function CommandMenu({
   open,
   onOpenChange,
+  onTest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onTest?: () => void;
 }) {
   const router = useRouter();
 
@@ -59,7 +51,8 @@ export function CommandMenu({
 
   function go(href: string) {
     onOpenChange(false);
-    router.push(href);
+    if (href === "/dashboard/playground" && onTest) onTest();
+    else router.push(href);
   }
 
   return (
@@ -69,10 +62,8 @@ export function CommandMenu({
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Pages">
           {COMMANDS.map((cmd) => {
-            const Icon = cmd.icon;
             return (
               <CommandItem key={cmd.href} onSelect={() => go(cmd.href)}>
-                <Icon className="mr-2 size-4" aria-hidden="true" />
                 <span>{cmd.label}</span>
               </CommandItem>
             );

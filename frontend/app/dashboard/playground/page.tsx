@@ -21,7 +21,7 @@ const SAMPLES = [
   "Someone leaked our production API key on GitHub. How do we rotate it?",
 ];
 
-export default function PlaygroundPage() {
+export default function PlaygroundPage({ embedded = false }: { embedded?: boolean }) {
   const [text, setText] = useState("");
   const [result, setResult] = useState<PlaygroundSubmitResponse | null>(null);
   const submitMutation = useSubmitTicket();
@@ -40,10 +40,10 @@ export default function PlaygroundPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      {!embedded && <PageHeader
         title="Playground"
         description="Run a sample customer ticket through triage, retrieval, drafting, and the confidence gate."
-      />
+      />}
 
       <Card>
         <CardHeader>

@@ -186,18 +186,13 @@ export default function ReviewQueuePage() {
         e.preventDefault();
         const prev = selected.issues[Math.max(0, idx - 1)];
         if (prev) setActiveIssueId(prev.issue_id);
-      } else if (e.key.toLowerCase() === "a" && activeIssue && !rejectTargetIssue) {
-        e.preventDefault();
-        handleApproveIssue(selected, activeIssue);
-      } else if (e.key.toLowerCase() === "r" && activeIssue && !rejectTargetIssue) {
-        e.preventDefault();
-        setRejectTargetIssue(activeIssue);
+
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, activeIssue, rejectTargetIssue, handleApproveIssue]);
+  }, [selected, activeIssue]);
 
   return (
     <div className="space-y-4">
@@ -748,7 +743,7 @@ export default function ReviewQueuePage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Keyboard shortcuts</DialogTitle>
-            <DialogDescription>Navigate and decide the selected issue without a mouse.</DialogDescription>
+            <DialogDescription>Navigate the selected issue without a mouse.</DialogDescription>
           </DialogHeader>
           <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between py-1">
@@ -757,14 +752,6 @@ export default function ReviewQueuePage() {
                 <Kbd>J</Kbd>
                 <Kbd>K</Kbd>
               </div>
-            </div>
-            <div className="flex items-center justify-between py-1">
-              <span>Approve selected issue</span>
-              <Kbd>A</Kbd>
-            </div>
-            <div className="flex items-center justify-between py-1">
-              <span>Reject selected issue</span>
-              <Kbd>R</Kbd>
             </div>
             <div className="flex items-center justify-between py-1">
               <span>Command menu</span>

@@ -11,7 +11,8 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -38,10 +39,11 @@ export function DataTable<TData, TValue>({
   searchPlaceholder = "Search...",
   caption,
   onRowClick,
-  pageSize = 15,
+  pageSize = 25,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
+  const [density, setDensity] = useState(() => typeof window !== "undefined" && localStorage.getItem("triax-table-density") === "compact" ? "compact" : "comfortable");
 
   const table = useReactTable({
     data,
@@ -75,9 +77,10 @@ export function DataTable<TData, TValue>({
         <span className="text-xs text-muted-foreground tabular-nums">
           {table.getFilteredRowModel().rows.length} items
         </span>
+        <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>Columns</DropdownMenuTrigger><DropdownMenuContent align="end">{table.getAllLeafColumns().filter(column => column.getCanHide()).map(column => <DropdownMenuCheckboxItem key={column.id} checked={column.getIsVisible()} onCheckedChange={value => column.toggleVisibility(Boolean(value))}>{typeof column.columnDef.header === "string" ? column.columnDef.header : column.id}</DropdownMenuCheckboxItem>)}<DropdownMenuCheckboxItem checked={density === "compact"} onCheckedChange={value => { const next = value ? "compact" : "comfortable"; setDensity(next); localStorage.setItem("triax-table-density", next); }}>Compact rows</DropdownMenuCheckboxItem></DropdownMenuContent></DropdownMenu>
       </div>
 
-      <div className="rounded-xl border bg-card">
+      <div className={`rounded-xl border bg-card dashboard-data-table ${density === "compact" ? "dashboard-table-compact" : ""}`}>
         <Table>
           {caption && <caption className="sr-only">{caption}</caption>}
           <TableHeader>
@@ -94,7 +97,7 @@ export function DataTable<TData, TValue>({
                           className="inline-flex items-center gap-1 font-medium hover:text-foreground"
                         >
                           {flexRender(header.column.columnDef.header, header.getContext())}
-                          <ArrowUpDown className="size-3.5 opacity-60" aria-hidden="true" />
+                          {header.column.getIsSorted() && <span aria-hidden="true">{header.column.getIsSorted() === "asc" ? "+" : "-"}</span>}
                         </button>
                       ) : (
                         flexRender(header.column.columnDef.header, header.getContext())
@@ -131,7 +134,7 @@ export function DataTable<TData, TValue>({
         </Table>
       </div>
 
-      {table.getPageCount() > 1 && (
+      {(
         <div className="flex items-center justify-end gap-2">
           <span className="text-xs text-muted-foreground tabular-nums">
             Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
@@ -143,7 +146,7 @@ export function DataTable<TData, TValue>({
             disabled={!table.getCanPreviousPage()}
             aria-label="Previous page"
           >
-            <ChevronLeft className="size-4" />
+            Previous
           </Button>
           <Button
             variant="outline"
@@ -152,7 +155,7 @@ export function DataTable<TData, TValue>({
             disabled={!table.getCanNextPage()}
             aria-label="Next page"
           >
-            <ChevronRight className="size-4" />
+            Next
           </Button>
         </div>
       )}
