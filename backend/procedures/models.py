@@ -36,6 +36,7 @@ class Read(Step):
     inputs: dict[str, str] = Field(default_factory=dict)
     save_to_var: str = Field(min_length=1)
     allowed_fields: list[str] = Field(min_length=1)
+    required_fields: list[str] = Field(default_factory=list)
     derived_fields: dict[str, DerivedField] = Field(default_factory=dict)
     next: str
     on_not_found: str

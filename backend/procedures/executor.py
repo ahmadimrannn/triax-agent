@@ -156,7 +156,12 @@ async def execute_step(
                 else:
                     attempts = new.attempts.get(step.id, 0) + 1
                     new.attempts[step.id] = attempts
-                    if attempts >= min(step.max_attempts, 2):
+                    unclear_key = step.id + ":unclear"
+                    unclear_count = new.attempts.get(unclear_key, 0)
+                    if answer_kind == "unclear":
+                        unclear_count += 1
+                        new.attempts[unclear_key] = unclear_count
+                    if attempts >= step.max_attempts or unclear_count >= 2:
                         new.current_step_id, new.status, outcome = step.on_fail, "running", "attempts_exhausted"
                     else:
                         outcome = "reask"
@@ -185,7 +190,16 @@ async def execute_step(
                 new.current_step_id, outcome, error = step.on_error, "error", "invalid_read_result"
             else:
                 filtered = _allowed_fields(result, set(step.allowed_fields))
-                if not filtered or (isinstance(filtered, list) and not any(filtered)):
+                missing_required = False
+                if step.required_fields:
+                    rows = filtered if isinstance(filtered, list) else [filtered]
+                    try:
+                        for item in rows:
+                            for path in step.required_fields:
+                                _lookup(item, path)
+                    except ProcedureError:
+                        missing_required = True
+                if not filtered or missing_required or (isinstance(filtered, list) and not any(filtered)):
                     new.current_step_id, outcome = step.on_missing, "missing_field"
                 else:
                     try:

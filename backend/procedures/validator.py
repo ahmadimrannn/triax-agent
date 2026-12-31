@@ -74,6 +74,9 @@ def validate_procedure(
         if isinstance(step, Read) and step.operation not in read_operations.get(step.connector, set()):
             report.errors.append(f"{step.id}: connector operation is not an allowed read")
         if isinstance(step, Read):
+            for path in step.required_fields:
+                if path not in step.allowed_fields:
+                    report.errors.append(f"{step.id}: required field {path!r} is not allowlisted")
             for name, spec in step.derived_fields.items():
                 if not name.isidentifier() or name in step.allowed_fields:
                     report.errors.append(f"{step.id}: invalid derived output name {name!r}")
