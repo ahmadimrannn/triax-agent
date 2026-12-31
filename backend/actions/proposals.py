@@ -22,6 +22,8 @@ async def prepare_action(state, action_type, params):
     typed = definition.inputs.model_validate(params)
     clean = typed.model_dump(mode="json")
     ownership = await verify_action_ownership(state, action_type, clean)
+    if action_type == "refund_order":
+        clean["payment_id"] = ownership["payment_id"]
     ownership["checked_at"] = datetime.now(timezone.utc)
     return {"definition": definition, "params": clean, "ownership": ownership}
 

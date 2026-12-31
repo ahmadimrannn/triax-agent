@@ -11,6 +11,7 @@ from test_action_hash_approval import configure_approval, configure_ownership
 from actions.registry import REGISTRY
 from unittest.mock import AsyncMock
 from actions import ownership
+from actions import proposals
 
 @pytest.mark.parametrize("amount,expected", [(1000, "reviewer"), (1001, "admin")])
 def test_reviewer_cap_requires_admin_above_limit(amount, expected):
@@ -82,3 +83,61 @@ async def test_refund_above_paid_minus_refunded_is_rejected(monkeypatch):
     monkeypatch.setattr(ownership, "audited_read", fake_audit)
     with pytest.raises(ValueError, match="refundable balance"):
         await ownership.verify_action_ownership(state,"refund_order",params)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("description,duplicate,success", [
+    ("Shopify payment AbCd0123456789abcdefghij", False, True),
+    ("Shopify payment XAbCd0123456789abcdefghijY", False, False),
+    ("Shopify payment AbCd0123456789abcdefghij", True, False),
+])
+async def test_shopify_payment_mapping_requires_unique_stripe_match(monkeypatch, description, duplicate, success):
+    state = {"tenant_id": uuid4(), "customer_id": "customer", "turn_id": "turn", "turn_revision": 1}
+    params = {"order_id": "1001", "payment_id": "AbCd0123456789abcdefghij", "amount_cents": 1000, "currency": "USD"}
+    monkeypatch.setattr(ownership, "verified_identity", AsyncMock(return_value={"email": "buyer@example.test"}))
+    monkeypatch.setattr(ownership, "read_operation", AsyncMock(return_value={
+        "order_id": "1001", "order_gid": "gid://shopify/Order/1", "payment_id": params["payment_id"]}))
+    monkeypatch.setattr(ownership.db_pool, "fetch_all", AsyncMock(return_value=[{"id": uuid4(), "health": "healthy", "health_generation": 1}]))
+    monkeypatch.setattr(ownership, "restricted_stripe_key", AsyncMock(return_value="rk_test_fake"))
+
+    class FakeStripe:
+        def __init__(self, key):
+            pass
+
+        async def list_for_customer(self, resource, **kwargs):
+            if resource == "customers":
+                return {"data": [{"id": "cus_1", "email": "buyer@example.test"}], "has_more": False}
+            charge = {"id": "ch_1", "payment_intent": "pi_123", "customer": "cus_1", "status": "succeeded",
+                      "paid": True, "captured": True, "disputed": False,
+                      "billing_details": {"email": "buyer@example.test"}, "currency": "usd",
+                      "amount_captured": 5000, "amount_refunded": 0}
+            return {"data": [charge, charge] if duplicate else [charge], "has_more": False}
+
+        async def get(self, resource, identifier):
+            return {"id": identifier, "description": description}
+
+    async def fake_audit(runner, state, connector, email, request, secrets, **kwargs):
+        return await request()
+
+    monkeypatch.setattr(ownership, "StripeReadClient", FakeStripe)
+    monkeypatch.setattr(ownership, "audited_read", fake_audit)
+    if success:
+        result = await ownership.verify_action_ownership(state, "refund_order", params)
+        assert result["payment_id"] == "pi_123"
+        result = await ownership.verify_action_ownership(state, "refund_order", {**params, "payment_id": "pi_123"})
+        assert result["payment_id"] == "pi_123"
+    else:
+        with pytest.raises(ValueError, match="unavailable or ambiguous"):
+            await ownership.verify_action_ownership(state, "refund_order", params)
+
+
+@pytest.mark.asyncio
+async def test_proposal_persists_resolved_payment_id(monkeypatch):
+    state = {"tenant_id": uuid4()}
+    params = {"order_id": "1001", "payment_id": "AbCd0123456789abcdefghij", "amount_cents": 1000, "currency": "USD"}
+    monkeypatch.setenv("TRIAX_ACTIONS_ENABLED", "true")
+    monkeypatch.setattr(proposals.db_pool, "fetch_one", AsyncMock(return_value={"enabled": True}))
+    monkeypatch.setattr(proposals, "verify_action_ownership", AsyncMock(return_value={"payment_id": "pi_123"}))
+    prepared = await proposals.prepare_action(state, "refund_order", params)
+    assert prepared["params"]["payment_id"] == "pi_123"
+    assert params["payment_id"] == "AbCd0123456789abcdefghij"

@@ -204,7 +204,7 @@ async def _shopify_order_read(state: dict, identity: dict[str, str], operation: 
             if isinstance(transactions, list):
                 ids = {str(item.get("paymentId") or "") for item in transactions if isinstance(item, dict)}
                 if (len(ids) == 1 and len(transactions) == 1
-                        and all(re.fullmatch(r"(?:pi|ch)_[A-Za-z0-9]+", item) for item in ids)):
+                        and all(re.fullmatch(r"(?:(?:pi|ch)_[A-Za-z0-9]+|[A-Za-z0-9]{24})", item) for item in ids)):
                     payment_ids[str(node.get("name") or "")] = next(iter(ids))
 
         def order_cents(item):
