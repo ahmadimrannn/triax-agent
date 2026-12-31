@@ -11,6 +11,25 @@ from procedures.models import Procedure
 from tools import db_pool
 
 
+async def _create_handoff(cur, tenant_id, run_id, ticket_id, turn_id, reason, note):
+    await cur.execute(
+        """INSERT INTO procedure_handoffs (tenant_id, run_id, reason_code, note, trace_json)
+           SELECT %s, %s, %s, %s,
+                  coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.seq), '[]'::jsonb)
+           FROM procedure_run_steps s WHERE s.tenant_id = %s AND s.run_id = %s
+           ON CONFLICT (tenant_id, run_id) DO NOTHING""",
+        (tenant_id, run_id, reason, note, tenant_id, run_id),
+    )
+    await cur.execute("UPDATE tickets SET status = 'needs_human_reply' WHERE tenant_id = %s AND id = %s",
+                      (tenant_id, ticket_id))
+    if turn_id:
+        await cur.execute(
+            """UPDATE conversation_turns SET status = 'needs_human_reply', processing_lease_until = NULL
+               WHERE id = %s AND ticket_id = %s AND status IN ('open', 'draft_pending', 'waiting_on_customer')""",
+            (turn_id, ticket_id),
+        )
+
+
 async def create_run(tenant_id: Any, ticket_id: Any, issue_id: str, thread_id: str,
                      version_id: Any) -> dict:
     """Pin a single published version to a ticket issue for one graph thread."""
@@ -123,13 +142,15 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                     ticket = await cur.fetchone()
                     if ticket and ticket["active_turn_id"]:
                         await cur.execute(
-                            """SELECT revision FROM conversation_turns
+                            """SELECT revision, status FROM conversation_turns
                                WHERE id = %s AND ticket_id = %s FOR SHARE""",
                             (ticket["active_turn_id"], row["ticket_id"]),
                         )
                         turn = await cur.fetchone()
                         if not turn or turn["revision"] != ticket_context.get("turn_revision"):
                             raise ProcedureError("Ticket turn changed during procedure step")
+                        if turn["status"] not in {"open", "draft_pending", "needs_human_reply", "waiting_on_customer"}:
+                            raise ProcedureError("Ticket turn cannot accept procedure results")
                     if (not ticket or str(ticket["customer_id"] or "") != str(ticket_context.get("customer_id") or "")
                             or ticket["identity_level"] != ticket_context.get("identity_level")
                             or ticket["identity_source"] != ticket_context.get("identity_source")
@@ -145,6 +166,9 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                                    VALUES (%s, %s, %s, %s, 'system', now(), now(), %s, %s, %s)""",
                                 (tenant_id, run_id, count["n"] + 1, row["current_step_id"], status, reason, is_test_run),
                             )
+                        if stopped and not is_test_run:
+                            await _create_handoff(cur, tenant_id, run_id, row["ticket_id"],
+                                                  ticket_context.get("turn_id"), reason, "")
                         await cur.execute(
                             """UPDATE procedure_runs SET status = %s, lease_id = NULL, lease_until = NULL,
                                       updated_at = now() WHERE tenant_id = %s AND id = %s AND lease_id = %s""",
@@ -161,6 +185,10 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                          trace["started_at"], trace["ended_at"], trace["outcome"], trace["branch_taken"],
                          trace["error"], is_test_run),
                     )
+                    if status == "handed_off" and not is_test_run:
+                        await _create_handoff(cur, tenant_id, run_id, row["ticket_id"], ticket_context.get("turn_id"),
+                                              result.output.get("reason_code", "procedure_handoff"),
+                                              result.output.get("note", ""))
                     deadline = (row["deadline_at"] or datetime.now(timezone.utc) + timedelta(days=customer_wait_days)
                                 if status == "waiting_customer" else None)
                     await cur.execute(

@@ -73,6 +73,15 @@ def validate_procedure(
                 report.errors.append(f"{step.id}: target {target!r} does not exist")
         if isinstance(step, Read) and step.operation not in read_operations.get(step.connector, set()):
             report.errors.append(f"{step.id}: connector operation is not an allowed read")
+        if isinstance(step, Read):
+            for name, spec in step.derived_fields.items():
+                if not name.isidentifier() or name in step.allowed_fields:
+                    report.errors.append(f"{step.id}: invalid derived output name {name!r}")
+                for path in (spec.source, spec.currency_source):
+                    if path is not None and path not in step.allowed_fields:
+                        report.errors.append(f"{step.id}: derived input {path!r} is not allowlisted")
+                if spec.function == "cents_to_display" and not spec.currency_source:
+                    report.errors.append(f"{step.id}: currency source is required")
         if isinstance(step, Act) and step.action_type not in action_types:
             report.errors.append(f"{step.id}: unknown action type")
         if isinstance(step, Reply) and step.mode == "template" and not step.text:

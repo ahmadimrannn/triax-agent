@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from procedures.conditions import evaluate_condition
+from procedures.derived import apply_derived_fields
 from procedures.models import Act, Ask, Decide, Handoff, Procedure, Read, Reply
 
 
@@ -187,8 +188,16 @@ async def execute_step(
                 if not filtered or (isinstance(filtered, list) and not any(filtered)):
                     new.current_step_id, outcome = step.on_missing, "missing_field"
                 else:
-                    new.variables[step.save_to_var] = filtered
-                    new.current_step_id, outcome = step.next, "success"
+                    try:
+                        if step.derived_fields:
+                            if not isinstance(filtered, dict):
+                                raise ValueError("Derived fields require an object")
+                            filtered = apply_derived_fields(filtered, step.derived_fields, datetime.now(timezone.utc))
+                    except (ValueError, TypeError, OverflowError):
+                        new.current_step_id, outcome = step.on_missing, "missing_or_invalid_derived_input"
+                    else:
+                        new.variables[step.save_to_var] = filtered
+                        new.current_step_id, outcome = step.next, "success"
     elif isinstance(step, Decide):
         new.current_step_id = step.default_next
         branch = "default"

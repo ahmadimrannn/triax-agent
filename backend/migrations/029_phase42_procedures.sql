@@ -129,3 +129,14 @@ CREATE TABLE procedure_run_steps (
     PRIMARY KEY (tenant_id, run_id, seq),
     FOREIGN KEY (tenant_id, run_id) REFERENCES procedure_runs (tenant_id, id) ON DELETE CASCADE
 );
+
+CREATE TABLE procedure_handoffs (
+    tenant_id UUID NOT NULL,
+    run_id UUID NOT NULL,
+    reason_code TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    trace_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, run_id),
+    FOREIGN KEY (tenant_id, run_id) REFERENCES procedure_runs (tenant_id, id) ON DELETE CASCADE
+);

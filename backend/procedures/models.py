@@ -23,6 +23,12 @@ class Ask(Step):
     on_fail: str
 
 
+class DerivedField(StrictModel):
+    function: Literal["days_since", "minutes_since", "cents_to_display"]
+    source: str = Field(min_length=1)
+    currency_source: str | None = None
+
+
 class Read(Step):
     type: Literal["read"]
     connector: str = Field(min_length=1)
@@ -30,6 +36,7 @@ class Read(Step):
     inputs: dict[str, str] = Field(default_factory=dict)
     save_to_var: str = Field(min_length=1)
     allowed_fields: list[str] = Field(min_length=1)
+    derived_fields: dict[str, DerivedField] = Field(default_factory=dict)
     next: str
     on_not_found: str
     on_error: str
