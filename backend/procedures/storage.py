@@ -105,6 +105,8 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                                  status=row["status"], executed_steps=row["step_count"])
                 result = await execute_step(procedure, state, read=read, answer_kind=answer_kind,
                                             answer_value=answer_value)
+                if result.trace["outcome"] == "proposal_required":
+                    raise ProcedureError("Action proposal store must be connected before advancing")
                 trace = result.trace
                 deadline = None
                 if result.state.status == "waiting_customer":
