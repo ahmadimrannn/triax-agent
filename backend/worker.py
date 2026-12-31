@@ -240,10 +240,51 @@ async def process_one_job(graph, job: dict) -> None:
             await recover_ticket(graph, tenant_id, payload)
         elif job_type == "crm_note":
             await process_crm_note(tenant_id, payload)
+        elif job_type == "action_recheck":
+            from actions.execution import recheck_action
+            await recheck_action(tenant_id, UUID(payload["action_id"]), attempt=int(payload.get("attempt", 1)),
+                                 cycle=payload.get("cycle"))
+        elif job_type == "action_dispatch":
+            from actions.checkpoint import action_wait_ready
+            from actions.execution import dispatch_action, _finish
+            action_id = UUID(payload["action_id"])
+            row = await db_pool.fetch_one("SELECT status, expires_at FROM action_proposals WHERE tenant_id = %s AND id = %s",
+                                          (tenant_id, action_id))
+            if row and row["status"] == "approved" and row["expires_at"] <= datetime.now(timezone.utc):
+                await _finish(tenant_id, action_id, "approved", "expired", result={"reason": "approval_expired"})
+            elif row and row["status"] == "approved":
+                if not await action_wait_ready(graph, tenant_id, action_id):
+                    await requeue_job_after_rate_limit(job_id, tenant_id, 30)
+                    return
+                await dispatch_action(tenant_id, action_id)
+        elif job_type == "action_retry_dispatch":
+            from actions.checkpoint import action_wait_ready
+            from actions.execution import dispatch_action
+            action_id = UUID(payload["action_id"])
+            row = await db_pool.fetch_one("SELECT status, provider_attempt_started_at FROM action_proposals WHERE tenant_id = %s AND id = %s",
+                                          (tenant_id, action_id))
+            if row and row["status"] == "executing" and row["provider_attempt_started_at"] is None:
+                if not await action_wait_ready(graph, tenant_id, action_id):
+                    await requeue_job_after_rate_limit(job_id, tenant_id, 30)
+                    return
+                await dispatch_action(tenant_id, action_id, authorized_retry=True)
+        elif job_type == "action_resume":
+            from actions.checkpoint import resume_action
+            action_id = UUID(payload["action_id"])
+            if not await resume_action(graph, tenant_id, action_id):
+                row = await db_pool.fetch_one("""SELECT 1 FROM action_proposals a JOIN procedure_runs r
+                    ON r.tenant_id = a.tenant_id AND r.id = a.run_id AND r.current_step_id = a.step_id
+                    WHERE a.tenant_id = %s AND a.id = %s AND r.status = 'waiting_approval'""", (tenant_id, action_id))
+                if row:
+                    await requeue_job_after_rate_limit(job_id, tenant_id, 30)
+                    return
         elif job_type == "gmail_poll":
             await poll_once(tenant_id=tenant_id, graph=graph)
         elif job_type == "slack_message":
             await _process_slack_message_job(graph, tenant_id, payload)
+        elif job_type == "action_slack_refresh":
+            from integrations.slack.action_message import refresh_action_message
+            await refresh_action_message(tenant_id, UUID(payload["action_id"]))
         elif job_type == "slack_review_refresh":
             await _process_slack_review_refresh_job(graph, tenant_id, payload)
         else:
@@ -303,6 +344,8 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
     last_gmail_poll = 0.0
     last_safety_prune = 0.0
     last_connector_check = 0.0
+    last_procedure_expiry = 0.0
+    last_action_recovery = 0.0
 
     socket_task = None
     try:
@@ -320,6 +363,28 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
     try:
         while True:
             now = asyncio.get_running_loop().time()
+            if now - last_action_recovery >= 60:
+                last_action_recovery = now
+                try:
+                    from actions.execution import recover_stale_actions
+                    from psycopg.errors import UndefinedColumn, UndefinedTable
+                    try:
+                        await recover_stale_actions()
+                    except (UndefinedColumn, UndefinedTable):
+                        pass
+                except Exception:
+                    logger.exception("Action recovery failed")
+            if now - last_procedure_expiry >= 60:
+                last_procedure_expiry = now
+                try:
+                    from procedures.storage import expire_customer_waits
+                    from psycopg.errors import UndefinedColumn, UndefinedTable
+                    try:
+                        await expire_customer_waits()
+                    except (UndefinedTable, UndefinedColumn):
+                        pass  # Procedure migrations have not been installed yet.
+                except Exception:
+                    logger.exception("Procedure wait expiry failed")
             if now - last_safety_prune >= 3600:
                 last_safety_prune = now
                 try:

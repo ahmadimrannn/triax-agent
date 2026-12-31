@@ -20,6 +20,8 @@ import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { ErrorState } from "@/components/dashboard/error-state";
+import { ReviewActionCards } from "@/components/dashboard/actions/shared";
+import "../actions/actions.css";
 import { AgeLabel, CopyButton } from "@/components/dashboard/primitives";
 import { useWideReview } from "@/components/dashboard/use-wide-review";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -498,6 +500,8 @@ export default function ReviewQueuePage() {
           </div>
         }
       />
+
+      <ReviewActionCards />
 
       {selectedTicketId && (
         <div className="flex flex-wrap items-center gap-3">

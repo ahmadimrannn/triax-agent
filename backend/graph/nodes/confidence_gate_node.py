@@ -36,6 +36,10 @@ async def confidence_gate_node(state: AgentState):
             commerce_local = {}
     result = gate_node({**state, "commerce": commerce_local})
     decision = result["gate_decision"]
+    if state.get("procedure_routing_rejections"):
+        decision = {**decision, "reasons": [*decision.get("reasons", []),
+                                           *state["procedure_routing_rejections"]]}
+        result = {"gate_decision": decision}
     connector_reasons = list(state.get("connector_holds") or [])
     from connectors.commerce_rules import classify_order_status_request
     if (classify_order_status_request(state.get("message_body") or state.get("ticket_text") or "")

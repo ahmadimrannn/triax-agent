@@ -42,6 +42,8 @@ from api.customer_routes import router as customer_router
 from api.connector_routes import router as connector_router
 from api.provider_routes import router as provider_router
 from api.slack_routes import router as slack_router
+from api.procedure_routes import router as procedure_router
+from api.action_routes import router as action_router
 from config.slack_config import validate_slack_config
 from connectors.network import _private_hosts_allowed, allow_insecure_sql
 from graph.gate import normalize_uncovered_aspects
@@ -110,6 +112,8 @@ app.include_router(customer_router)
 app.include_router(connector_router)
 app.include_router(slack_router)
 app.include_router(provider_router)
+app.include_router(procedure_router)
+app.include_router(action_router)
 
 
 # Tiny protected health check used by eval runners.

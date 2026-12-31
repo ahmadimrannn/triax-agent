@@ -1,0 +1,309 @@
+{
+  "definition": {
+    "name": "Change address",
+    "trigger_intent": "change_address",
+    "trigger_keywords": [
+      "change address",
+      "shipping address"
+    ],
+    "allowed_categories": [
+      "order_status",
+      "other"
+    ],
+    "start_step_id": "verify",
+    "steps": [
+      {
+        "id": "verify",
+        "type": "read",
+        "connector": "identity",
+        "operation": "verify",
+        "inputs": {},
+        "save_to_var": "identity",
+        "allowed_fields": [
+          "verified"
+        ],
+        "required_fields": [
+          "verified"
+        ],
+        "next": "identity_check",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "identity_check",
+        "type": "decide",
+        "branches": [
+          {
+            "condition": {
+              "op": "eq",
+              "left": {
+                "var": "identity.verified"
+              },
+              "right": {
+                "const": true
+              }
+            },
+            "next": "ask_order"
+          }
+        ],
+        "default_next": "handoff"
+      },
+      {
+        "id": "ask_order",
+        "type": "ask",
+        "question_text": "What is your order number?",
+        "expected_format": "order_number",
+        "save_to_var": "order_number",
+        "next": "read_order",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "read_order",
+        "type": "read",
+        "connector": "shopify",
+        "operation": "order",
+        "inputs": {
+          "order_number": "order_number"
+        },
+        "save_to_var": "order",
+        "allowed_fields": [
+          "order_id"
+        ],
+        "required_fields": [
+          "order_id"
+        ],
+        "next": "ask_name",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "ask_name",
+        "type": "ask",
+        "question_text": "Full name?",
+        "expected_format": "free_text",
+        "save_to_var": "name",
+        "next": "ask_address1",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "ask_address1",
+        "type": "ask",
+        "question_text": "Street address?",
+        "expected_format": "free_text",
+        "save_to_var": "address1",
+        "next": "ask_city",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "ask_city",
+        "type": "ask",
+        "question_text": "City?",
+        "expected_format": "free_text",
+        "save_to_var": "city",
+        "next": "ask_postal_code",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "ask_postal_code",
+        "type": "ask",
+        "question_text": "Postal code?",
+        "expected_format": "free_text",
+        "save_to_var": "postal_code",
+        "next": "ask_country_code",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "ask_country_code",
+        "type": "ask",
+        "question_text": "Two-letter country code?",
+        "expected_format": "free_text",
+        "save_to_var": "country_code",
+        "next": "act",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "act",
+        "type": "act",
+        "action_type": "update_shipping_address",
+        "inputs": {
+          "order_id": "order.order_id",
+          "name": "name",
+          "address1": "address1",
+          "city": "city",
+          "postal_code": "postal_code",
+          "country_code": "country_code"
+        },
+        "on_approved": "reply",
+        "on_rejected": "handoff",
+        "on_needs_check": "handoff",
+        "on_blocked": "handoff"
+      },
+      {
+        "id": "reply",
+        "type": "reply",
+        "mode": "template",
+        "text": "Your request has been completed."
+      },
+      {
+        "id": "handoff",
+        "type": "handoff",
+        "reason_code": "requires_person",
+        "note_template": "A team member should review this request."
+      }
+    ]
+  },
+  "simulations": [
+    {
+      "name": "Approved",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          },
+          {
+            "kind": "answers_question",
+            "value": "Alex"
+          },
+          {
+            "kind": "answers_question",
+            "value": "12 Main Street"
+          },
+          {
+            "kind": "answers_question",
+            "value": "Boston"
+          },
+          {
+            "kind": "answers_question",
+            "value": "02108"
+          },
+          {
+            "kind": "answers_question",
+            "value": "US"
+          }
+        ],
+        "action_outcomes": [
+          "succeeded"
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.order": {
+          "order_id": "1001"
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          }
+        ],
+        "proposed_actions": [
+          {
+            "action_type": "update_shipping_address",
+            "params": {
+              "order_id": "1001",
+              "name": "Alex",
+              "address1": "12 Main Street",
+              "city": "Boston",
+              "postal_code": "02108",
+              "country_code": "US"
+            }
+          }
+        ],
+        "executed_actions": [],
+        "final_step_type": "reply"
+      }
+    },
+    {
+      "name": "Rejected",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          },
+          {
+            "kind": "answers_question",
+            "value": "Alex"
+          },
+          {
+            "kind": "answers_question",
+            "value": "12 Main Street"
+          },
+          {
+            "kind": "answers_question",
+            "value": "Boston"
+          },
+          {
+            "kind": "answers_question",
+            "value": "02108"
+          },
+          {
+            "kind": "answers_question",
+            "value": "US"
+          }
+        ],
+        "action_outcomes": [
+          "rejected"
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.order": {
+          "order_id": "1001"
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          }
+        ],
+        "proposed_actions": [
+          {
+            "action_type": "update_shipping_address",
+            "params": {
+              "order_id": "1001",
+              "name": "Alex",
+              "address1": "12 Main Street",
+              "city": "Boston",
+              "postal_code": "02108",
+              "country_code": "US"
+            }
+          }
+        ],
+        "executed_actions": [],
+        "final_step_type": "handoff"
+      }
+    },
+    {
+      "name": "Identity unavailable",
+      "customer_fixture_json": {},
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": false
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    }
+  ]
+}

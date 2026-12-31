@@ -80,6 +80,10 @@ class AgentState(TypedDict):
     
     retrieved_results: dict[str, list[RetrievedChunk]]
     draft_results: list[dict]
+    procedure_results: dict[str, dict]
+    procedure_routing_rejections: list[str]
+    procedure_question: str
+    action_followup: bool
 
     gate_decision: dict[GateDecision]
     final_reply_text: str | None

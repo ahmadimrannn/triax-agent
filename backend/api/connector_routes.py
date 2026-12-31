@@ -5,6 +5,7 @@ import importlib
 import os
 import re
 from uuid import UUID, uuid4
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from psycopg.types.json import Jsonb
@@ -15,6 +16,7 @@ from connectors.action_executor import ApprovalError, execute_approved_post, pre
 from connectors.configuration import expand_operations
 from connectors.sql import SqlConnector
 from connectors.vault_store import rotate_tenant_secrets, set_secret
+from connectors.vault_store import set_write_secret
 from graph.nodes.context_node import context_node
 from tools import db_pool
 from utils.auth import AuthenticatedAdmin, get_current_admin
@@ -30,6 +32,91 @@ class ConnectorSettings(BaseModel):
     config: dict = Field(repr=False)
     allowed_fields: list[str] = Field(default_factory=list)
     enabled: bool = False
+
+
+class WriteCredential(BaseModel):
+    credential: str = Field(min_length=1, max_length=16384, repr=False)
+    stripe_refunds_only_confirmed: bool = False
+    stripe_invoices_only_confirmed: bool = False
+    scope: Literal["default", "invoice"] = "default"
+
+
+class WriteScope(BaseModel):
+    enabled: bool
+    scope: Literal["default", "invoice"] = "default"
+
+
+class ActionPolicySettings(BaseModel):
+    enabled: bool = False
+    reviewer_cap_cents: int = Field(default=0, ge=0, le=9223372036854775807)
+    max_per_customer_per_day: int = Field(default=0, ge=0, le=10000)
+
+
+@router.put("/{connector_id}/write-credential")
+async def configure_write_credential(connector_id: UUID, body: WriteCredential,
+                                     admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    try:
+        connector = await db_pool.fetch_one("SELECT kind FROM connector_configs WHERE tenant_id = %s AND id = %s",
+                                            (admin.tenant_id, connector_id))
+        if (connector and connector["kind"] == "stripe" and body.scope == "default"
+                and not body.stripe_refunds_only_confirmed):
+            raise ValueError("Confirm that the Stripe restricted key grants refunds write only")
+        if (connector and connector["kind"] == "stripe" and body.scope == "invoice"
+                and not body.stripe_invoices_only_confirmed):
+            raise ValueError("Confirm that the Stripe restricted key grants invoice write only")
+        await set_write_secret(admin.tenant_id, connector_id, body.credential.encode("utf-8"), scope=body.scope)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Write connector not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"configured": True, "write_enabled": False}
+
+
+@router.put("/{connector_id}/write-scope")
+async def configure_write_scope(connector_id: UUID, body: WriteScope,
+                                admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    query = ("""UPDATE connector_configs SET invoice_write_enabled = %s WHERE tenant_id = %s AND id = %s
+               AND kind = 'stripe' AND (NOT %s OR invoice_write_secret IS NOT NULL)
+               RETURNING invoice_write_enabled AS write_enabled""" if body.scope == "invoice" else
+             """UPDATE connector_configs SET write_enabled = %s WHERE tenant_id = %s AND id = %s
+               AND kind IN ('stripe', 'shopify') AND (NOT %s OR write_secret IS NOT NULL)
+               RETURNING write_enabled""")
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{admin.tenant_id}",))
+        await cur.execute(query, (body.enabled, admin.tenant_id, connector_id, body.enabled))
+        row = await cur.fetchone()
+    if not row:
+        raise HTTPException(status_code=409, detail="A supported connector and write credential are required")
+    return row
+
+
+@router.put("/action-policies/{action_type}")
+async def configure_action_policy(action_type: str, body: ActionPolicySettings,
+                                  admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    from actions.registry import REGISTRY
+    _admin(admin)
+    if action_type not in REGISTRY:
+        raise HTTPException(status_code=404, detail="Action type not found")
+    try:
+        ceiling = int(os.getenv("TRIAX_ACTION_HARD_CEILING_CENTS", "0"))
+        if ceiling < 0 or body.reviewer_cap_cents > ceiling:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Reviewer cap exceeds the configured hard ceiling") from None
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{admin.tenant_id}",))
+        await cur.execute(
+            """INSERT INTO action_policies (tenant_id, action_type, enabled, reviewer_cap_cents, max_per_customer_per_day)
+           VALUES (%s,%s,%s,%s,%s) ON CONFLICT (tenant_id, action_type) DO UPDATE SET
+           enabled = EXCLUDED.enabled, reviewer_cap_cents = EXCLUDED.reviewer_cap_cents,
+           max_per_customer_per_day = EXCLUDED.max_per_customer_per_day
+           RETURNING action_type, enabled, reviewer_cap_cents, max_per_customer_per_day""",
+            (admin.tenant_id, action_type, body.enabled, body.reviewer_cap_cents, body.max_per_customer_per_day),
+        )
+        row = await cur.fetchone()
+    return row
 
 
 def _admin(admin: AuthenticatedAdmin) -> None:
@@ -165,11 +252,14 @@ async def create_connector(request: Request, admin: AuthenticatedAdmin = Depends
     """Create a connector with a default-deny field list."""
     _admin(admin)
     body = await _settings(request)
-    row = await db_pool.fetch_one(
-        """INSERT INTO connector_configs (tenant_id, name, kind, config, allowed_fields, enabled)
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{admin.tenant_id}",))
+        await cur.execute(
+            """INSERT INTO connector_configs (tenant_id, name, kind, config, allowed_fields, enabled)
            VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
-        (admin.tenant_id, body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled),
-    )
+            (admin.tenant_id, body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled),
+        )
+        row = await cur.fetchone()
     return {"id": row["id"]}
 
 
@@ -178,14 +268,17 @@ async def update_connector(connector_id: UUID, request: Request, admin: Authenti
     """Update settings within the current tenant."""
     _admin(admin)
     body = await _settings(request)
-    row = await db_pool.fetch_one(
-        """UPDATE connector_configs SET name = %s, kind = %s, config = %s, allowed_fields = %s, enabled = %s,
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{admin.tenant_id}",))
+        await cur.execute(
+            """UPDATE connector_configs SET name = %s, kind = %s, config = %s, allowed_fields = %s, enabled = %s,
                   health_generation = health_generation + 1
            WHERE tenant_id = %s AND id = %s AND kind = %s
              AND (kind <> 'shopify' OR encrypted_secret IS NULL OR config->>'shop' = %s) RETURNING id""",
-        (body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled, admin.tenant_id, connector_id,
-         body.kind, body.config.get("shop", "")),
-    )
+            (body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled, admin.tenant_id, connector_id,
+             body.kind, body.config.get("shop", "")),
+        )
+        row = await cur.fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Connector not found")
     if body.enabled and body.kind == "stripe":

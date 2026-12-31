@@ -60,6 +60,19 @@ def decrypt_secret(tenant_id: UUID, connector_id: UUID, key: bytes, ciphertext: 
     return _open(key, ciphertext, _aad(tenant_id, f"secret:{connector_id}"))
 
 
+def encrypt_write_secret(tenant_id: UUID, connector_id: UUID, key: bytes, secret: bytes, *, scope: str = "default") -> bytes:
+    """Bind a write credential separately from the connector's read credential."""
+    if scope not in {"default", "invoice"}:
+        raise ValueError("Invalid write credential scope")
+    return _seal(key, secret, _aad(tenant_id, f"write-secret:{scope}:{connector_id}"))
+
+
+def decrypt_write_secret(tenant_id: UUID, connector_id: UUID, key: bytes, ciphertext: bytes, *, scope: str = "default") -> bytes:
+    if scope not in {"default", "invoice"}:
+        raise ValueError("Invalid write credential scope")
+    return _open(key, ciphertext, _aad(tenant_id, f"write-secret:{scope}:{connector_id}"))
+
+
 def rotate_secrets(
     tenant_id: UUID, encrypted_key: bytes, secrets: dict[UUID, bytes]
 ) -> tuple[bytes, dict[UUID, bytes]]:

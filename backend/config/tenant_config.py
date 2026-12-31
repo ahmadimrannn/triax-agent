@@ -57,6 +57,8 @@ class TenantConfig(BaseModel):
     connector_total_timeout_seconds: float = Field(default=8.0, gt=0, le=60)
     order_context_token_budget: int = Field(default=1500, ge=100, le=10000)
     late_after_days: int = Field(default=3, ge=0, le=30)
+    procedure_wait_days: int = Field(default=3, ge=1, le=365)
+    action_holding_message_enabled: bool = True
     category_autonomy: dict[str, Literal["shadow", "suggest", "auto"]] = Field(default_factory=dict)
     unverified_identity_reply: str = Field(default="Please write to us from your registered email address so we can help you.", min_length=1, max_length=1000)
     enabled_languages: list[Literal["en", "es", "hi", "ur", "roman_ur"]] = Field(default_factory=lambda: ["en"])
