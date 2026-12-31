@@ -14,7 +14,7 @@ export function HoldReasonChart({ reasons }: { reasons: { label: string; count: 
       <CartesianGrid horizontal={false} stroke="var(--border)" />
       <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} />
       <YAxis type="category" dataKey="label" hide />
-      <Tooltip cursor={{ fill: "var(--muted)" }} formatter={value => [typeof value === "number" ? new Intl.NumberFormat().format(value) : "Unknown", "Waiting replies"]} />
+      <Tooltip cursor={{ fill: "var(--muted)" }} contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border)", borderRadius: 8, color: "var(--popover-foreground)" }} labelStyle={{ color: "var(--popover-foreground)" }} itemStyle={{ color: "var(--popover-foreground)" }} formatter={value => [typeof value === "number" ? new Intl.NumberFormat().format(value) : "Unknown", "Waiting replies"]} />
       <Bar dataKey="count" name="Waiting replies" fill={`url(#${patternId})`} radius={[0, 4, 4, 0]} isAnimationActive={!reducedMotion} animationDuration={500} />
     </BarChart></ResponsiveContainer>
   </div>;

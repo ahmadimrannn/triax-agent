@@ -4,7 +4,7 @@ import { ReviewPreview } from "./preview";
 
 async function PreviewContent({ searchParams }: { searchParams: Promise<{ theme?: string }> }) {
   const { theme } = await searchParams;
-  return <ReviewPreview theme={theme === "dark" ? "dark" : "light"} />;
+  return <ReviewPreview theme={theme === "light" ? "light" : "dark"} />;
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<{ theme?: string }> }) {

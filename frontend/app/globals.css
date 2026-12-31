@@ -615,9 +615,9 @@ body:has(.landing-page) footer > div:last-child { border-color: var(--border); }
 @media(max-width:767px) { .connection-layout { grid-template-columns:minmax(0,1fr); } .connection-sidebar { position:static; } }
 
 .dashboard-priority { display:inline-flex; padding:4px 9px; border:0; border-radius:8px; font-size:12px; font-weight:500; }
-.dashboard-priority-high { color:#a3192a; background:#ffe6e8; }
-.dashboard-priority-medium { color:#854400; background:#fff2d6; }
-.dashboard-priority-low { color:#12643b; background:#dff7e9; }
+.dashboard-priority-high { color:var(--status-failed-text); background:var(--status-failed-bg); }
+.dashboard-priority-medium { color:var(--status-held-text); background:var(--status-held-bg); }
+.dashboard-priority-low { color:var(--status-sent-text); background:var(--status-sent-bg); }
 .review-ticket-cell { display:flex; align-items:center; gap:12px; min-width:0; }
 .review-ticket-cell a { min-width:0; }
 .review-ticket-id { overflow:hidden; text-overflow:ellipsis; }

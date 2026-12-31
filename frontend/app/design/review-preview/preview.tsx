@@ -28,7 +28,7 @@ const ticket: ReviewQueueTicket = {
 export function ReviewPreview({ theme }: { theme: "light" | "dark" }) {
   const { setTheme } = useTheme();
   useEffect(() => {
-    const previous = localStorage.getItem("theme") ?? "system";
+    const previous = localStorage.getItem("theme") ?? "dark";
     setTheme(theme);
     return () => setTheme(previous);
   }, [setTheme, theme]);
