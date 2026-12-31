@@ -44,6 +44,12 @@ ReadOperation = Callable[[str, str, dict[str, Any]], Awaitable[dict[str, Any] | 
 def _lookup(values: Mapping[str, Any], path: str) -> Any:
     current: Any = values
     for part in path.split("."):
+        if isinstance(current, list) and part.isdecimal() and len(part) <= 3:
+            index = int(part)
+            if index >= len(current):
+                raise ProcedureError("Required procedure variable is missing")
+            current = current[index]
+            continue
         if not part or not isinstance(current, Mapping) or part not in current:
             raise ProcedureError("Required procedure variable is missing")
         current = current[part]
@@ -124,6 +130,7 @@ async def execute_step(
     answer_value: Any = None,
     action_result: Literal["succeeded", "rejected", "needs_check", "blocked"] | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    reference_time: datetime | None = None,
 ) -> StepResult:
     """Execute exactly one bounded step and return a trace for atomic storage."""
     if state.status not in {"running", "waiting_customer", "waiting_approval"}:
@@ -218,7 +225,8 @@ async def execute_step(
                         if step.derived_fields:
                             if not isinstance(filtered, dict):
                                 raise ValueError("Derived fields require an object")
-                            filtered = apply_derived_fields(filtered, step.derived_fields, datetime.now(timezone.utc))
+                            filtered = apply_derived_fields(filtered, step.derived_fields,
+                                                            reference_time or datetime.now(timezone.utc))
                     except (ValueError, TypeError, OverflowError):
                         new.current_step_id, outcome = step.on_missing, "missing_or_invalid_derived_input"
                     else:

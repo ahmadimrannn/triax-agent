@@ -3,6 +3,7 @@
 from typing import Any
 
 from procedures.simulation import missing_coverage, simulate
+from procedures.models import Procedure
 from procedures.validator import validate_procedure
 
 
@@ -21,9 +22,12 @@ async def evaluate_publish_gate(definition: dict, simulations: list[dict], *,
                               "simulations": [], "uncovered_branches": [], "reasons": []}
     if not report.valid:
         result["reasons"].append("Procedure validation failed")
-        return result
     if not simulations:
         result["reasons"].append("At least one simulation is required")
+        return result
+    try:
+        Procedure.model_validate(definition)
+    except ValueError:
         return result
     for simulation in simulations:
         customer = simulation.get("customer_fixture_json") or {}

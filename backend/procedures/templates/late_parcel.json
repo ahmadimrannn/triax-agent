@@ -1,0 +1,554 @@
+{
+  "definition": {
+    "name": "Late parcel",
+    "trigger_intent": "late_parcel",
+    "trigger_keywords": [
+      "late",
+      "where is my order",
+      "parcel"
+    ],
+    "allowed_categories": [
+      "order_status"
+    ],
+    "start_step_id": "verify",
+    "steps": [
+      {
+        "id": "verify",
+        "type": "read",
+        "connector": "identity",
+        "operation": "verify",
+        "inputs": {},
+        "save_to_var": "identity",
+        "allowed_fields": [
+          "verified"
+        ],
+        "required_fields": [
+          "verified"
+        ],
+        "next": "identity_check",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "identity_check",
+        "type": "decide",
+        "branches": [
+          {
+            "condition": {
+              "op": "eq",
+              "left": {
+                "var": "identity.verified"
+              },
+              "right": {
+                "const": true
+              }
+            },
+            "next": "orders"
+          }
+        ],
+        "default_next": "handoff"
+      },
+      {
+        "id": "orders",
+        "type": "read",
+        "connector": "shopify",
+        "operation": "orders",
+        "inputs": {},
+        "save_to_var": "orders",
+        "allowed_fields": [
+          "orders.order_id",
+          "has_more"
+        ],
+        "required_fields": [
+          "orders.order_id",
+          "has_more"
+        ],
+        "derived_fields": {
+          "count": {
+            "function": "count",
+            "source": "orders"
+          }
+        },
+        "next": "choose_order",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "choose_order",
+        "type": "decide",
+        "branches": [
+          {
+            "condition": {
+              "op": "and",
+              "args": [
+                {
+                  "op": "eq",
+                  "left": {
+                    "var": "orders.count"
+                  },
+                  "right": {
+                    "const": 1
+                  }
+                },
+                {
+                  "op": "eq",
+                  "left": {
+                    "var": "orders.has_more"
+                  },
+                  "right": {
+                    "const": false
+                  }
+                }
+              ]
+            },
+            "next": "read_single"
+          }
+        ],
+        "default_next": "ask_order"
+      },
+      {
+        "id": "ask_order",
+        "type": "ask",
+        "question_text": "What is your order number?",
+        "expected_format": "order_number",
+        "save_to_var": "order_number",
+        "next": "read_selected",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "read_single",
+        "type": "read",
+        "connector": "shopify",
+        "operation": "order",
+        "inputs": {
+          "order_number": "orders.orders.0.order_id"
+        },
+        "save_to_var": "order",
+        "allowed_fields": [
+          "order_id",
+          "promised_delivery_date",
+          "payment_id",
+          "amount_cents",
+          "currency",
+          "shipments.tracking_capability"
+        ],
+        "required_fields": [
+          "order_id",
+          "promised_delivery_date",
+          "shipments.tracking_capability"
+        ],
+        "derived_fields": {
+          "days_late": {
+            "function": "days_since",
+            "source": "promised_delivery_date"
+          }
+        },
+        "next": "tracking",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "read_selected",
+        "type": "read",
+        "connector": "shopify",
+        "operation": "order",
+        "inputs": {
+          "order_number": "order_number"
+        },
+        "save_to_var": "order",
+        "allowed_fields": [
+          "order_id",
+          "promised_delivery_date",
+          "payment_id",
+          "amount_cents",
+          "currency",
+          "shipments.tracking_capability"
+        ],
+        "required_fields": [
+          "order_id",
+          "promised_delivery_date",
+          "shipments.tracking_capability"
+        ],
+        "derived_fields": {
+          "days_late": {
+            "function": "days_since",
+            "source": "promised_delivery_date"
+          }
+        },
+        "next": "tracking",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "tracking",
+        "type": "read",
+        "connector": "ship24",
+        "operation": "tracking",
+        "inputs": {
+          "capability": "order.shipments.0.tracking_capability"
+        },
+        "save_to_var": "tracking",
+        "allowed_fields": [
+          "status"
+        ],
+        "required_fields": [
+          "status"
+        ],
+        "next": "late",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "late",
+        "type": "decide",
+        "branches": [
+          {
+            "condition": {
+              "op": "gt",
+              "left": {
+                "var": "order.days_late"
+              },
+              "right": {
+                "const": 7
+              }
+            },
+            "next": "refund"
+          }
+        ],
+        "default_next": "not_late"
+      },
+      {
+        "id": "refund",
+        "type": "act",
+        "action_type": "refund_order",
+        "inputs": {
+          "order_id": "order.order_id",
+          "payment_id": "order.payment_id",
+          "amount_cents": "order.amount_cents",
+          "currency": "order.currency"
+        },
+        "on_approved": "refunded",
+        "on_rejected": "handoff",
+        "on_needs_check": "handoff",
+        "on_blocked": "handoff"
+      },
+      {
+        "id": "not_late",
+        "type": "reply",
+        "mode": "template",
+        "text": "Your tracking status is {tracking.status}."
+      },
+      {
+        "id": "refunded",
+        "type": "reply",
+        "mode": "template",
+        "text": "Your refund has been completed."
+      },
+      {
+        "id": "handoff",
+        "type": "handoff",
+        "reason_code": "late_parcel_requires_person",
+        "note_template": "A team member should review the delivery."
+      }
+    ]
+  },
+  "simulations": [
+    {
+      "name": "At seven days",
+      "customer_fixture_json": {
+        "answers": []
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.orders": {
+          "orders": [
+            {
+              "order_id": "1001"
+            }
+          ],
+          "has_more": false
+        },
+        "shopify.order": {
+          "order_id": "1001",
+          "promised_delivery_date": {
+            "fixture_date_days_ago": 7
+          },
+          "payment_id": "pi_123",
+          "amount_cents": 4200,
+          "currency": "USD",
+          "shipments": [
+            {
+              "tracking_capability": "fixture-capability"
+            }
+          ]
+        },
+        "ship24.tracking": {
+          "status": "in_transit"
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "choose_order",
+            "branch": "0"
+          },
+          {
+            "step_id": "late",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "reply",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "At eight days",
+      "customer_fixture_json": {
+        "answers": [],
+        "action_outcomes": [
+          "succeeded"
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.orders": {
+          "orders": [
+            {
+              "order_id": "1001"
+            }
+          ],
+          "has_more": false
+        },
+        "shopify.order": {
+          "order_id": "1001",
+          "promised_delivery_date": {
+            "fixture_date_days_ago": 8
+          },
+          "payment_id": "pi_123",
+          "amount_cents": 4200,
+          "currency": "USD",
+          "shipments": [
+            {
+              "tracking_capability": "fixture-capability"
+            }
+          ]
+        },
+        "ship24.tracking": {
+          "status": "in_transit"
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "choose_order",
+            "branch": "0"
+          },
+          {
+            "step_id": "late",
+            "branch": "0"
+          }
+        ],
+        "final_step_type": "reply",
+        "proposed_actions": [
+          {
+            "action_type": "refund_order",
+            "params": {
+              "order_id": "1001",
+              "payment_id": "pi_123",
+              "amount_cents": 4200,
+              "currency": "USD"
+            }
+          }
+        ],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Several orders",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          }
+        ],
+        "action_outcomes": [
+          "succeeded"
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.orders": {
+          "orders": [
+            {
+              "order_id": "1001"
+            },
+            {
+              "order_id": "1002"
+            }
+          ],
+          "has_more": false
+        },
+        "shopify.order": {
+          "order_id": "1001",
+          "promised_delivery_date": {
+            "fixture_date_days_ago": 8
+          },
+          "payment_id": "pi_123",
+          "amount_cents": 4200,
+          "currency": "USD",
+          "shipments": [
+            {
+              "tracking_capability": "fixture-capability"
+            }
+          ]
+        },
+        "ship24.tracking": {
+          "status": "in_transit"
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "choose_order",
+            "branch": "default"
+          },
+          {
+            "step_id": "late",
+            "branch": "0"
+          }
+        ],
+        "final_step_type": "reply",
+        "proposed_actions": [
+          {
+            "action_type": "refund_order",
+            "params": {
+              "order_id": "1001",
+              "payment_id": "pi_123",
+              "amount_cents": 4200,
+              "currency": "USD"
+            }
+          }
+        ],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Unverified",
+      "customer_fixture_json": {},
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": false
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Incomplete order history",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          }
+        ],
+        "action_outcomes": [
+          "succeeded"
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.orders": {
+          "orders": [
+            {
+              "order_id": "1001"
+            }
+          ],
+          "has_more": true
+        },
+        "shopify.order": {
+          "order_id": "1001",
+          "promised_delivery_date": {
+            "fixture_date_days_ago": 8
+          },
+          "payment_id": "pi_123",
+          "amount_cents": 4200,
+          "currency": "USD",
+          "shipments": [
+            {
+              "tracking_capability": "fixture-capability"
+            }
+          ]
+        },
+        "ship24.tracking": {
+          "status": "in_transit"
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "choose_order",
+            "branch": "default"
+          },
+          {
+            "step_id": "late",
+            "branch": "0"
+          }
+        ],
+        "final_step_type": "reply",
+        "proposed_actions": [
+          {
+            "action_type": "refund_order",
+            "params": {
+              "order_id": "1001",
+              "payment_id": "pi_123",
+              "amount_cents": 4200,
+              "currency": "USD"
+            }
+          }
+        ],
+        "executed_actions": []
+      }
+    }
+  ]
+}

@@ -1,13 +1,14 @@
 """Run procedure simulations against the same step executor with no provider access."""
 
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from procedures.executor import ProcedureError, RunState, execute_step
 from procedures.models import Decide, Procedure
 
 
-async def simulate(definition: dict, fixture: dict, expected: dict) -> dict:
+async def simulate(definition: dict, fixture: dict, expected: dict | None, *, pause_on_missing: bool = False) -> dict:
     """Exercise a pinned definition with local fixtures and no external side effects.
 
     Fixtures map connector.operation to a value, an error marker, or a sequence
@@ -15,7 +16,21 @@ async def simulate(definition: dict, fixture: dict, expected: dict) -> dict:
     """
     procedure = Procedure.model_validate(definition)
     state = RunState(version_id="simulation", current_step_id=procedure.start_step_id)
-    data = deepcopy(fixture)
+    reference_time = datetime.now(timezone.utc)
+
+    def fixture_values(value: Any) -> Any:
+        if isinstance(value, dict) and set(value) == {"fixture_date_days_ago"}:
+            days = value["fixture_date_days_ago"]
+            if isinstance(days, bool) or not isinstance(days, int) or not -36500 <= days <= 36500:
+                raise ValueError("Invalid relative fixture date")
+            return (reference_time.date() - timedelta(days=days)).isoformat()
+        if isinstance(value, dict):
+            return {key: fixture_values(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [fixture_values(item) for item in value]
+        return value
+
+    data = fixture_values(deepcopy(fixture))
     answers = iter(data.get("answers", []))
     outcomes = iter(data.get("action_outcomes", []))
     reads = data.get("reads", {})
@@ -53,14 +68,19 @@ async def simulate(definition: dict, fixture: dict, expected: dict) -> dict:
             if state.status == "waiting_customer":
                 answer = next(answers, None)
                 if not isinstance(answer, dict):
+                    if pause_on_missing:
+                        break
                     raise ProcedureError("Missing answer fixture")
                 kwargs.update(answer_kind=answer.get("kind"), answer_value=answer.get("value"))
             elif state.status == "waiting_approval":
                 outcome = next(outcomes, None)
                 if outcome not in {"succeeded", "rejected", "needs_check", "blocked"}:
+                    if pause_on_missing and outcome is None:
+                        break
                     raise ProcedureError("Missing action outcome fixture")
                 kwargs["action_result"] = outcome
-            result = await execute_step(procedure, state, read=read, sleep=no_sleep, **kwargs)
+            result = await execute_step(procedure, state, read=read, sleep=no_sleep,
+                                        reference_time=reference_time, **kwargs)
             state = result.state
             trace.append(result.trace)
             final_output = deepcopy(result.output)
@@ -78,12 +98,14 @@ async def simulate(definition: dict, fixture: dict, expected: dict) -> dict:
     actual = {"branch_path": path, "final_step_type": trace[-1]["step_type"] if trace else None,
               "proposed_actions": proposals, "executed_actions": [],
               "final_status": state.status, "final_output": final_output}
-    keys = ("branch_path", "final_step_type", "proposed_actions", "executed_actions")
-    keys += tuple(key for key in ("final_status", "final_output") if key in expected)
-    differences = {key: {"expected": expected.get(key), "actual": actual.get(key)}
-                   for key in keys if key not in expected or expected[key] != actual.get(key)}
-    if expected.get("executed_actions") != []:
-        differences["executed_actions"] = {"expected": "explicit empty list", "actual": expected.get("executed_actions")}
+    differences = {}
+    if expected is not None:
+        keys = ("branch_path", "final_step_type", "proposed_actions", "executed_actions")
+        keys += tuple(key for key in ("final_status", "final_output") if key in expected)
+        differences = {key: {"expected": expected.get(key), "actual": actual.get(key)}
+                       for key in keys if key not in expected or expected[key] != actual.get(key)}
+        if expected.get("executed_actions") != []:
+            differences["executed_actions"] = {"expected": "explicit empty list", "actual": expected.get("executed_actions")}
     if error:
         differences["error"] = {"expected": None, "actual": error}
     if fixture_errors:

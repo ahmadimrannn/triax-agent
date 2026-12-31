@@ -146,6 +146,8 @@ async def _shopify_order_read(state: dict, identity: dict[str, str], operation: 
     from connectors.provider_read import audited_read
     from connectors.provider_tokens import access_token
     from email.utils import parseaddr
+    from decimal import Decimal, InvalidOperation
+    import re
 
     def email(value: str) -> str:
         return parseaddr(value or "")[1].strip().lower()
@@ -194,6 +196,24 @@ async def _shopify_order_read(state: dict, identity: dict[str, str], operation: 
         if any(email(node.get("email")) != address for node in nodes):
             raise ProcedureReadError("Order identity is ambiguous")
         orders = [map_shopify_graphql(node) for node in nodes]
+        promises = {str(node.get("name") or ""): (node.get("promisedDelivery") or {}).get("value") for node in nodes}
+        payment_ids = {}
+        for node in nodes:
+            transactions = node.get("transactions") or []
+            if isinstance(transactions, list):
+                ids = {str(item.get("paymentId") or "") for item in transactions if isinstance(item, dict)}
+                if (len(ids) == 1 and len(transactions) == 1
+                        and all(re.fullmatch(r"(?:pi|ch)_[A-Za-z0-9]+", item) for item in ids)):
+                    payment_ids[str(node.get("name") or "")] = next(iter(ids))
+
+        def order_cents(item):
+            if item.currency.upper() not in {"USD", "EUR", "GBP", "CAD", "AUD", "NZD", "CHF"}:
+                return None
+            try:
+                cents = Decimal(item.totals) * 100
+                return int(cents) if cents == cents.to_integral_value() and 0 < cents <= 10**12 else None
+            except (InvalidOperation, ValueError, OverflowError):
+                return None
         if await verified_identity(state, allow_gmail=True) != identity:
             raise ProcedureReadError("Verified identity changed during connector read")
         if operation == "order":
@@ -207,6 +227,8 @@ async def _shopify_order_read(state: dict, identity: dict[str, str], operation: 
                 return None
         from procedures.tracking_capability import issue
         output = [{"order_id": item.order_id, "placed_at": item.placed_at, "currency": item.currency,
+                   "promised_delivery_date": promises.get(item.order_id),
+                   "payment_id": payment_ids.get(item.order_id), "amount_cents": order_cents(item),
                    "payment_status": item.payment_status, "fulfilment_status": item.fulfilment_status,
                    "shipments": [{"tracking_number": shipment.tracking_number, "carrier": shipment.carrier,
                                   "status": shipment.status, "estimated_arrival": shipment.estimated_arrival,

@@ -1,0 +1,123 @@
+{
+  "definition": {
+    "name": "Login help",
+    "trigger_intent": "login_help",
+    "trigger_keywords": [
+      "login",
+      "sign in",
+      "password"
+    ],
+    "allowed_categories": [
+      "account",
+      "security"
+    ],
+    "start_step_id": "verify_identity",
+    "steps": [
+      {
+        "id": "verify_identity",
+        "type": "read",
+        "connector": "identity",
+        "operation": "verify",
+        "inputs": {},
+        "save_to_var": "identity",
+        "allowed_fields": [
+          "verified"
+        ],
+        "required_fields": [
+          "verified"
+        ],
+        "next": "identity_check",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "identity_check",
+        "type": "decide",
+        "branches": [
+          {
+            "condition": {
+              "op": "eq",
+              "left": {
+                "var": "identity.verified"
+              },
+              "right": {
+                "const": true
+              }
+            },
+            "next": "handoff"
+          }
+        ],
+        "default_next": "handoff"
+      },
+      {
+        "id": "handoff",
+        "type": "handoff",
+        "reason_code": "login_help_requires_person",
+        "note_template": "A team member should help with account access."
+      }
+    ]
+  },
+  "simulations": [
+    {
+      "name": "Verified customer",
+      "customer_fixture_json": {},
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "No identity",
+      "customer_fixture_json": {},
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": false
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Identity service error",
+      "customer_fixture_json": {},
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": false
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    }
+  ]
+}

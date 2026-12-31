@@ -56,6 +56,7 @@ class ShopifyReadClient:
             raise ValueError("Invalid customer identifier")
         query = """query($id: ID!) { currentAppInstallation { accessScopes { handle } } customer(id: $id) { defaultEmailAddress { emailAddress } orders(first: 10, reverse: true) {
           pageInfo { hasNextPage } nodes { id name email createdAt disputes { id } shippingAddress { city province country } displayFinancialStatus displayFulfillmentStatus currencyCode
+            promisedDelivery: metafield(namespace: "triax", key: "promised_delivery_date") { value }
             totalPriceSet { shopMoney { amount currencyCode } }
             totalDiscountsSet { shopMoney { amount currencyCode } }
             lineItems(first: 50) { nodes { name quantity originalUnitPriceSet { shopMoney { amount } } } }

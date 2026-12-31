@@ -1,0 +1,342 @@
+{
+  "definition": {
+    "name": "Refund request",
+    "trigger_intent": "refund_request",
+    "trigger_keywords": [
+      "refund",
+      "money back"
+    ],
+    "allowed_categories": [
+      "billing",
+      "order_status"
+    ],
+    "start_step_id": "verify",
+    "steps": [
+      {
+        "id": "verify",
+        "type": "read",
+        "connector": "identity",
+        "operation": "verify",
+        "inputs": {},
+        "save_to_var": "identity",
+        "allowed_fields": [
+          "verified"
+        ],
+        "required_fields": [
+          "verified"
+        ],
+        "next": "identity_check",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "identity_check",
+        "type": "decide",
+        "branches": [
+          {
+            "condition": {
+              "op": "eq",
+              "left": {
+                "var": "identity.verified"
+              },
+              "right": {
+                "const": true
+              }
+            },
+            "next": "ask_order"
+          }
+        ],
+        "default_next": "handoff"
+      },
+      {
+        "id": "ask_order",
+        "type": "ask",
+        "question_text": "What is your order number?",
+        "expected_format": "order_number",
+        "save_to_var": "order_number",
+        "next": "read_order",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "read_order",
+        "type": "read",
+        "connector": "shopify",
+        "operation": "order",
+        "inputs": {
+          "order_number": "order_number"
+        },
+        "save_to_var": "order",
+        "allowed_fields": [
+          "placed_at"
+        ],
+        "required_fields": [
+          "placed_at"
+        ],
+        "derived_fields": {
+          "days_old": {
+            "function": "days_since",
+            "source": "placed_at"
+          }
+        },
+        "next": "eligible",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "eligible",
+        "type": "decide",
+        "branches": [
+          {
+            "condition": {
+              "op": "and",
+              "args": [
+                {
+                  "op": "gte",
+                  "left": {
+                    "var": "order.days_old"
+                  },
+                  "right": {
+                    "const": 0
+                  }
+                },
+                {
+                  "op": "lte",
+                  "left": {
+                    "var": "order.days_old"
+                  },
+                  "right": {
+                    "const": 30
+                  }
+                }
+              ]
+            },
+            "next": "eligible_handoff"
+          }
+        ],
+        "default_next": "outside_handoff"
+      },
+      {
+        "id": "eligible_handoff",
+        "type": "handoff",
+        "reason_code": "refund_within_30_days",
+        "note_template": "Review the refund request for an order within 30 days."
+      },
+      {
+        "id": "outside_handoff",
+        "type": "handoff",
+        "reason_code": "refund_outside_30_days",
+        "note_template": "Review the refund request for an order outside 30 days."
+      },
+      {
+        "id": "handoff",
+        "type": "handoff",
+        "reason_code": "refund_requires_person",
+        "note_template": "Review the refund request."
+      }
+    ]
+  },
+  "simulations": [
+    {
+      "name": "Order age 30 days",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          }
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.order": {
+          "placed_at": {
+            "fixture_date_days_ago": 30
+          }
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "eligible",
+            "branch": "0"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Order age 31 days",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          }
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.order": {
+          "placed_at": {
+            "fixture_date_days_ago": 31
+          }
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "eligible",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Unverified",
+      "customer_fixture_json": {},
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": false
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Order age 0 days",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          }
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.order": {
+          "placed_at": {
+            "fixture_date_days_ago": 0
+          }
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "eligible",
+            "branch": "0"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Order age -1 days",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          }
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.order": {
+          "placed_at": {
+            "fixture_date_days_ago": -1
+          }
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "eligible",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    },
+    {
+      "name": "Order age 29 days",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "1001"
+          }
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        },
+        "shopify.order": {
+          "placed_at": {
+            "fixture_date_days_ago": 29
+          }
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          },
+          {
+            "step_id": "eligible",
+            "branch": "0"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,183 @@
+{
+  "definition": {
+    "name": "Invoice copy",
+    "trigger_intent": "invoice_copy",
+    "trigger_keywords": [
+      "invoice",
+      "receipt"
+    ],
+    "allowed_categories": [
+      "billing",
+      "other"
+    ],
+    "start_step_id": "verify",
+    "steps": [
+      {
+        "id": "verify",
+        "type": "read",
+        "connector": "identity",
+        "operation": "verify",
+        "inputs": {},
+        "save_to_var": "identity",
+        "allowed_fields": [
+          "verified"
+        ],
+        "required_fields": [
+          "verified"
+        ],
+        "next": "identity_check",
+        "on_not_found": "handoff",
+        "on_error": "handoff",
+        "on_missing": "handoff"
+      },
+      {
+        "id": "identity_check",
+        "type": "decide",
+        "branches": [
+          {
+            "condition": {
+              "op": "eq",
+              "left": {
+                "var": "identity.verified"
+              },
+              "right": {
+                "const": true
+              }
+            },
+            "next": "ask_invoice"
+          }
+        ],
+        "default_next": "handoff"
+      },
+      {
+        "id": "ask_invoice",
+        "type": "ask",
+        "question_text": "What is the invoice number?",
+        "expected_format": "free_text",
+        "save_to_var": "invoice_id",
+        "next": "send",
+        "on_fail": "handoff"
+      },
+      {
+        "id": "send",
+        "type": "act",
+        "action_type": "resend_invoice",
+        "inputs": {
+          "invoice_id": "invoice_id"
+        },
+        "on_approved": "reply",
+        "on_rejected": "handoff",
+        "on_needs_check": "handoff",
+        "on_blocked": "handoff"
+      },
+      {
+        "id": "reply",
+        "type": "reply",
+        "mode": "template",
+        "text": "Your invoice request has been completed."
+      },
+      {
+        "id": "handoff",
+        "type": "handoff",
+        "reason_code": "invoice_requires_person",
+        "note_template": "A team member should verify the invoice."
+      }
+    ]
+  },
+  "simulations": [
+    {
+      "name": "Approved",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "in_example"
+          }
+        ],
+        "action_outcomes": [
+          "succeeded"
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          }
+        ],
+        "proposed_actions": [
+          {
+            "action_type": "resend_invoice",
+            "params": {
+              "invoice_id": "in_example"
+            }
+          }
+        ],
+        "executed_actions": [],
+        "final_step_type": "reply"
+      }
+    },
+    {
+      "name": "Rejected",
+      "customer_fixture_json": {
+        "answers": [
+          {
+            "kind": "answers_question",
+            "value": "in_example"
+          }
+        ],
+        "action_outcomes": [
+          "rejected"
+        ]
+      },
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": true
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "0"
+          }
+        ],
+        "proposed_actions": [
+          {
+            "action_type": "resend_invoice",
+            "params": {
+              "invoice_id": "in_example"
+            }
+          }
+        ],
+        "executed_actions": [],
+        "final_step_type": "handoff"
+      }
+    },
+    {
+      "name": "Unverified",
+      "customer_fixture_json": {},
+      "tool_results_fixture_json": {
+        "identity.verify": {
+          "verified": false
+        }
+      },
+      "expected_json": {
+        "branch_path": [
+          {
+            "step_id": "identity_check",
+            "branch": "default"
+          }
+        ],
+        "final_step_type": "handoff",
+        "proposed_actions": [],
+        "executed_actions": []
+      }
+    }
+  ]
+}
