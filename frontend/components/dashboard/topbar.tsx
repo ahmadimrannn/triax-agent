@@ -63,7 +63,7 @@ const nav = [
   {
     label: "Rules",
     href: "/dashboard/automation",
-    paths: ["/dashboard/automation", "/dashboard/config"],
+    paths: ["/dashboard/automation", "/dashboard/config", "/dashboard/procedures"],
   },
   {
     label: "Connections",
@@ -82,6 +82,10 @@ const nav = [
   },
 ];
 const subnav = {
+  Rules: [
+    { label: "Automation", href: "/dashboard/automation" },
+    { label: "Procedures", href: "/dashboard/procedures" },
+  ],
   Connections: [
     { label: "Channels", href: "/dashboard/channels" },
     { label: "Data connectors", href: "/dashboard/connectors" },

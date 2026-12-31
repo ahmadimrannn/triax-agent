@@ -1,0 +1,365 @@
+.procedure-shell {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 48px 40px 100px;
+  color: var(--foreground);
+}
+.procedure-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted-foreground);
+  text-transform: uppercase;
+}
+.procedure-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  margin-right: 7px;
+}
+.procedure-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+  margin: 16px 0 34px;
+}
+.procedure-heading h1 {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(36px, 4vw, 56px);
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  margin: 0;
+}
+.procedure-heading p,
+.procedure-panel p {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 10px 0 0;
+}
+.procedure-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 18px;
+}
+.procedure-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+  gap: 18px;
+  margin-top: 22px;
+  align-items: start;
+}
+.procedure-panel {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 14px;
+  padding: 25px;
+  box-shadow: 0 10px 35px -28px
+    color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+.procedure-panel h2 {
+  font-family: Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  margin: 8px 0 14px;
+}
+.procedure-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.procedure-panel-head h2 {
+  margin-bottom: 0;
+}
+.procedure-panel-head > svg {
+  color: var(--muted-foreground);
+}
+.procedure-feature {
+  background: linear-gradient(
+    135deg,
+    var(--card),
+    color-mix(in srgb, var(--muted) 65%, var(--card))
+  );
+}
+.procedure-feature textarea {
+  margin: 16px 0;
+}
+.procedure-feature button {
+  margin-top: 14px;
+}
+.procedure-list,
+.procedure-template-list {
+  margin-top: 16px;
+}
+.procedure-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px 2px;
+  border-bottom: 1px solid var(--border);
+  text-decoration: none;
+  transition:
+    transform 0.2s ease,
+    color 0.2s ease;
+}
+.procedure-row:hover {
+  transform: translateX(4px);
+  color: var(--primary);
+}
+.procedure-row:last-child {
+  border-bottom: 0;
+}
+.procedure-row strong,
+.procedure-row small,
+.procedure-step-title strong,
+.procedure-step-title small {
+  display: block;
+}
+.procedure-row strong,
+.procedure-step-title strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.procedure-row small,
+.procedure-step-title small {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-top: 4px;
+}
+.procedure-grow {
+  flex: 1;
+  min-width: 0;
+}
+.procedure-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.procedure-badge {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+.procedure-empty {
+  padding: 16px 0;
+}
+.procedure-template-list button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  transition: padding 0.2s;
+}
+.procedure-template-list button:hover {
+  padding-left: 5px;
+}
+.procedure-template-list button:disabled {
+  opacity: 0.5;
+}
+.procedure-recent {
+  margin-top: 18px;
+}
+.procedure-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  margin-bottom: 30px;
+}
+.procedure-back:hover {
+  color: var(--foreground);
+}
+.procedure-stack {
+  display: grid;
+  gap: 16px;
+}
+.procedure-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.procedure-field {
+  display: grid;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+.procedure-field input,
+.procedure-field textarea,
+.procedure-field select {
+  font-weight: 400;
+}
+.procedure-field select,
+.procedure-add select {
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--background);
+  padding: 0 10px;
+  font-size: 13px;
+}
+.procedure-code {
+  font-family: monospace;
+  font-size: 12px;
+  min-height: 100px;
+}
+.procedure-step {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+}
+.procedure-step-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.procedure-step-title > div {
+  flex: 1;
+}
+.procedure-step-number {
+  font-family: Georgia, serif;
+  font-size: 20px;
+  color: var(--muted-foreground);
+}
+.procedure-branches {
+  margin-top: 20px;
+}
+.procedure-branch {
+  padding: 14px;
+  background: var(--muted);
+  border-radius: 8px;
+  margin-top: 10px;
+  display: grid;
+  gap: 12px;
+}
+.procedure-add,
+.procedure-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.procedure-add select {
+  flex: 1;
+}
+.procedure-error {
+  padding: 14px;
+  border: 1px solid var(--destructive);
+  border-radius: 8px;
+  color: var(--destructive);
+  margin-bottom: 20px;
+}
+.procedure-error pre,
+.procedure-result pre,
+.procedure-trace pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  margin-top: 8px;
+}
+.procedure-error-text {
+  color: var(--destructive) !important;
+}
+.procedure-readback {
+  list-style: decimal;
+  padding-left: 18px;
+  margin-top: 15px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.procedure-readback li {
+  margin-bottom: 10px;
+}
+.procedure-trace {
+  position: relative;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.procedure-trace li {
+  position: relative;
+  padding: 0 0 23px 27px;
+  border-left: 1px solid var(--border);
+  margin-left: 5px;
+}
+.procedure-trace li:last-child {
+  border-left-color: transparent;
+}
+.procedure-trace-dot {
+  position: absolute;
+  left: -5px;
+  top: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 4px var(--card);
+}
+.procedure-trace strong {
+  font-size: 13px;
+  margin-right: 10px;
+}
+.procedure-trace p {
+  margin: 6px 0;
+}
+.procedure-trace details {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.procedure-trace summary {
+  cursor: pointer;
+}
+.procedure-result {
+  padding: 16px;
+  margin-top: 18px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: auto;
+}
+@media (max-width: 850px) {
+  .procedure-shell {
+    padding: 32px 18px 80px;
+  }
+  .procedure-grid,
+  .procedure-editor-grid {
+    grid-template-columns: 1fr;
+  }
+  .procedure-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .procedure-fields {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .procedure-row,
+  .procedure-template-list button {
+    transition: none;
+  }
+  .procedure-row:hover {
+    transform: none;
+  }
+}

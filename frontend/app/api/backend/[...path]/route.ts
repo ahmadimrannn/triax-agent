@@ -56,6 +56,9 @@ async function proxyRequest(request: NextRequest, params: Promise<{ path: string
       headers,
       body,
     });
+    if (backendResp.headers.get("content-type")?.includes("application/x-ndjson")) {
+      return new NextResponse(backendResp.body, { status: backendResp.status, headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
+    }
     const text = await backendResp.text();
     return new NextResponse(text, {
       status: backendResp.status,

@@ -2,13 +2,14 @@
 
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from procedures.executor import ProcedureError, RunState, execute_step
 from procedures.models import Decide, Procedure
 
 
-async def simulate(definition: dict, fixture: dict, expected: dict | None, *, pause_on_missing: bool = False) -> dict:
+async def simulate(definition: dict, fixture: dict, expected: dict | None, *, pause_on_missing: bool = False,
+                   on_step: Callable[[dict], Awaitable[None]] | None = None) -> dict:
     """Exercise a pinned definition with local fixtures and no external side effects.
 
     Fixtures map connector.operation to a value, an error marker, or a sequence
@@ -83,6 +84,8 @@ async def simulate(definition: dict, fixture: dict, expected: dict | None, *, pa
                                         reference_time=reference_time, **kwargs)
             state = result.state
             trace.append(result.trace)
+            if on_step is not None:
+                await on_step(result.trace)
             final_output = deepcopy(result.output)
             if result.trace["outcome"] == "proposal_required":
                 proposals.append(deepcopy(result.output))

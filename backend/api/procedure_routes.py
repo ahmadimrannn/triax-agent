@@ -1,5 +1,6 @@
 """Tenant-scoped procedure authoring and simulation endpoints."""
 
+import asyncio
 from uuid import UUID
 import hashlib
 import json
@@ -7,7 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from langchain_core.messages import HumanMessage, SystemMessage
 from psycopg.errors import SerializationFailure, UniqueViolation
 from pydantic import BaseModel, Field
@@ -17,6 +18,7 @@ from config.llm import model, rate_limited_ainvoke
 from procedures.connector_reads import read_catalog
 from procedures.models import Procedure
 from procedures.publishing import PublishError, publish_version, stop_version
+from procedures.publish_gate import evaluate_publish_gate
 from procedures.readback import describe_procedure
 from procedures.simulation import simulate
 from procedures.validator import validate_procedure
@@ -75,6 +77,133 @@ async def _validate_for_save(tenant_id, definition):
         raise HTTPException(status_code=422, detail={"errors": report.errors, "warnings": report.warnings})
 
 
+@router.get("")
+async def list_procedures(admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    return await db_pool.fetch_all("""SELECT p.id, p.name, p.trigger_intent, p.trigger_keywords,
+        p.allowed_categories, p.created_at, v.version_number, v.status,
+        (SELECT count(*) FROM procedure_simulations s WHERE s.tenant_id = p.tenant_id
+          AND s.procedure_version_id = v.id) AS simulation_count
+        FROM procedures p JOIN LATERAL (SELECT id, version_number, status FROM procedure_versions
+          WHERE tenant_id = p.tenant_id AND procedure_id = p.id ORDER BY version_number DESC LIMIT 1) v ON TRUE
+        WHERE p.tenant_id = %s ORDER BY p.created_at DESC""", (admin.tenant_id,))
+
+
+@router.get("/runs")
+async def list_procedure_runs(admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    return await db_pool.fetch_all("""SELECT r.id, r.ticket_id, r.status, r.started_at, r.updated_at,
+        r.issue_id, v.version_number, p.name FROM procedure_runs r
+        JOIN procedure_versions v ON v.tenant_id = r.tenant_id AND v.id = r.procedure_version_id
+        JOIN procedures p ON p.tenant_id = v.tenant_id AND p.id = v.procedure_id
+        WHERE r.tenant_id = %s ORDER BY r.started_at DESC LIMIT 100""", (admin.tenant_id,))
+
+
+@router.get("/runs/{run_id}")
+async def procedure_run_detail(run_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    run = await db_pool.fetch_one("""SELECT r.id, r.ticket_id, r.issue_id, r.status, r.current_step_id,
+        r.started_at, r.updated_at, r.deadline_at, v.version_number, p.name, p.id AS procedure_id
+        FROM procedure_runs r JOIN procedure_versions v ON v.tenant_id = r.tenant_id AND v.id = r.procedure_version_id
+        JOIN procedures p ON p.tenant_id = v.tenant_id AND p.id = v.procedure_id
+        WHERE r.tenant_id = %s AND r.id = %s""", (admin.tenant_id, run_id))
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    run["trace"] = await db_pool.fetch_all("""SELECT seq, step_id, step_type, started_at, ended_at,
+        outcome, branch_taken, inputs_summary, outputs_summary, error, is_test_run
+        FROM procedure_run_steps WHERE tenant_id = %s AND run_id = %s ORDER BY seq""", (admin.tenant_id, run_id))
+    return run
+
+
+@router.get("/{procedure_id}")
+async def procedure_detail(procedure_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    procedure = await db_pool.fetch_one("SELECT id, name, trigger_intent FROM procedures WHERE tenant_id = %s AND id = %s", (admin.tenant_id, procedure_id))
+    if not procedure:
+        raise HTTPException(status_code=404, detail="Procedure not found")
+    versions = await db_pool.fetch_all("""SELECT id, version_number, status, definition_json, created_by, published_at
+        FROM procedure_versions WHERE tenant_id = %s AND procedure_id = %s ORDER BY version_number DESC""", (admin.tenant_id, procedure_id))
+    for version in versions:
+        version["simulations"] = await db_pool.fetch_all("""SELECT id, name, customer_fixture_json,
+            tool_results_fixture_json, expected_json FROM procedure_simulations
+            WHERE tenant_id = %s AND procedure_version_id = %s ORDER BY name, id""", (admin.tenant_id, version["id"]))
+    return {**procedure, "versions": versions}
+
+
+@router.post("/validate")
+async def validate_draft(body: DraftRequest, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    validation = validate_procedure(body.definition, read_operations=await read_catalog(admin.tenant_id), action_types=_draft_action_types())
+    try:
+        read_back = describe_procedure(body.definition)
+    except ValueError:
+        read_back = []
+    return {"valid": validation.valid, "errors": validation.errors, "warnings": validation.warnings, "read_back": read_back}
+
+
+@router.post("/dry-run/stream")
+async def stream_dry_run(body: DryRunRequest, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    await _validate_for_save(admin.tenant_id, body.definition)
+    queue = asyncio.Queue()
+    async def on_step(step):
+        await queue.put({"type": "step", "step": step})
+        await asyncio.sleep(0)
+    async def run():
+        try:
+            fixture = {**body.customer_fixture, "reads": body.tool_results_fixture}
+            result = await simulate(body.definition, fixture, None, pause_on_missing=True, on_step=on_step)
+            await queue.put({"type": "result", "actual": result["actual"], "errors": result["diff"]})
+        except Exception:
+            await queue.put({"type": "error", "detail": "Simulation could not be completed"})
+        finally:
+            await queue.put(None)
+    async def events():
+        task = asyncio.create_task(run())
+        try:
+            while True:
+                event = await queue.get()
+                if event is None:
+                    break
+                yield json.dumps(jsonable_encoder(event)) + "\n"
+        finally:
+            task.cancel()
+    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/{procedure_id}/versions/{version_number}/publish-preview")
+async def preview_publish(procedure_id: UUID, version_number: int, admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    version = await db_pool.fetch_one("""SELECT id, status, definition_json FROM procedure_versions
+        WHERE tenant_id = %s AND procedure_id = %s AND version_number = %s""", (admin.tenant_id, procedure_id, version_number))
+    if not version:
+        raise HTTPException(status_code=404, detail="Procedure version not found")
+    if version["status"] != "draft":
+        raise HTTPException(status_code=409, detail="Only draft versions can be published")
+    simulations = await db_pool.fetch_all("""SELECT id, customer_fixture_json, tool_results_fixture_json, expected_json
+        FROM procedure_simulations WHERE tenant_id = %s AND procedure_version_id = %s ORDER BY id""", (admin.tenant_id, version["id"]))
+    return await evaluate_publish_gate(version["definition_json"], simulations,
+        read_operations=await read_catalog(admin.tenant_id), action_types=_draft_action_types())
+
+
+@router.post("/{procedure_id}/versions/{version_number}/simulations/{simulation_id}/run")
+async def run_simulation(procedure_id: UUID, version_number: int, simulation_id: UUID,
+                         admin: AuthenticatedAdmin = Depends(get_current_admin)):
+    _admin(admin)
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("""SELECT v.id, v.definition_json, s.customer_fixture_json, s.tool_results_fixture_json, s.expected_json
+            FROM procedure_versions v JOIN procedure_simulations s ON s.tenant_id = v.tenant_id AND s.procedure_version_id = v.id
+            WHERE v.tenant_id = %s AND v.procedure_id = %s AND v.version_number = %s AND s.id = %s FOR UPDATE OF v""",
+            (admin.tenant_id, procedure_id, version_number, simulation_id))
+        row = await cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Simulation not found")
+        result = await simulate(row["definition_json"], {**row["customer_fixture_json"], "reads": row["tool_results_fixture_json"]}, row["expected_json"])
+        await cur.execute("""INSERT INTO procedure_simulation_runs (tenant_id, version_id, simulation_id, passed, diff_json)
+            VALUES (%s, %s, %s, %s, %s)""", (admin.tenant_id, row["id"], simulation_id, result["passed"], Jsonb(result["diff"])))
+    return result
+
+
 @router.post("", status_code=201)
 async def create_draft(body: DraftRequest, admin: AuthenticatedAdmin = Depends(get_current_admin)):
     _admin(admin)
@@ -118,7 +247,14 @@ async def save_draft(procedure_id: UUID, version_number: int, body: DraftRequest
         if row["status"] != "draft":
             raise HTTPException(status_code=409, detail="Only a draft version can be edited")
         if any(definition.get(key) != row[key] for key in ("name", "trigger_intent", "trigger_keywords", "allowed_categories")):
-            raise HTTPException(status_code=409, detail="Draft metadata must match the procedure metadata")
+            await cur.execute("""SELECT count(*) AS count, count(*) FILTER (WHERE published_at IS NOT NULL) AS published
+                FROM procedure_versions WHERE tenant_id = %s AND procedure_id = %s""", (admin.tenant_id, procedure_id))
+            history = await cur.fetchone()
+            if history["count"] != 1 or history["published"]:
+                raise HTTPException(status_code=409, detail="Routing metadata is fixed once a procedure has version history; create a new procedure to change it")
+            await cur.execute("""UPDATE procedures SET name = %s, trigger_intent = %s, trigger_keywords = %s,
+                allowed_categories = %s WHERE tenant_id = %s AND id = %s""", (definition["name"], definition["trigger_intent"],
+                definition["trigger_keywords"], definition["allowed_categories"], admin.tenant_id, procedure_id))
         await cur.execute("UPDATE procedure_versions SET definition_json = %s, definition_hash = %s WHERE tenant_id = %s AND id = %s",
                           (Jsonb(definition), _definition_hash(definition), admin.tenant_id, row["id"]))
     return {"version_id": row["id"], "status": "draft"}
