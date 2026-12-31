@@ -282,6 +282,9 @@ async def process_one_job(graph, job: dict) -> None:
             await poll_once(tenant_id=tenant_id, graph=graph)
         elif job_type == "slack_message":
             await _process_slack_message_job(graph, tenant_id, payload)
+        elif job_type == "action_slack_refresh":
+            from integrations.slack.action_message import refresh_action_message
+            await refresh_action_message(tenant_id, UUID(payload["action_id"]))
         elif job_type == "slack_review_refresh":
             await _process_slack_review_refresh_job(graph, tenant_id, payload)
         else:

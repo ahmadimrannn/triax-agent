@@ -1,5 +1,6 @@
 """Authenticated dashboard action approvals."""
 
+import os
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -88,22 +89,40 @@ async def reject(action_id: UUID, admin: AuthenticatedAdmin = Depends(get_curren
 
 
 @router.get("")
-async def list_actions(status: str = "", admin: AuthenticatedAdmin = Depends(get_current_action_reviewer)):
+async def list_actions(status: str = "", ticket_id: UUID | None = None, admin: AuthenticatedAdmin = Depends(get_current_action_reviewer)):
     allowed = {"", "proposed", "approved", "executing", "succeeded", "failed", "needs_check",
                "rejected", "expired", "blocked_by_kill_switch"}
     if status not in allowed:
         raise HTTPException(status_code=400, detail="Unknown action status")
     rows = await db_pool.fetch_all("""SELECT id, ticket_id, action_type, plain_text, amount_cents, currency,
         status, created_at, expires_at FROM action_proposals WHERE tenant_id = %s AND (%s = '' OR status = %s)
-        ORDER BY created_at DESC, id DESC LIMIT 100""", (admin.tenant_id, status, status))
+        AND (%s::uuid IS NULL OR ticket_id = %s::uuid)
+        ORDER BY created_at DESC, id DESC LIMIT 100""", (admin.tenant_id, status, status, ticket_id, ticket_id))
     return {"actions": rows}
+
+
+@router.get("/settings")
+async def get_action_settings(admin: AuthenticatedAdmin = Depends(get_current_action_reviewer)):
+    from actions.registry import REGISTRY
+    tenant = await db_pool.fetch_one("SELECT actions_enabled FROM tenants WHERE id = %s", (admin.tenant_id,))
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    policies = await db_pool.fetch_all("""SELECT action_type, enabled, reviewer_cap_cents, max_per_customer_per_day
+        FROM action_policies WHERE tenant_id = %s""", (admin.tenant_id,))
+    existing = {row["action_type"]: row for row in policies}
+    return {"actions_enabled": tenant["actions_enabled"],
+        "global_enabled": os.getenv("TRIAX_ACTIONS_ENABLED", "false").lower() == "true",
+        "role": admin.role, "hard_ceiling_cents": os.getenv("TRIAX_ACTION_HARD_CEILING_CENTS", "0"),
+        "policies": [existing.get(name, {"action_type": name, "enabled": False, "reviewer_cap_cents": 0,
+                     "max_per_customer_per_day": 0}) for name in REGISTRY]}
 
 
 @router.get("/{action_id}")
 async def get_action(action_id: UUID, admin: AuthenticatedAdmin = Depends(get_current_action_reviewer)):
     row = await db_pool.fetch_one("""SELECT id, ticket_id, action_type, plain_text, amount_cents, currency,
-        params_json, params_hash, status, created_at, expires_at FROM action_proposals
-        WHERE tenant_id = %s AND id = %s""", (admin.tenant_id, action_id))
+        params_json, params_hash, status, created_at, expires_at,
+        (SELECT state FROM action_slack_messages m WHERE m.tenant_id = a.tenant_id AND m.action_id = a.id) AS slack_delivery
+        FROM action_proposals a WHERE tenant_id = %s AND id = %s""", (admin.tenant_id, action_id))
     if not row:
         raise HTTPException(status_code=404, detail="Action not found")
     return row

@@ -44,7 +44,11 @@ import PlaygroundPage from "@/app/dashboard/playground/page";
 
 const nav = [
   { label: "Overview", href: "/dashboard", paths: ["/dashboard"] },
-  { label: "Review", href: "/dashboard/review", paths: ["/dashboard/review"] },
+  {
+    label: "Review",
+    href: "/dashboard/review",
+    paths: ["/dashboard/review", "/dashboard/actions"],
+  },
   {
     label: "Tickets",
     href: "/dashboard/tickets",
@@ -63,7 +67,11 @@ const nav = [
   {
     label: "Rules",
     href: "/dashboard/automation",
-    paths: ["/dashboard/automation", "/dashboard/config", "/dashboard/procedures"],
+    paths: [
+      "/dashboard/automation",
+      "/dashboard/config",
+      "/dashboard/procedures",
+    ],
   },
   {
     label: "Connections",
@@ -82,6 +90,10 @@ const nav = [
   },
 ];
 const subnav = {
+  Review: [
+    { label: "Review queue", href: "/dashboard/review" },
+    { label: "Actions", href: "/dashboard/actions" },
+  ],
   Rules: [
     { label: "Automation", href: "/dashboard/automation" },
     { label: "Procedures", href: "/dashboard/procedures" },

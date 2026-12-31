@@ -2,7 +2,6 @@
 
 import hmac
 from psycopg.types.json import Jsonb
-from psycopg.types.json import Jsonb
 
 from actions.hashing import proposal_hash
 from actions.transitions import transition
@@ -45,12 +44,6 @@ async def approve_action(tenant_id, action_id, user_id) -> dict:
                         SELECT id, 'action_dispatch', %s, %s, 'pending', 1 FROM tenants
                         WHERE id = %s AND status = 'active' ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id""",
                         (f"action-dispatch:{action_id}", Jsonb({"action_id": str(action_id)}), tenant_id))
-                    if not await cur.fetchone():
-                        raise ActionApprovalError("Action dispatch is unavailable")
-                    await cur.execute("""INSERT INTO jobs (tenant_id, job_type, idempotency_key, payload, status, max_attempts)
-                        SELECT id, 'action_dispatch', %s, %s, 'pending', 1 FROM tenants
-                        WHERE id = %s AND status = 'active' ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
-                        RETURNING id""", (f"action-dispatch:{action_id}", Jsonb({"action_id": str(action_id)}), tenant_id))
                     if not await cur.fetchone():
                         raise ActionApprovalError("Action dispatch is unavailable")
                     return {"id": result["id"], "status": result["status"]}
