@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+import math
 from typing import Any
 
 
@@ -13,6 +14,65 @@ class InvalidCondition(ValueError):
 class ConditionResult:
     matches: bool
     missing: tuple[str, ...] = ()
+
+
+def validate_condition(condition: Any) -> None:
+    """Bound and validate a condition independently of runtime variables."""
+    pending = [(condition, 1)]
+    visited = 0
+    comparisons = {"eq", "neq", "lt", "lte", "gt", "gte", "in"}
+
+    def operand(node: Any) -> None:
+        if not isinstance(node, dict) or len(node) != 1:
+            raise InvalidCondition("Operand must contain exactly one var or const")
+        if "var" in node:
+            path = node["var"]
+            if (not isinstance(path, str) or len(path) > 256 or not path
+                    or any(not part.isidentifier() for part in path.split("."))):
+                raise InvalidCondition("Invalid variable path")
+            return
+        if "const" not in node:
+            raise InvalidCondition("Operand must contain var or const")
+        values = node["const"] if isinstance(node["const"], list) else [node["const"]]
+        if len(values) > 100:
+            raise InvalidCondition("Constant list is too large")
+        for value in values:
+            if not isinstance(value, (str, int, float, bool, type(None))):
+                raise InvalidCondition("Invalid constant type")
+            if isinstance(value, str) and len(value) > 2000:
+                raise InvalidCondition("Constant string is too large")
+            if isinstance(value, float) and not math.isfinite(value):
+                raise InvalidCondition("Constant number must be finite")
+
+    while pending:
+        node, depth = pending.pop()
+        visited += 1
+        if visited > 256 or depth > 32:
+            raise InvalidCondition("Condition is too complex")
+        if not isinstance(node, dict) or not isinstance(node.get("op"), str):
+            raise InvalidCondition("Condition must be an object with an op")
+        op = node["op"]
+        if op in {"and", "or"}:
+            if set(node) != {"op", "args"} or not isinstance(node["args"], list) or not node["args"]:
+                raise InvalidCondition(f"{op} requires a nonempty args list")
+            if len(node["args"]) > 256:
+                raise InvalidCondition("Condition is too complex")
+            pending.extend((item, depth + 1) for item in node["args"])
+        elif op == "not":
+            if set(node) != {"op", "arg"}:
+                raise InvalidCondition("not requires one arg")
+            pending.append((node["arg"], depth + 1))
+        elif op == "exists":
+            if set(node) != {"op", "arg"}:
+                raise InvalidCondition("exists requires one arg")
+            operand(node["arg"])
+        elif op in comparisons:
+            if set(node) != {"op", "left", "right"}:
+                raise InvalidCondition(f"{op} requires left and right operands")
+            operand(node["left"])
+            operand(node["right"])
+        else:
+            raise InvalidCondition(f"Unknown condition op: {op}")
 
 
 def _operand(node: Any, variables: Mapping[str, Any]) -> tuple[Any, str | None]:
@@ -37,6 +97,8 @@ def evaluate_condition(condition: Any, variables: Mapping[str, Any]) -> Conditio
     A missing value makes the whole condition false, including under `not`.
     This prevents an absent customer fact from selecting a positive branch.
     """
+    validate_condition(condition)
+
     def evaluate(node: Any) -> tuple[bool, set[str]]:
         if not isinstance(node, dict) or not isinstance(node.get("op"), str):
             raise InvalidCondition("Condition must be an object with an op")

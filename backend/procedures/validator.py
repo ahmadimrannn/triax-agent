@@ -33,17 +33,21 @@ def _targets(step: Any) -> list[str]:
 
 
 def _numbers(value: Any) -> set[str]:
-    if isinstance(value, bool) or value is None:
-        return set()
-    if isinstance(value, (int, float)):
-        return {str(value)}
-    if isinstance(value, str):
-        return set(re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])", value))
-    if isinstance(value, list):
-        return set().union(*(_numbers(item) for item in value))
-    if isinstance(value, dict):
-        return set().union(*(_numbers(item) for item in value.values()))
-    return set()
+    result: set[str] = set()
+    pending = [value]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if isinstance(current, bool) or current is None:
+            continue
+        if isinstance(current, (int, float)):
+            result.add(str(current))
+        elif isinstance(current, str):
+            result.update(re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])", current))
+        elif isinstance(current, (list, dict)) and id(current) not in seen:
+            seen.add(id(current))
+            pending.extend(current.values() if isinstance(current, dict) else current)
+    return result
 
 
 def validate_procedure(
