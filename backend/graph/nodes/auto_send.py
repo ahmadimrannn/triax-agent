@@ -1,4 +1,5 @@
 import logging
+import re
 
 from graph.assembler import assemble_ticket_reply, customer_name, retrieved_evidence
 from graph.gate import verify_approval
@@ -45,6 +46,14 @@ async def auto_send_node(state: AgentState):
         reply_text = str(state["final_reply_text"])
     else:
         return {"outbound_blocked": "unassembled_reply", "outbound_sent": False}
+
+    waiting_action = any(item.get("status") == "waiting_approval"
+                         for item in (state.get("procedure_results") or {}).values())
+    if waiting_action:
+        fixed = "We are confirming the details and will follow up."
+        if (fixed not in reply_text or re.search(r"\b(?:refund\w*|credit\w*|reship\w*|replacement\w*|"
+                                                r"cancell?ed|completed|processed)\b", reply_text, re.I)):
+            return {"outbound_blocked": "unsafe_action_holding_reply", "outbound_sent": False}
 
     if str(state.get("clarification_field") or "").startswith("procedure:"):
         question = state.get("procedure_question") or ""

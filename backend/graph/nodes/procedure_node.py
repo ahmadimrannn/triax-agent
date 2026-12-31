@@ -28,6 +28,8 @@ async def _reply(result: dict) -> str:
     output = result.get("output") or {}
     if result["status"] == "waiting_customer":
         return str(output.get("question") or "")
+    if result["status"] == "waiting_approval":
+        return "We are confirming the details and will follow up."
     if result["status"] != "done":
         return "A team member will review your request and follow up."
     if output.get("mode") != "draft":

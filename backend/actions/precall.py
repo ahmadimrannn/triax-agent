@@ -39,15 +39,20 @@ async def authorize_provider_call(action_type, params, *, credential, config, pr
     async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
         await cur.execute("""SELECT a.*, t.actions_enabled, t.customer_id, t.identity_level,
             t.active_turn_id, v.revision, p.enabled AS policy_enabled, p.reviewer_cap_cents,
-            p.max_per_customer_per_day, ap.used_at, ap.hash_seen, ap.approver_role AS approved_role, u.role AS approver_role
+            p.max_per_customer_per_day, ap.used_at, ap.hash_seen, ap.approver_role AS approved_role, u.role AS approver_role,
+            r.status AS run_status, r.thread_id AS run_thread_id, t.thread_id AS ticket_thread_id, pv.status AS version_status
             FROM action_proposals a JOIN tickets t ON t.tenant_id = a.tenant_id AND t.id = a.ticket_id
             LEFT JOIN conversation_turns v ON v.id = t.active_turn_id AND v.ticket_id = t.id
+            JOIN procedure_runs r ON r.tenant_id = a.tenant_id AND r.id = a.run_id
+            JOIN procedure_versions pv ON pv.tenant_id = r.tenant_id AND pv.id = r.procedure_version_id
             JOIN action_policies p ON p.tenant_id = a.tenant_id AND p.action_type = a.action_type
             JOIN action_approvals ap ON ap.tenant_id = a.tenant_id AND ap.proposal_id = a.id
             JOIN tenant_admins u ON u.tenant_id = ap.tenant_id AND u.id = ap.approver_user_id
-            WHERE a.tenant_id = %s AND a.id = %s FOR UPDATE OF a, t, p, ap, u""", (tenant_id, proposal_id))
+            WHERE a.tenant_id = %s AND a.id = %s FOR UPDATE OF a, t, p, ap, u, r, pv""", (tenant_id, proposal_id))
         row = await cur.fetchone()
         if (not row or row["status"] != "executing" or row["used_at"] is None or not row["actions_enabled"]
+                or row["run_status"] != "waiting_approval" or row["version_status"] == "stopped"
+                or row["run_thread_id"] != row["ticket_thread_id"]
                 or not row["policy_enabled"] or os.getenv("TRIAX_ACTIONS_ENABLED", "false").lower() != "true"
                 or row["provider_attempt_started_at"] is not None or row["expires_at"] <= datetime.now(timezone.utc)
                 or row["params_hash"] != actual_hash or str(row["customer_id"] or "") != verified["customer_id"]

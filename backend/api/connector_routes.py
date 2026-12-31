@@ -83,7 +83,10 @@ async def configure_write_scope(connector_id: UUID, body: WriteScope,
              """UPDATE connector_configs SET write_enabled = %s WHERE tenant_id = %s AND id = %s
                AND kind IN ('stripe', 'shopify') AND (NOT %s OR write_secret IS NOT NULL)
                RETURNING write_enabled""")
-    row = await db_pool.fetch_one(query, (body.enabled, admin.tenant_id, connector_id, body.enabled))
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{admin.tenant_id}",))
+        await cur.execute(query, (body.enabled, admin.tenant_id, connector_id, body.enabled))
+        row = await cur.fetchone()
     if not row:
         raise HTTPException(status_code=409, detail="A supported connector and write credential are required")
     return row
@@ -102,14 +105,17 @@ async def configure_action_policy(action_type: str, body: ActionPolicySettings,
             raise ValueError
     except ValueError:
         raise HTTPException(status_code=400, detail="Reviewer cap exceeds the configured hard ceiling") from None
-    row = await db_pool.fetch_one(
-        """INSERT INTO action_policies (tenant_id, action_type, enabled, reviewer_cap_cents, max_per_customer_per_day)
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{admin.tenant_id}",))
+        await cur.execute(
+            """INSERT INTO action_policies (tenant_id, action_type, enabled, reviewer_cap_cents, max_per_customer_per_day)
            VALUES (%s,%s,%s,%s,%s) ON CONFLICT (tenant_id, action_type) DO UPDATE SET
            enabled = EXCLUDED.enabled, reviewer_cap_cents = EXCLUDED.reviewer_cap_cents,
            max_per_customer_per_day = EXCLUDED.max_per_customer_per_day
            RETURNING action_type, enabled, reviewer_cap_cents, max_per_customer_per_day""",
-        (admin.tenant_id, action_type, body.enabled, body.reviewer_cap_cents, body.max_per_customer_per_day),
-    )
+            (admin.tenant_id, action_type, body.enabled, body.reviewer_cap_cents, body.max_per_customer_per_day),
+        )
+        row = await cur.fetchone()
     return row
 
 
@@ -246,11 +252,14 @@ async def create_connector(request: Request, admin: AuthenticatedAdmin = Depends
     """Create a connector with a default-deny field list."""
     _admin(admin)
     body = await _settings(request)
-    row = await db_pool.fetch_one(
-        """INSERT INTO connector_configs (tenant_id, name, kind, config, allowed_fields, enabled)
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{admin.tenant_id}",))
+        await cur.execute(
+            """INSERT INTO connector_configs (tenant_id, name, kind, config, allowed_fields, enabled)
            VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
-        (admin.tenant_id, body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled),
-    )
+            (admin.tenant_id, body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled),
+        )
+        row = await cur.fetchone()
     return {"id": row["id"]}
 
 
@@ -259,14 +268,17 @@ async def update_connector(connector_id: UUID, request: Request, admin: Authenti
     """Update settings within the current tenant."""
     _admin(admin)
     body = await _settings(request)
-    row = await db_pool.fetch_one(
-        """UPDATE connector_configs SET name = %s, kind = %s, config = %s, allowed_fields = %s, enabled = %s,
+    async with db_pool.get_db_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{admin.tenant_id}",))
+        await cur.execute(
+            """UPDATE connector_configs SET name = %s, kind = %s, config = %s, allowed_fields = %s, enabled = %s,
                   health_generation = health_generation + 1
            WHERE tenant_id = %s AND id = %s AND kind = %s
              AND (kind <> 'shopify' OR encrypted_secret IS NULL OR config->>'shop' = %s) RETURNING id""",
-        (body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled, admin.tenant_id, connector_id,
-         body.kind, body.config.get("shop", "")),
-    )
+            (body.name, body.kind, Jsonb(body.config), body.allowed_fields, body.enabled, admin.tenant_id, connector_id,
+             body.kind, body.config.get("shop", "")),
+        )
+        row = await cur.fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Connector not found")
     if body.enabled and body.kind == "stripe":

@@ -4,6 +4,7 @@ import hmac
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 from actions.hashing import proposal_hash
@@ -12,9 +13,9 @@ from tools import db_pool
 
 ALLOWED = {
     "proposed": {"approved", "rejected", "expired", "blocked_by_kill_switch"},
-    "approved": {"executing", "expired", "blocked_by_kill_switch"},
-    "executing": {"succeeded", "failed", "needs_check"},
-    "needs_check": {"succeeded", "failed"},
+    "approved": {"executing", "expired", "blocked_by_kill_switch", "failed"},
+    "executing": {"succeeded", "failed", "needs_check", "blocked_by_kill_switch"},
+    "needs_check": {"succeeded", "failed", "executing"},
     "succeeded": set(), "failed": set(), "rejected": set(), "expired": set(),
     "blocked_by_kill_switch": set(),
 }
@@ -34,17 +35,31 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
     if target not in ALLOWED.get(expected, set()) or not actor:
         raise ValueError("Illegal action transition")
     preflight = None
+    retry = expected == "needs_check" and target == "executing"
     if target == "executing":
         if connection is not None:
             raise ValueError("Claim requires fresh provider verification outside a transaction")
         from actions.ownership import ticket_context, verify_action_ownership
         candidate = await db_pool.fetch_one("""SELECT a.ticket_id, a.action_type, a.params_json, a.params_hash, a.customer_key,
+            r.thread_id AS run_thread_id,
             t.actions_enabled, COALESCE(p.enabled, FALSE) AS policy_enabled
             FROM action_proposals a JOIN tenants t ON t.id = a.tenant_id
+            JOIN procedure_runs r ON r.tenant_id = a.tenant_id AND r.id = a.run_id
             LEFT JOIN action_policies p ON p.tenant_id = a.tenant_id AND p.action_type = a.action_type
-            WHERE a.tenant_id = %s AND a.id = %s AND a.status = 'approved'""", (tenant_id, action_id))
+            WHERE a.tenant_id = %s AND a.id = %s AND a.status = %s""", (tenant_id, action_id, expected))
         if not candidate:
             raise ValueError("Action state changed or action not found")
+        if retry:
+            if candidate["action_type"] not in {"refund_order", "resend_invoice", "cancel_order", "update_shipping_address"}:
+                raise ValueError("This provider cannot safely retry an uncertain action")
+            from actions.execution import inspect_action
+            verified = await inspect_action(tenant_id, action_id)
+            allowed_reason = ({"refund_order": "refund_not_found", "cancel_order": "not_applied",
+                               "update_shipping_address": "not_applied",
+                               "resend_invoice": "invoice_delivery_not_verifiable_by_invoice_read"}
+                              [candidate["action_type"]])
+            if verified.get("reason") != allowed_reason:
+                raise ValueError("Provider verification does not permit a retry")
         definition = REGISTRY.get(candidate["action_type"])
         if not definition:
             raise ValueError("Unknown action type")
@@ -56,6 +71,8 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
         if (os.getenv("TRIAX_ACTIONS_ENABLED", "false").lower() == "true"
                 and candidate["actions_enabled"] and candidate["policy_enabled"] and len(scopes) == 1):
             context = await ticket_context(tenant_id, candidate["ticket_id"])
+            if candidate["run_thread_id"] != context["thread_id"]:
+                raise ValueError("Customer conversation changed before action claim")
             preflight = await verify_action_ownership(context, candidate["action_type"], candidate["params_json"])
             if candidate["customer_key"] != preflight["customer_id"]:
                 raise ValueError("Action customer does not match the verified ticket")
@@ -69,6 +86,15 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
                 row = await cur.fetchone()
                 if not row or row["status"] != expected:
                     raise ValueError("Action state changed or action not found")
+                if retry:
+                    await cur.execute("SELECT role FROM tenant_admins WHERE tenant_id = %s AND id::text = %s FOR SHARE",
+                                      (tenant_id, actor))
+                    retry_actor = await cur.fetchone()
+                    if not retry_actor or retry_actor["role"] not in {"admin", "owner"}:
+                        raise ValueError("Administrator access is required for retry")
+                if (expected == "executing" and target == "blocked_by_kill_switch"
+                        and row.get("provider_attempt_started_at") is not None):
+                    raise ValueError("A dispatched action cannot be marked blocked")
                 if preflight is not None:
                     await cur.execute("""SELECT t.customer_id, t.identity_level, t.active_turn_id, v.revision
                         FROM tickets t LEFT JOIN conversation_turns v ON v.id = t.active_turn_id AND v.ticket_id = t.id
@@ -82,6 +108,12 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
                             or (datetime.now(timezone.utc) - preflight["checked_at"]).total_seconds() > 30):
                         raise ValueError("Action verification is stale")
                 if target in {"approved", "executing"}:
+                    await cur.execute("""SELECT r.status, v.status AS version_status FROM procedure_runs r
+                        JOIN procedure_versions v ON v.tenant_id = r.tenant_id AND v.id = r.procedure_version_id
+                        WHERE r.tenant_id = %s AND r.id = %s FOR UPDATE OF r, v""", (tenant_id, row["run_id"]))
+                    run = await cur.fetchone()
+                    if not run or run["status"] != "waiting_approval" or run["version_status"] == "stopped":
+                        raise ValueError("The procedure is no longer waiting for this action")
                     actual_hash = proposal_hash(tenant_id, row["ticket_id"], row["connector"],
                                                 row["action_type"], row["params_json"])
                     if not hmac.compare_digest(actual_hash, row["params_hash"]):
@@ -96,7 +128,7 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
                            WHERE a.tenant_id = %s AND a.proposal_id = %s FOR UPDATE OF a, p, t""",
                         (row["action_type"], tenant_id, action_id))
                     approval = await cur.fetchone()
-                    if (not approval or approval["used_at"] is not None
+                    if (not approval or (approval["used_at"] is None if retry else approval["used_at"] is not None)
                             or not hmac.compare_digest(approval["hash_seen"], actual_hash)
                             or approval["current_role"] != approval["approver_role"]
                             or (target == "approved" and str(approval["approver_user_id"]) != str(actor))
@@ -112,7 +144,7 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
                                and approval["policy_enabled"] and approval["actions_enabled"]
                                and len(enabled_connectors) == 1)
                     if not enabled:
-                        if target == "approved":
+                        if target == "approved" or retry:
                             raise ValueError("Action writes are disabled")
                         target = "blocked_by_kill_switch"
                     else:
@@ -128,7 +160,15 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
                             raise ValueError("Administrator approval is required")
                         if target == "executing":
                             limit = approval["max_per_customer_per_day"]
-                            await cur.execute("""INSERT INTO action_customer_daily_counters
+                            if retry:
+                                if row.get("counter_day") != datetime.now(timezone.utc).date():
+                                    raise ValueError("A retry requires the original UTC-day reservation")
+                                await cur.execute("""SELECT day_utc FROM action_customer_daily_counters
+                                    WHERE tenant_id = %s AND action_type = %s AND customer_key = %s
+                                      AND day_utc = %s AND count > 0 AND count <= %s FOR UPDATE""",
+                                    (tenant_id, row["action_type"], row["customer_key"], row["counter_day"], limit))
+                            else:
+                                await cur.execute("""INSERT INTO action_customer_daily_counters
                                 (tenant_id, action_type, customer_key, day_utc, count)
                                 SELECT %s, %s, %s, (now() AT TIME ZONE 'UTC')::date, 1 WHERE %s > 0
                                 ON CONFLICT (tenant_id, action_type, customer_key, day_utc) DO UPDATE
@@ -138,17 +178,19 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
                             reservation = await cur.fetchone()
                             if not reservation:
                                 raise ValueError("Customer action limit reached")
-                await cur.execute("""UPDATE action_proposals SET status = %s
+                await cur.execute("""UPDATE action_proposals SET status = %s,
+                    claimed_at = CASE WHEN %s = 'executing' THEN now() ELSE claimed_at END,
+                    provider_attempt_started_at = CASE WHEN %s THEN NULL ELSE provider_attempt_started_at END
                     WHERE tenant_id = %s AND id = %s AND status = %s AND params_hash = %s
                       AND (%s <> 'executing' OR (expires_at > clock_timestamp() AND EXISTS (
                         SELECT 1 FROM action_approvals a WHERE a.tenant_id = action_proposals.tenant_id
-                        AND a.proposal_id = action_proposals.id AND a.used_at IS NULL
+                        AND a.proposal_id = action_proposals.id AND ((%s AND a.used_at IS NOT NULL) OR (NOT %s AND a.used_at IS NULL))
                         AND a.hash_seen = action_proposals.params_hash))) RETURNING *""",
-                    (target, tenant_id, action_id, expected, row["params_hash"], target))
+                    (target, target, retry, tenant_id, action_id, expected, row["params_hash"], target, retry, retry))
                 row = await cur.fetchone()
                 if not row:
                     raise ValueError("Action state changed or action not found")
-                if target == "executing":
+                if target == "executing" and not retry:
                     await cur.execute("UPDATE action_proposals SET counter_day = %s WHERE tenant_id = %s AND id = %s",
                                       (reservation["day_utc"], tenant_id, action_id))
                     await cur.execute("""UPDATE action_approvals SET used_at = now()
@@ -156,7 +198,12 @@ async def transition(tenant_id, action_id, expected: str, target: str, actor: st
                         (tenant_id, action_id))
                     if not await cur.fetchone():
                         raise ValueError("Approval was already used")
-                if (expected == "executing" and target == "failed" and (result or {}).get("definite_failure") is True
+                if target == "executing" and retry:
+                    await cur.execute("""INSERT INTO jobs (tenant_id, job_type, idempotency_key, payload, status, max_attempts)
+                        VALUES (%s, 'action_retry_dispatch', %s, %s, 'pending', 1)""",
+                        (tenant_id, f"action-retry:{action_id}:{uuid4()}", Jsonb({"action_id": str(action_id)})))
+                if (expected == "executing" and target in {"failed", "blocked_by_kill_switch"}
+                        and (result or {}).get("definite_failure") is True
                         and row.get("counter_day") is not None):
                     await cur.execute("""UPDATE action_customer_daily_counters SET count = count - 1
                         WHERE tenant_id = %s AND action_type = %s AND customer_key = %s AND day_utc = %s

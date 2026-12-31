@@ -39,6 +39,7 @@ async def set_write_secret(tenant_id: UUID, connector_id: UUID, secret: bytes, *
     async with db_pool.get_db_connection() as conn:
         async with conn.transaction():
             async with conn.cursor() as cur:
+                await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{tenant_id}",))
                 await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"vault:{tenant_id}",))
                 await cur.execute("SELECT encrypted_key FROM connector_tenant_keys WHERE tenant_id = %s FOR UPDATE", (tenant_id,))
                 row = await cur.fetchone()
@@ -67,6 +68,7 @@ async def rotate_tenant_secrets(tenant_id: UUID) -> None:
     async with db_pool.get_db_connection() as conn:
         async with conn.transaction():
             async with conn.cursor() as cur:
+                await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"action-switch:{tenant_id}",))
                 await cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"vault:{tenant_id}",))
                 await cur.execute("SELECT encrypted_key FROM connector_tenant_keys WHERE tenant_id = %s FOR UPDATE", (tenant_id,))
                 row = await cur.fetchone()

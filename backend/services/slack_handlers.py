@@ -307,7 +307,7 @@ async def handle_slack_interaction_payload(payload: dict, *, signed_http: bool =
     payload_type = payload.get("type")
     if payload_type == "block_actions":
         actions = payload.get("actions") or []
-        action = next((item for item in actions if item.get("action_id") == "triax_action_approve"), None)
+        action = next((item for item in actions if item.get("action_id") in {"triax_action_approve", "triax_action_reject"}), None)
         if action:
             if not signed_http or len(actions) != 1:
                 return ephemeral_response("Action approval requires a signed Slack request.")
@@ -319,7 +319,7 @@ async def handle_slack_interaction_payload(payload: dict, *, signed_http: bool =
 
 
 async def _approve_action_from_slack(payload: dict, integration: dict, action: dict) -> dict:
-    from actions.approval import ActionApprovalError, approve_action
+    from actions.approval import ActionApprovalError, approve_action, reject_action
     user_id = str((payload.get("user") or {}).get("id") or "")
     channel_id = str((payload.get("channel") or {}).get("id") or "")
     settings = integration.get("metadata") or {}
@@ -342,6 +342,9 @@ async def _approve_action_from_slack(payload: dict, integration: dict, action: d
             (integration["tenant_id"], email))
         if not admin:
             return ephemeral_response("A verified dashboard account is required.")
+        if action.get("action_id") == "triax_action_reject":
+            await reject_action(integration["tenant_id"], action_id, admin["id"])
+            return ephemeral_response("Action rejected.")
         await approve_action(integration["tenant_id"], action_id, admin["id"])
         return ephemeral_response("Action approved.")
     except (ValueError, ActionApprovalError, SlackApiError):

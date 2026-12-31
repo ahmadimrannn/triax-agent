@@ -263,14 +263,22 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                       "customer_response_expired" if expired else "procedure_step_limit")
             result = None
         else:
+            action_snapshot = None
             if row["status"] == "waiting_approval":
-                raise ProcedureError("Action outcome requires the verified action store")
+                action_snapshot = await db_pool.fetch_one("""SELECT id, status FROM action_proposals
+                    WHERE tenant_id = %s AND run_id = %s AND step_id = %s""",
+                    (tenant_id, run_id, row["current_step_id"]))
+                outcomes = {"succeeded": "succeeded", "rejected": "rejected", "expired": "rejected",
+                            "failed": "blocked", "blocked_by_kill_switch": "blocked", "needs_check": "needs_check"}
+                if not action_snapshot or action_snapshot["status"] not in outcomes:
+                    raise ProcedureError("Action outcome is not ready")
             state = RunState(version_id=str(row["procedure_version_id"]), current_step_id=row["current_step_id"],
                              variables=row["vars_json"], attempts=row["attempts_json"],
                              status=row["status"], executed_steps=count["n"])
             definition = Procedure.model_validate(version["definition_json"])
             result = await execute_step(definition, state,
-                                        read=read, answer_kind=answer_kind, answer_value=answer_value)
+                                        read=read, answer_kind=answer_kind, answer_value=answer_value,
+                                        action_result=outcomes[action_snapshot["status"]] if action_snapshot else None)
             prepared = None
             if result.trace["outcome"] == "proposal_required":
                 from actions.proposals import prepare_action
@@ -301,6 +309,12 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                         raise ProcedureError("Procedure run lease expired or was replaced")
                     if locked["version_status"] == "stopped" and not stopped:
                         raise ProcedureError("Procedure version stopped while processing")
+                    if result is not None and action_snapshot is not None:
+                        await cur.execute("SELECT status FROM action_proposals WHERE tenant_id = %s AND id = %s FOR SHARE",
+                                          (tenant_id, action_snapshot["id"]))
+                        action_now = await cur.fetchone()
+                        if not action_now or action_now["status"] != action_snapshot["status"]:
+                            raise ProcedureError("Action outcome changed during continuation")
                     await cur.execute(
                         """SELECT t.customer_id, t.identity_level, t.identity_source,
                                   t.active_turn_id, v.revision AS active_revision
