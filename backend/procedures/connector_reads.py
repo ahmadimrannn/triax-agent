@@ -40,13 +40,15 @@ async def verified_identity(state: dict) -> dict[str, str]:
     if not tenant_id or not ticket_id or state.get("identity_level") != "verified":
         raise ProcedureReadError("Verified identity is required")
     ticket = await db_pool.fetch_one(
-        """SELECT t.customer_id, t.identity_level, t.identity_source, t.active_turn_id,
+        """SELECT t.customer_id, t.identity_level, t.identity_source, t.source, t.active_turn_id,
                   v.revision AS active_revision
            FROM tickets t LEFT JOIN conversation_turns v
              ON v.id = t.active_turn_id AND v.ticket_id = t.id
            WHERE t.tenant_id = %s AND t.id = %s""", (tenant_id, ticket_id),
     )
     if (not ticket or ticket["identity_level"] != "verified" or ticket["identity_source"] != "slack_signed"
+            or ticket["source"] != "slack" or state.get("source") != "slack"
+            or state.get("identity_source") != ticket["identity_source"]
             or not ticket["customer_id"] or str(ticket["customer_id"]) != str(state.get("customer_id"))):
         raise ProcedureReadError("Verified identity is required")
     if ticket["active_turn_id"] and (not state.get("turn_id")
@@ -105,6 +107,8 @@ async def read_operation(state: dict, connector_name: str, operation: str,
                                   max_bytes=connector.max_bytes, sensitive_values=sensitive)
         if result.status != "success":
             raise ProcedureReadError("Connector read failed")
+        if await verified_identity(state) != identity:
+            raise ProcedureReadError("Verified identity changed during connector read")
         return result.data or None
     except ProcedureReadError:
         raise

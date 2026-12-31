@@ -66,6 +66,13 @@ def evaluate_condition(condition: Any, variables: Mapping[str, Any]) -> Conditio
         missing = {item for item in (left_missing, right_missing) if item is not None}
         if missing or left is None or right is None:
             return False, missing or {"null operand"}
+        if op == "in":
+            if not isinstance(right, list):
+                return False, {"in requires a list"}
+            if any(type(item) is not type(left) for item in right):
+                return False, {"incompatible operand types"}
+        elif type(left) is not type(right):
+            return False, {"incompatible operand types"}
         try:
             if op == "eq": result = left == right
             elif op == "neq": result = left != right

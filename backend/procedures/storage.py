@@ -45,6 +45,7 @@ async def create_run(tenant_id: Any, ticket_id: Any, issue_id: str, thread_id: s
 
 
 async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
+                      ticket_context: dict,
                       answer_kind: str | None = None, answer_value: Any = None,
                       is_test_run: bool = False, customer_wait_days: int = 3) -> dict:
     """Claim briefly, perform a read outside the transaction, then save atomically.
@@ -65,6 +66,9 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
     if not row:
         raise ProcedureError("Run is unavailable or already being processed")
     try:
+        if (str(row["ticket_id"]) != str(ticket_context.get("ticket_id"))
+                or row["thread_id"] != ticket_context.get("thread_id")):
+            raise ProcedureError("Procedure run does not match ticket context")
         version = await db_pool.fetch_one(
             """SELECT status, definition_json FROM procedure_versions WHERE tenant_id = %s AND id = %s""",
             (tenant_id, row["procedure_version_id"]),
@@ -108,6 +112,30 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                         raise ProcedureError("Procedure run lease expired or was replaced")
                     if locked["version_status"] == "stopped" and not stopped:
                         raise ProcedureError("Procedure version stopped while processing")
+                    await cur.execute(
+                        """SELECT t.customer_id, t.identity_level, t.identity_source,
+                                  t.active_turn_id, v.revision AS active_revision
+                           FROM tickets t LEFT JOIN conversation_turns v
+                             ON v.id = t.active_turn_id AND v.ticket_id = t.id
+                           WHERE t.tenant_id = %s AND t.id = %s FOR SHARE OF t""",
+                        (tenant_id, row["ticket_id"]),
+                    )
+                    ticket = await cur.fetchone()
+                    if ticket and ticket["active_turn_id"]:
+                        await cur.execute(
+                            """SELECT revision FROM conversation_turns
+                               WHERE id = %s AND ticket_id = %s FOR SHARE""",
+                            (ticket["active_turn_id"], row["ticket_id"]),
+                        )
+                        turn = await cur.fetchone()
+                        if not turn or turn["revision"] != ticket_context.get("turn_revision"):
+                            raise ProcedureError("Ticket turn changed during procedure step")
+                    if (not ticket or str(ticket["customer_id"] or "") != str(ticket_context.get("customer_id") or "")
+                            or ticket["identity_level"] != ticket_context.get("identity_level")
+                            or ticket["identity_source"] != ticket_context.get("identity_source")
+                            or str(ticket["active_turn_id"] or "") != str(ticket_context.get("turn_id") or "")
+                            or (ticket["active_turn_id"] and ticket["active_revision"] != ticket_context.get("turn_revision"))):
+                        raise ProcedureError("Ticket identity or active turn changed during procedure step")
                     if result is None:
                         if count["n"] < 50:
                             await cur.execute(
