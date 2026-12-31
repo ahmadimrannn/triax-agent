@@ -1,0 +1,114 @@
+"""Validate procedure graphs before saving or publishing them."""
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Mapping
+
+from pydantic import ValidationError
+
+from procedures.conditions import InvalidCondition, evaluate_condition
+from procedures.models import Act, Ask, Decide, Handoff, Procedure, Read, Reply
+
+
+@dataclass
+class ValidationReport:
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def valid(self) -> bool:
+        return not self.errors
+
+
+def _targets(step: Any) -> list[str]:
+    if isinstance(step, Ask):
+        return [step.next, step.on_fail]
+    if isinstance(step, Read):
+        return [step.next, step.on_not_found, step.on_error, step.on_missing]
+    if isinstance(step, Decide):
+        return [branch.next for branch in step.branches] + [step.default_next]
+    if isinstance(step, Act):
+        return [step.on_approved, step.on_rejected, step.on_needs_check, step.on_blocked]
+    return []
+
+
+def _numbers(value: Any) -> set[str]:
+    if isinstance(value, bool) or value is None:
+        return set()
+    if isinstance(value, (int, float)):
+        return {str(value)}
+    if isinstance(value, list):
+        return set().union(*(_numbers(item) for item in value))
+    if isinstance(value, dict):
+        return set().union(*(_numbers(item) for item in value.values()))
+    return set()
+
+
+def validate_procedure(
+    definition: dict[str, Any],
+    *,
+    read_operations: Mapping[str, set[str]],
+    action_types: set[str],
+    description: str = "",
+) -> ValidationReport:
+    """Fail closed when the caller has not supplied a trusted operation catalog."""
+    report = ValidationReport()
+    try:
+        procedure = Procedure.model_validate(definition)
+    except ValidationError as exc:
+        report.errors.extend(f"{'.'.join(map(str, item['loc']))}: {item['msg']}" for item in exc.errors())
+        return report
+
+    steps = {step.id: step for step in procedure.steps}
+    if len(steps) != len(procedure.steps):
+        report.errors.append("Step ids must be unique")
+    if procedure.start_step_id not in steps:
+        report.errors.append("Start step does not exist")
+    condition_numbers: set[str] = set()
+    for step in procedure.steps:
+        for target in _targets(step):
+            if target not in steps:
+                report.errors.append(f"{step.id}: target {target!r} does not exist")
+        if isinstance(step, Read) and step.operation not in read_operations.get(step.connector, set()):
+            report.errors.append(f"{step.id}: connector operation is not an allowed read")
+        if isinstance(step, Act) and step.action_type not in action_types:
+            report.errors.append(f"{step.id}: unknown action type")
+        if isinstance(step, Reply) and step.mode == "template" and not step.text:
+            report.errors.append(f"{step.id}: template text is required")
+        if isinstance(step, Decide):
+            for branch in step.branches:
+                try:
+                    evaluate_condition(branch.condition, {})
+                except InvalidCondition as exc:
+                    report.errors.append(f"{step.id}: {exc}")
+                condition_numbers.update(_numbers(branch.condition))
+
+    visited: set[str] = set()
+    active: set[str] = set()
+
+    def visit(step_id: str) -> None:
+        if step_id in active:
+            report.errors.append(f"Cycle includes step {step_id}")
+            return
+        if step_id in visited or step_id not in steps:
+            return
+        visited.add(step_id)
+        active.add(step_id)
+        step = steps[step_id]
+        targets = _targets(step)
+        if not targets and not isinstance(step, (Reply, Handoff)):
+            report.errors.append(f"{step_id}: path does not end in a reply or handoff")
+        for target in targets:
+            visit(target)
+        active.remove(step_id)
+
+    visit(procedure.start_step_id)
+    for step_id in sorted(steps.keys() - visited):
+        report.errors.append(f"Unreachable step: {step_id}")
+    if description:
+        described = set(re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])", description))
+        for number in sorted(described - _numbers(definition)):
+            report.warnings.append(f"Number {number} appears in the description but not the steps")
+        for number in sorted(condition_numbers - described):
+            report.warnings.append(f"Number {number} appears in a condition but not the description")
+    return report
