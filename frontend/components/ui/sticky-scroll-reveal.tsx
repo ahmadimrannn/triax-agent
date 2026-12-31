@@ -51,7 +51,8 @@ export const StickyScroll = ({
     "linear-gradient(to bottom right, #f97316, #eab308)", // orange-500 to yellow-500
   ];
 
-  const backgroundGradient = linearGradients[activeCard % linearGradients.length];
+  const backgroundGradient =
+    linearGradients[activeCard % linearGradients.length];
 
   return (
     <motion.div

@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint && node scripts/check-design-tokens.mjs",
     "lint:tokens": "node scripts/check-design-tokens.mjs",
+    "format": "prettier --write \"**/*.tsx\"",
+    "format:check": "prettier --check \"**/*.tsx\"",
     "typecheck": "tsc --noEmit",
     "test": "node --test --experimental-strip-types lib/review-utils.test.ts lib/slack-utils.test.ts lib/ticket-thread.test.mjs",
     "test:e2e": "playwright test tests/ui-redesign.spec.cjs"
@@ -50,6 +52,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "prettier": "3.10.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }

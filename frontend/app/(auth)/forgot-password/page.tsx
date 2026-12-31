@@ -34,7 +34,9 @@ export default function ForgotPasswordPage() {
       setStatus("Reset code sent to your email.");
       setStep("reset");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send reset code.");
+      setError(
+        err instanceof Error ? err.message : "Failed to send reset code.",
+      );
     } finally {
       setLoading(false);
     }
@@ -70,5 +72,86 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  return <div className="auth-page-content"><h1>{step === "request" ? "Reset your password" : "Choose a new password"}</h1><p className="auth-subtitle">{step === "request" ? "Enter your email and we will send you a code." : "Enter the code sent to your email and choose a new password."}</p>{status && <p className="auth-status" role="status">{status}</p>}{step === "request" ? <form onSubmit={handleSendResetOtp} className="auth-form"><div className="auth-field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" inputMode="email" placeholder="you@company.com" value={email} onChange={(e)=>setEmail(e.target.value)} required/></div><FormError error={error}/><button className="auth-primary" type="submit" disabled={loading}>{loading ? "Sending…" : "Send reset code"}</button></form> : <form onSubmit={handleResetPassword} className="auth-form"><div className="auth-field"><label htmlFor="otp">6-digit code</label><input id="otp" autoComplete="one-time-code" inputMode="numeric" value={otp} onChange={(e)=>setOtp(e.target.value)} placeholder="123456" required/></div><div className="auth-field"><label htmlFor="new-pw">New password</label><PasswordInput id="new-pw" autoComplete="new-password" value={newPassword} onChange={(e)=>setNewPassword(e.target.value)} placeholder="At least 8 characters" required/></div><div className="auth-field"><label htmlFor="confirm-pw">Confirm password</label><PasswordInput id="confirm-pw" autoComplete="new-password" value={confirmPassword} onChange={(e)=>setConfirmPassword(e.target.value)} placeholder="Repeat password" required/></div><FormError error={error}/><button className="auth-primary" type="submit" disabled={loading}>{loading ? "Updating password…" : "Update password"}</button></form>}<p className="auth-secondary"><Link href="/sign-in">Back to sign in</Link></p></div>;
+  return (
+    <div className="auth-page-content">
+      <h1>
+        {step === "request" ? "Reset your password" : "Choose a new password"}
+      </h1>
+      <p className="auth-subtitle">
+        {step === "request"
+          ? "Enter your email and we will send you a code."
+          : "Enter the code sent to your email and choose a new password."}
+      </p>
+      {status && (
+        <p className="auth-status" role="status">
+          {status}
+        </p>
+      )}
+      {step === "request" ? (
+        <form onSubmit={handleSendResetOtp} className="auth-form">
+          <div className="auth-field">
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              placeholder="you@company.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          <FormError error={error} />
+          <button className="auth-primary" type="submit" disabled={loading}>
+            {loading ? "Sending…" : "Send reset code"}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={handleResetPassword} className="auth-form">
+          <div className="auth-field">
+            <label htmlFor="otp">6-digit code</label>
+            <input
+              id="otp"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+              placeholder="123456"
+              required
+            />
+          </div>
+          <div className="auth-field">
+            <label htmlFor="new-pw">New password</label>
+            <PasswordInput
+              id="new-pw"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="At least 8 characters"
+              required
+            />
+          </div>
+          <div className="auth-field">
+            <label htmlFor="confirm-pw">Confirm password</label>
+            <PasswordInput
+              id="confirm-pw"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Repeat password"
+              required
+            />
+          </div>
+          <FormError error={error} />
+          <button className="auth-primary" type="submit" disabled={loading}>
+            {loading ? "Updating password…" : "Update password"}
+          </button>
+        </form>
+      )}
+      <p className="auth-secondary">
+        <Link href="/sign-in">Back to sign in</Link>
+      </p>
+    </div>
+  );
 }

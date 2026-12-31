@@ -5,5 +5,11 @@ import type { ReactNode } from "react";
 
 export function DashboardContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  return <div className="dashboard-content"><div key={pathname} className="dashboard-page-transition">{children}</div></div>;
+  return (
+    <div className="dashboard-content">
+      <div key={pathname} className="dashboard-page-transition">
+        {children}
+      </div>
+    </div>
+  );
 }

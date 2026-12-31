@@ -18,7 +18,12 @@ export function ErrorState({
       <AlertDescription className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <span>{message}</span>
         {onRetry && (
-          <Button variant="outline" size="sm" onClick={onRetry} className="w-fit gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRetry}
+            className="w-fit gap-1.5"
+          >
             Try again
           </Button>
         )}

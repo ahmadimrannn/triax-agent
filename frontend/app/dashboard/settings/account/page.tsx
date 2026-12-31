@@ -5,7 +5,13 @@ import { useRouter } from "next/navigation";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { useMe } from "@/lib/api/queries";
 import { authClient } from "@/lib/auth/client";
 
@@ -24,13 +30,20 @@ export default function AccountSettingsPage() {
         title="Account"
         description="Your signed-in profile and session."
         actions={
-          <Button variant="outline" size="sm" render={<Link href="/dashboard/settings" />} className="gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href="/dashboard/settings" />}
+            className="gap-1.5"
+          >
             Settings
           </Button>
         }
       />
 
-      {me.isError && <ErrorState message={me.error.message} onRetry={() => me.refetch()} />}
+      {me.isError && (
+        <ErrorState message={me.error.message} onRetry={() => me.refetch()} />
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -52,7 +65,11 @@ export default function AccountSettingsPage() {
             <span className="capitalize">{me.data?.role || "Unknown"}</span>
           </div>
           <div className="pt-2">
-            <Button variant="destructive" onClick={handleSignOut} className="gap-2">
+            <Button
+              variant="destructive"
+              onClick={handleSignOut}
+              className="gap-2"
+            >
               Sign out
             </Button>
           </div>

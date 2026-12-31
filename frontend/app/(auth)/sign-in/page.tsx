@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { PasswordInput, GoogleButton, AuthLegal, FormError } from "@/components/marketing/auth-controls";
+import {
+  PasswordInput,
+  GoogleButton,
+  AuthLegal,
+  FormError,
+} from "@/components/marketing/auth-controls";
 import { authClient } from "@/lib/auth/client";
 
 export default function SignInPage() {
@@ -53,5 +58,57 @@ export default function SignInPage() {
     }
   }
 
-  return <div className="auth-page-content"><h1>Welcome back</h1><p className="auth-subtitle">Sign in to your workspace.</p><GoogleButton loading={loading} onClick={handleGoogleSignIn}/><div className="auth-divider"><span>or</span></div><form onSubmit={handleEmailSignIn} className="auth-form"><div className="auth-field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" inputMode="email" placeholder="you@company.com" value={email} onChange={(e)=>setEmail(e.target.value)} required/></div><div className="auth-field"><div className="auth-label-row"><label htmlFor="password">Password</label><Link href="/forgot-password">Forgot password?</Link></div><PasswordInput id="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e)=>setPassword(e.target.value)} required/></div><FormError error={error}/><button type="submit" className="auth-primary" disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button></form><p className="auth-secondary"><Link href="/otp-verification">Email me a one-time code instead</Link></p><p className="auth-secondary">New to Triax? <Link className="auth-inline" href="/sign-up">Create an account</Link></p><AuthLegal/></div>;
+  return (
+    <div className="auth-page-content">
+      <h1>Welcome back</h1>
+      <p className="auth-subtitle">Sign in to your workspace.</p>
+      <GoogleButton loading={loading} onClick={handleGoogleSignIn} />
+      <div className="auth-divider">
+        <span>or</span>
+      </div>
+      <form onSubmit={handleEmailSignIn} className="auth-form">
+        <div className="auth-field">
+          <label htmlFor="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            placeholder="you@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </div>
+        <div className="auth-field">
+          <div className="auth-label-row">
+            <label htmlFor="password">Password</label>
+            <Link href="/forgot-password">Forgot password?</Link>
+          </div>
+          <PasswordInput
+            id="password"
+            autoComplete="current-password"
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+        <FormError error={error} />
+        <button type="submit" className="auth-primary" disabled={loading}>
+          {loading ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+      <p className="auth-secondary">
+        <Link href="/otp-verification">Email me a one-time code instead</Link>
+      </p>
+      <p className="auth-secondary">
+        New to Triax?{" "}
+        <Link className="auth-inline" href="/sign-up">
+          Create an account
+        </Link>
+      </p>
+      <AuthLegal />
+    </div>
+  );
 }

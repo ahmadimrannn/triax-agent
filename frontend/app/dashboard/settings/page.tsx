@@ -2,7 +2,13 @@
 
 import { PageHeader } from "@/components/dashboard/page-header";
 import { CopyButton } from "@/components/dashboard/primitives";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/lib/api/queries";
 
@@ -21,7 +27,9 @@ export default function SettingsPage() {
           <CardTitle className="flex items-center gap-2 text-base">
             Workspace
           </CardTitle>
-          <CardDescription>Tenant identity used to isolate documents, tickets, and evals.</CardDescription>
+          <CardDescription>
+            Tenant identity used to isolate documents, tickets, and evals.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           {me.isPending ? (
@@ -30,7 +38,9 @@ export default function SettingsPage() {
             <>
               <div className="flex items-center justify-between border-b pb-3">
                 <span className="text-muted-foreground">Workspace name</span>
-                <span className="font-medium">{me.data?.tenant_name || "-"}</span>
+                <span className="font-medium">
+                  {me.data?.tenant_name || "-"}
+                </span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-muted-foreground">Tenant ID</span>
@@ -38,7 +48,12 @@ export default function SettingsPage() {
                   <code className="rounded bg-muted px-2 py-1 font-mono text-xs">
                     {me.data?.tenant_id || "-"}
                   </code>
-                  {me.data?.tenant_id && <CopyButton value={me.data.tenant_id} label="Copy workspace ID" />}
+                  {me.data?.tenant_id && (
+                    <CopyButton
+                      value={me.data.tenant_id}
+                      label="Copy workspace ID"
+                    />
+                  )}
                 </div>
               </div>
             </>

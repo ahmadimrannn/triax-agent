@@ -29,13 +29,23 @@ export default function TeamSettingsPage() {
         title="Team"
         description="Admins with access to this workspace."
         actions={
-          <Button variant="outline" size="sm" render={<Link href="/dashboard/settings" />} className="gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href="/dashboard/settings" />}
+            className="gap-1.5"
+          >
             Settings
           </Button>
         }
       />
 
-      {team.isError && <ErrorState message={team.error.message} onRetry={() => team.refetch()} />}
+      {team.isError && (
+        <ErrorState
+          message={team.error.message}
+          onRetry={() => team.refetch()}
+        />
+      )}
 
       {team.isPending ? (
         <Skeleton className="h-56 rounded-xl" />
@@ -61,14 +71,19 @@ export default function TeamSettingsPage() {
               <TableBody>
                 {team.data.members.map((m) => (
                   <TableRow key={m.id}>
-                    <TableCell data-label="Name" className="font-medium">{m.name}</TableCell>
+                    <TableCell data-label="Name" className="font-medium">
+                      {m.name}
+                    </TableCell>
                     <TableCell data-label="Email">{m.email}</TableCell>
                     <TableCell data-label="Role">
                       <Badge variant="secondary" className="capitalize">
                         {m.role}
                       </Badge>
                     </TableCell>
-                    <TableCell data-label="Added" className="text-xs text-muted-foreground">
+                    <TableCell
+                      data-label="Added"
+                      className="text-xs text-muted-foreground"
+                    >
                       {formatDateTime(m.created_at)}
                     </TableCell>
                   </TableRow>

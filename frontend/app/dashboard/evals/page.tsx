@@ -2,7 +2,14 @@
 
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { CheckCircle2 } from "lucide-react";
 import { DataTable } from "@/components/dashboard/data-table";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -34,43 +41,75 @@ export default function EvalsPage() {
         accessorKey: "trigger_type",
         header: "Trigger",
         cell: ({ row }) => (
-          <button type="button" className="capitalize hover:underline" onClick={() => setSelectedRun(row.original)}>{row.original.trigger_type.replace(/_/g, " ")}</button>
+          <button
+            type="button"
+            className="capitalize hover:underline"
+            onClick={() => setSelectedRun(row.original)}
+          >
+            {row.original.trigger_type.replace(/_/g, " ")}
+          </button>
         ),
       },
       {
         accessorKey: "passed",
         header: "Result",
-        cell: ({ row }) => <TicketStatusBadge status={row.original.passed ? "Passed" : "Failed"} />,
+        cell: ({ row }) => (
+          <TicketStatusBadge
+            status={row.original.passed ? "Passed" : "Failed"}
+          />
+        ),
       },
       {
         accessorKey: "candidate_correct",
         header: "Correct",
-        cell: ({ row }) => <span className="tabular-nums">{row.original.candidate_correct}</span>,
+        cell: ({ row }) => (
+          <span className="tabular-nums">{row.original.candidate_correct}</span>
+        ),
       },
       {
         accessorKey: "candidate_partial",
         header: "Partial",
-        cell: ({ row }) => <span className="tabular-nums">{row.original.candidate_partial}</span>,
+        cell: ({ row }) => (
+          <span className="tabular-nums">{row.original.candidate_partial}</span>
+        ),
       },
       {
         accessorKey: "candidate_wrong",
         header: "Wrong",
-        cell: ({ row }) => <span className="tabular-nums">{row.original.candidate_wrong}</span>,
+        cell: ({ row }) => (
+          <span className="tabular-nums">{row.original.candidate_wrong}</span>
+        ),
       },
       {
         accessorKey: "created_at",
         header: "Run at",
         cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">{formatDateTime(row.original.created_at)}</span>
+          <span className="text-xs text-muted-foreground">
+            {formatDateTime(row.original.created_at)}
+          </span>
         ),
       },
     ],
-    []
+    [],
   );
 
-  const runs = [...(evals.data?.eval_runs ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  const trend = [...runs].reverse().map(run => { const total = run.candidate_correct + run.candidate_partial + run.candidate_wrong; return { date: new Date(run.created_at).toLocaleDateString(), correct: run.candidate_correct, total, score: total ? run.candidate_correct / total * 100 : null }; });
-  const score = (run: EvalRun | undefined) => run ? `${run.candidate_correct} of ${run.candidate_correct + run.candidate_partial + run.candidate_wrong}` : "Not available";
+  const runs = [...(evals.data?.eval_runs ?? [])].sort(
+    (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+  );
+  const trend = [...runs].reverse().map((run) => {
+    const total =
+      run.candidate_correct + run.candidate_partial + run.candidate_wrong;
+    return {
+      date: new Date(run.created_at).toLocaleDateString(),
+      correct: run.candidate_correct,
+      total,
+      score: total ? (run.candidate_correct / total) * 100 : null,
+    };
+  });
+  const score = (run: EvalRun | undefined) =>
+    run
+      ? `${run.candidate_correct} of ${run.candidate_correct + run.candidate_partial + run.candidate_wrong}`
+      : "Not available";
   return (
     <div className="space-y-6">
       <PageHeader
@@ -78,9 +117,78 @@ export default function EvalsPage() {
         description="Automated quality checks triggered before threshold or knowledge base changes take effect."
       />
 
-      {evals.isError && <ErrorState message={evals.error.message} onRetry={() => evals.refetch()} />}
-      {runs.length > 0 && <StatStrip><StatCell label="Latest score" value={score(runs[0])} detail="Correct results" /><StatCell label="Previous score" value={score(runs[1])} detail="Correct results" /><StatCell label="Dataset size" value={runs[0].candidate_correct + runs[0].candidate_partial + runs[0].candidate_wrong} /><StatCell label="Latest result" value={runs[0].passed ? "Passed" : "Blocked"} /></StatStrip>}
-      {trend.length > 1 && <section className="dashboard-panel"><div className="dashboard-panel-heading"><h2>Score trend</h2></div><p className="mb-4 text-sm text-muted-foreground">Correct results as a share of each run. Exact counts are in the run history below.</p><div className="h-64" role="img" aria-label={`Score trend for ${trend.length} evaluation runs. The run history below contains the counts.`}><ResponsiveContainer width="100%" height="100%"><LineChart data={trend}><XAxis dataKey="date" fontSize={12} /><YAxis domain={[0, 100]} fontSize={12} /><Tooltip formatter={(value) => typeof value === "number" ? `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : "Not available"} /><Line dataKey="score" name="Correct" stroke="var(--foreground)" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={!reducedMotion} animationDuration={500} /></LineChart></ResponsiveContainer></div></section>}
+      {evals.isError && (
+        <ErrorState
+          message={evals.error.message}
+          onRetry={() => evals.refetch()}
+        />
+      )}
+      {runs.length > 0 && (
+        <StatStrip>
+          <StatCell
+            label="Latest score"
+            value={score(runs[0])}
+            detail="Correct results"
+          />
+          <StatCell
+            label="Previous score"
+            value={score(runs[1])}
+            detail="Correct results"
+          />
+          <StatCell
+            label="Dataset size"
+            value={
+              runs[0].candidate_correct +
+              runs[0].candidate_partial +
+              runs[0].candidate_wrong
+            }
+          />
+          <StatCell
+            label="Latest result"
+            value={runs[0].passed ? "Passed" : "Blocked"}
+          />
+        </StatStrip>
+      )}
+      {trend.length > 1 && (
+        <section className="dashboard-panel">
+          <div className="dashboard-panel-heading">
+            <h2>Score trend</h2>
+          </div>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Correct results as a share of each run. Exact counts are in the run
+            history below.
+          </p>
+          <div
+            className="h-64"
+            role="img"
+            aria-label={`Score trend for ${trend.length} evaluation runs. The run history below contains the counts.`}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={trend}>
+                <XAxis dataKey="date" fontSize={12} />
+                <YAxis domain={[0, 100]} fontSize={12} />
+                <Tooltip
+                  formatter={(value) =>
+                    typeof value === "number"
+                      ? `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`
+                      : "Not available"
+                  }
+                />
+                <Line
+                  dataKey="score"
+                  name="Correct"
+                  stroke="var(--foreground)"
+                  strokeWidth={2}
+                  dot={false}
+                  connectNulls={false}
+                  isAnimationActive={!reducedMotion}
+                  animationDuration={500}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
 
       {evals.isPending ? (
         <Skeleton className="h-72 rounded-xl" />
@@ -99,7 +207,10 @@ export default function EvalsPage() {
         />
       )}
 
-      <Sheet open={Boolean(selectedRun)} onOpenChange={(o) => !o && setSelectedRun(null)}>
+      <Sheet
+        open={Boolean(selectedRun)}
+        onOpenChange={(o) => !o && setSelectedRun(null)}
+      >
         <SheetContent>
           <SheetHeader>
             <SheetTitle>Eval run details</SheetTitle>

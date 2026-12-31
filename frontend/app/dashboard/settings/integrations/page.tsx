@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, MessageSquare, RefreshCw, Send, Unplug, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  MessageSquare,
+  RefreshCw,
+  Send,
+  Unplug,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/dashboard/error-state";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -20,7 +27,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,7 +69,9 @@ export default function IntegrationsSettingsPage() {
   const testMutation = useSlackTestReviewChannel();
 
   const [notice, setNotice] = useState<LoadNotice | null>(null);
-  const [reviewChannelEdit, setReviewChannelEdit] = useState<string | null>(null);
+  const [reviewChannelEdit, setReviewChannelEdit] = useState<string | null>(
+    null,
+  );
   const [approversEdit, setApproversEdit] = useState<string | null>(null);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
 
@@ -64,7 +79,7 @@ export default function IntegrationsSettingsPage() {
   const cardState = getSlackCardState(status);
   const connected = cardState === "connected";
   const savedReviewChannel = (status?.review_channel_id ?? "").trim();
-  const reviewChannel = reviewChannelEdit ?? (status?.review_channel_id ?? "");
+  const reviewChannel = reviewChannelEdit ?? status?.review_channel_id ?? "";
   const approversInput =
     approversEdit ?? (status?.approver_slack_user_ids ?? []).join(", ");
 
@@ -80,7 +95,11 @@ export default function IntegrationsSettingsPage() {
       const url = new URL(window.location.href);
       url.searchParams.delete("slack");
       url.searchParams.delete("slack_error");
-      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+      window.history.replaceState(
+        {},
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
     }
   }, []);
 
@@ -108,7 +127,9 @@ export default function IntegrationsSettingsPage() {
   function handleSaveSettings() {
     const channel = reviewChannel.trim();
     if (channel && !isValidReviewChannelId(channel)) {
-      toast.error("Review channel id must start with C or G and use uppercase letters and digits.");
+      toast.error(
+        "Review channel id must start with C or G and use uppercase letters and digits.",
+      );
       return;
     }
     const approvers = parseApproverIds(approversInput);
@@ -118,7 +139,10 @@ export default function IntegrationsSettingsPage() {
       return;
     }
     settingsMutation.mutate(
-      { review_channel_id: channel || null, approver_slack_user_ids: approvers },
+      {
+        review_channel_id: channel || null,
+        approver_slack_user_ids: approvers,
+      },
       {
         onSuccess: (data) => {
           setReviewChannelEdit(data.review_channel_id ?? "");
@@ -157,7 +181,12 @@ export default function IntegrationsSettingsPage() {
         title="Integrations"
         description="Connect external channels so Triax can receive tickets and send approved replies."
         actions={
-          <Button variant="outline" size="sm" render={<Link href="/dashboard/settings" />} className="gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href="/dashboard/settings" />}
+            className="gap-1.5"
+          >
             Settings
           </Button>
         }
@@ -177,13 +206,20 @@ export default function IntegrationsSettingsPage() {
           ) : (
             <XCircle aria-hidden="true" />
           )}
-          <AlertTitle>{notice.kind === "success" ? "Slack connected" : "Slack connection failed"}</AlertTitle>
+          <AlertTitle>
+            {notice.kind === "success"
+              ? "Slack connected"
+              : "Slack connection failed"}
+          </AlertTitle>
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
 
       {statusQuery.isError && (
-        <ErrorState message={statusQuery.error.message} onRetry={() => statusQuery.refetch()} />
+        <ErrorState
+          message={statusQuery.error.message}
+          onRetry={() => statusQuery.refetch()}
+        />
       )}
 
       {shouldShowReconnectBanner(status) && (
@@ -195,7 +231,12 @@ export default function IntegrationsSettingsPage() {
               ? "Slack rejected the stored token. Reconnect the workspace to resume Slack events and review messages."
               : "This Slack workspace is disconnected. Reconnect it to receive messages again."}
             <div className="pt-2">
-              <Button size="sm" onClick={handleConnect} disabled={connectMutation.isPending} className="gap-1.5">
+              <Button
+                size="sm"
+                onClick={handleConnect}
+                disabled={connectMutation.isPending}
+                className="gap-1.5"
+              >
                 <RefreshCw className="size-3.5" aria-hidden="true" />
                 Connect Slack
               </Button>
@@ -224,12 +265,19 @@ export default function IntegrationsSettingsPage() {
         <CardHeader className="flex flex-row items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex size-9 items-center justify-center rounded-lg border bg-muted/50">
-              <MessageSquare className="size-4 text-primary" aria-hidden="true" />
+              <MessageSquare
+                className="size-4 text-primary"
+                aria-hidden="true"
+              />
             </div>
             <div>
-              <CardTitle className="flex items-center gap-2 text-base"><PlatformMark provider="slack" size={20} />Slack</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <PlatformMark provider="slack" size={20} />
+                Slack
+              </CardTitle>
               <CardDescription className="text-xs">
-                Receive channel messages, hold drafts for review, and post approved replies in the same thread.
+                Receive channel messages, hold drafts for review, and post
+                approved replies in the same thread.
               </CardDescription>
             </div>
           </div>
@@ -259,8 +307,9 @@ export default function IntegrationsSettingsPage() {
           ) : !connected ? (
             <div className="space-y-3">
               <p className="text-muted-foreground">
-                Connect a Slack workspace to let Triax create tickets from channel messages and send approved
-                replies in the original thread.
+                Connect a Slack workspace to let Triax create tickets from
+                channel messages and send approved replies in the original
+                thread.
               </p>
               <Button
                 size="sm"
@@ -274,10 +323,23 @@ export default function IntegrationsSettingsPage() {
             </div>
           ) : (
             <>
-              {status?.email_scope_reconnect_required && <div className="rounded-md border p-3">
-                <p>This workspace needs to reconnect to grant access to user email addresses for customer matching.</p>
-                <Button className="mt-2" variant="outline" size="sm" onClick={handleConnect} disabled={connectMutation.isPending}>Reconnect Slack</Button>
-              </div>}
+              {status?.email_scope_reconnect_required && (
+                <div className="rounded-md border p-3">
+                  <p>
+                    This workspace needs to reconnect to grant access to user
+                    email addresses for customer matching.
+                  </p>
+                  <Button
+                    className="mt-2"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleConnect}
+                    disabled={connectMutation.isPending}
+                  >
+                    Reconnect Slack
+                  </Button>
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-3 border-b pb-4 md:grid-cols-2">
                 <div>
                   <p className="text-xs text-muted-foreground">Workspace</p>
@@ -285,18 +347,24 @@ export default function IntegrationsSettingsPage() {
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Connected</p>
-                  <p className="font-medium">{formatDateTime(status?.connected_at)}</p>
+                  <p className="font-medium">
+                    {formatDateTime(status?.connected_at)}
+                  </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4">
                 <Field>
-                  <FieldLabel htmlFor="slack-review-channel">Review channel id</FieldLabel>
+                  <FieldLabel htmlFor="slack-review-channel">
+                    Review channel id
+                  </FieldLabel>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Input
                       id="slack-review-channel"
                       value={reviewChannel}
-                      onChange={(event) => setReviewChannelEdit(event.target.value)}
+                      onChange={(event) =>
+                        setReviewChannelEdit(event.target.value)
+                      }
                       placeholder="C0123456789"
                       className="font-mono"
                     />
@@ -312,12 +380,15 @@ export default function IntegrationsSettingsPage() {
                     </Button>
                   </div>
                   <FieldDescription>
-                    Private review channel id where held drafts and Approve/Reject buttons are posted.
+                    Private review channel id where held drafts and
+                    Approve/Reject buttons are posted.
                   </FieldDescription>
                 </Field>
 
                 <Field>
-                  <FieldLabel htmlFor="slack-approvers">Approver Slack user ids</FieldLabel>
+                  <FieldLabel htmlFor="slack-approvers">
+                    Approver Slack user ids
+                  </FieldLabel>
                   <Textarea
                     id="slack-approvers"
                     rows={2}
@@ -327,8 +398,9 @@ export default function IntegrationsSettingsPage() {
                     className="font-mono"
                   />
                   <FieldDescription>
-                    Slack member ids, separated by commas or spaces. In Slack open a member&apos;s profile, choose
-                    More, then Copy member ID. The installer is added automatically.
+                    Slack member ids, separated by commas or spaces. In Slack
+                    open a member&apos;s profile, choose More, then Copy member
+                    ID. The installer is added automatically.
                   </FieldDescription>
                 </Field>
 
@@ -362,8 +434,9 @@ export default function IntegrationsSettingsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect Slack?</AlertDialogTitle>
             <AlertDialogDescription>
-              Triax will revoke the stored bot token and stop receiving messages from this workspace. You can
-              reconnect later without losing your review settings.
+              Triax will revoke the stored bot token and stop receiving messages
+              from this workspace. You can reconnect later without losing your
+              review settings.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -8,7 +8,13 @@ import { UrgencyBadge } from "@/components/dashboard/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useSubmitTicket } from "@/lib/api/queries";
 import type { PlaygroundSubmitResponse } from "@/lib/api/types";
@@ -20,7 +26,11 @@ const SAMPLES = [
   "Someone leaked our production API key on GitHub. How do we rotate it?",
 ];
 
-export default function PlaygroundPage({ embedded = false }: { embedded?: boolean }) {
+export default function PlaygroundPage({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const [text, setText] = useState("");
   const [result, setResult] = useState<PlaygroundSubmitResponse | null>(null);
   const submitMutation = useSubmitTicket();
@@ -33,23 +43,25 @@ export default function PlaygroundPage({ embedded = false }: { embedded?: boolea
       setResult(res);
       toast.success(`Processed (${res.gate_decision?.route ?? "done"})`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Pipeline execution failed.");
+      toast.error(
+        err instanceof Error ? err.message : "Pipeline execution failed.",
+      );
     }
   }
 
   return (
     <div className="space-y-6">
-      {!embedded && <PageHeader
-        title="Playground"
-        description="Run a sample customer ticket through triage, retrieval, drafting, and the confidence gate."
-      />}
+      {!embedded && (
+        <PageHeader
+          title="Playground"
+          description="Run a sample customer ticket through triage, retrieval, drafting, and the confidence gate."
+        />
+      )}
 
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Test ticket input</CardTitle>
-          <CardDescription>
-            Held tickets appear in Review.
-          </CardDescription>
+          <CardDescription>Held tickets appear in Review.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-2">
@@ -75,7 +87,11 @@ export default function PlaygroundPage({ embedded = false }: { embedded?: boolea
               rows={4}
               aria-label="Customer support message"
             />
-            <Button type="submit" disabled={submitMutation.isPending || !text.trim()} className="gap-2">
+            <Button
+              type="submit"
+              disabled={submitMutation.isPending || !text.trim()}
+              className="gap-2"
+            >
               {submitMutation.isPending ? "Running..." : "Run"}
             </Button>
           </form>
@@ -95,7 +111,9 @@ export default function PlaygroundPage({ embedded = false }: { embedded?: boolea
               <AlertTitle>
                 Gate route:{" "}
                 <span className="font-medium">
-                  {result.gate_decision?.route === "auto_send" ? "Auto-send" : "Human review"}
+                  {result.gate_decision?.route === "auto_send"
+                    ? "Auto-send"
+                    : "Human review"}
                 </span>
               </AlertTitle>
               <AlertDescription className="mt-1 space-y-2">
@@ -106,7 +124,9 @@ export default function PlaygroundPage({ embedded = false }: { embedded?: boolea
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-xs">All policy and citation checks passed.</p>
+                  <p className="text-xs">
+                    All policy and citation checks passed.
+                  </p>
                 )}
                 {result.gate_decision?.route === "human_review" && (
                   <Button
@@ -128,7 +148,10 @@ export default function PlaygroundPage({ embedded = false }: { embedded?: boolea
                 </h3>
                 <div className="space-y-2">
                   {result.issues.map((iss, idx) => (
-                    <div key={idx} className="flex items-center gap-2 rounded-lg border p-3 text-sm">
+                    <div
+                      key={idx}
+                      className="flex items-center gap-2 rounded-lg border p-3 text-sm"
+                    >
                       <Badge variant="outline" className="capitalize">
                         {iss.category}
                       </Badge>

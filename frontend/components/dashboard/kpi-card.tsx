@@ -24,7 +24,9 @@ export function KpiCard({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-xs font-medium text-muted-foreground">{label}</CardTitle>
+        <CardTitle className="text-xs font-medium text-muted-foreground">
+          {label}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -35,12 +37,20 @@ export function KpiCard({
         ) : (
           <>
             <div className="text-4xl font-normal tracking-tight text-foreground tabular-nums">
-              {numeric && typeof value === "number" ? <NumberTicker value={value} /> : value}
+              {numeric && typeof value === "number" ? (
+                <NumberTicker value={value} />
+              ) : (
+                value
+              )}
               {suffix && (
-                <span className="ml-1.5 text-xs font-normal text-muted-foreground">{suffix}</span>
+                <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                  {suffix}
+                </span>
               )}
             </div>
-            {helper && <p className="mt-1 text-xs text-muted-foreground">{helper}</p>}
+            {helper && (
+              <p className="mt-1 text-xs text-muted-foreground">{helper}</p>
+            )}
           </>
         )}
       </CardContent>
