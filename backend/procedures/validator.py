@@ -109,7 +109,7 @@ def validate_procedure(
         report.errors.append(f"Unreachable step: {step_id}")
     if description:
         described = set(re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])", description))
-        for number in sorted(described - _numbers(definition)):
+        for number in sorted(described - _numbers(definition.get("steps", []))):
             report.warnings.append(f"Number {number} appears in the description but not the steps")
         for number in sorted(condition_numbers - described):
             report.warnings.append(f"Number {number} appears in a condition but not the description")

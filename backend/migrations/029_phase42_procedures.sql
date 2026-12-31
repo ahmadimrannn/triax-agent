@@ -95,6 +95,7 @@ CREATE TABLE procedure_runs (
 );
 
 CREATE INDEX procedure_runs_resume_idx ON procedure_runs (tenant_id, thread_id, status);
+CREATE UNIQUE INDEX procedure_runs_delivery_issue_idx ON procedure_runs (tenant_id, ticket_id, thread_id, issue_id);
 
 CREATE TABLE procedure_run_steps (
     tenant_id UUID NOT NULL,

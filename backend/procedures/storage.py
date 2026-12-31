@@ -10,9 +10,42 @@ from procedures.models import Procedure
 from tools import db_pool
 
 
+async def create_run(tenant_id: Any, ticket_id: Any, issue_id: str, thread_id: str,
+                     version_id: Any) -> dict:
+    """Pin a single published version to a ticket issue for one graph thread."""
+    if not issue_id or not thread_id:
+        raise ProcedureError("Issue and thread are required")
+    async with db_pool.get_db_connection() as conn:
+        async with conn.transaction():
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """INSERT INTO procedure_runs
+                           (tenant_id, ticket_id, issue_id, procedure_version_id, status, current_step_id, thread_id)
+                       SELECT %s, t.id, %s, v.id, 'running', v.definition_json->>'start_step_id', %s
+                       FROM tickets t JOIN procedure_versions v ON v.tenant_id = t.tenant_id
+                       WHERE t.tenant_id = %s AND t.id = %s AND v.id = %s
+                         AND v.status = 'published' AND coalesce(v.definition_json->>'start_step_id', '') <> ''
+                       ON CONFLICT (tenant_id, ticket_id, thread_id, issue_id) DO NOTHING
+                       RETURNING id, procedure_version_id, status""",
+                    (tenant_id, issue_id, thread_id, tenant_id, ticket_id, version_id),
+                )
+                row = await cur.fetchone()
+                if row:
+                    return row
+                await cur.execute(
+                    """SELECT id, procedure_version_id, status FROM procedure_runs
+                       WHERE tenant_id = %s AND ticket_id = %s AND thread_id = %s AND issue_id = %s""",
+                    (tenant_id, ticket_id, thread_id, issue_id),
+                )
+                row = await cur.fetchone()
+                if not row:
+                    raise ProcedureError("Published procedure or ticket not found")
+                return row
+
+
 async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                       answer_kind: str | None = None, answer_value: Any = None,
-                      action_result: str | None = None, is_test_run: bool = False,
+                      is_test_run: bool = False,
                       customer_wait_days: int = 3) -> dict:
     """Lock one run, advance once and save its trace in the same transaction.
 
@@ -63,13 +96,15 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                              status, reason, is_test_run),
                         )
                     return {"status": status, "reason": reason}
+                if row["status"] == "waiting_approval":
+                    raise ProcedureError("Action outcome requires the verified action store")
                 procedure = Procedure.model_validate(row["definition_json"])
                 state = RunState(version_id=str(row["procedure_version_id"]),
                                  current_step_id=row["current_step_id"],
                                  variables=row["vars_json"], attempts=row["attempts_json"],
                                  status=row["status"], executed_steps=row["step_count"])
                 result = await execute_step(procedure, state, read=read, answer_kind=answer_kind,
-                                            answer_value=answer_value, action_result=action_result)
+                                            answer_value=answer_value)
                 trace = result.trace
                 deadline = None
                 if result.state.status == "waiting_customer":
