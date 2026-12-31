@@ -611,7 +611,29 @@ async def finish_turn_send(state, reply_text, provider_message_id, *, confirmed_
         clarification_field = state.get("clarification_field") if state.get("human_review_reason") else None
         waiting = bool(provider_message_id and clarification_field)
         delivered_status = state.get("final_ticket_status") or "resolved"
+        if waiting and str(clarification_field).startswith("procedure:"):
+            try:
+                _, run_part, customer_part = clarification_field.split(":")
+                run_id, customer_id = UUID(run_part), UUID(customer_part)
+                days = state.get("procedure_wait_days", (state.get("tenant_config") or {}).get("procedure_wait_days", 3))
+                if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 365:
+                    raise ValueError("Invalid procedure wait duration")
+                await cur.execute(
+                    """UPDATE procedure_runs r SET deadline_at = now() + (%s * interval '1 day'),
+                              updated_at = now() FROM tickets t
+                       WHERE r.tenant_id = %s AND r.id = %s AND r.ticket_id = %s
+                         AND r.thread_id = %s AND r.status = 'waiting_customer' AND NOT r.question_queued
+                         AND t.tenant_id = r.tenant_id AND t.id = r.ticket_id AND t.customer_id = %s
+                       RETURNING r.id""",
+                    (days, tenant_id, run_id, ticket_id, state.get("thread_id"), customer_id),
+                )
+                if not await cur.fetchone():
+                    waiting, delivered_status = False, "needs_human_reply"
+            except (TypeError, ValueError):
+                waiting, delivered_status = False, "needs_human_reply"
         turn_status = "waiting_on_customer" if waiting else "resolved" if provider_message_id else "uncertain"
+        if provider_message_id and not waiting and delivered_status == "needs_human_reply":
+            turn_status = "needs_human_reply"
         if provider_message_id:
             await cur.execute(
                 """INSERT INTO conversation_messages (

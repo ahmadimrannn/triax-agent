@@ -15,7 +15,8 @@ def _key() -> bytes:
 
 def issue(state: dict, order_id: str, tracking_number: str) -> str:
     payload = {"tenant": str(state["tenant_id"]), "ticket": str(state["ticket_id"]),
-               "thread": str(state["thread_id"]), "customer": str(state["customer_id"]),
+               "thread": str(state.get("procedure_origin_thread_id") or state["thread_id"]),
+               "customer": str(state["customer_id"]),
                "order": order_id, "tracking": tracking_number, "expires": int(time.time()) + 86400}
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     token = base64.urlsafe_b64encode(raw).decode().rstrip("=")
@@ -34,7 +35,7 @@ def verify(state: dict, token: str) -> dict:
         payload = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
         if (not isinstance(payload, dict) or payload.get("tenant") != str(state["tenant_id"])
                 or payload.get("ticket") != str(state["ticket_id"])
-                or payload.get("thread") != str(state["thread_id"])
+                or payload.get("thread") != str(state.get("procedure_origin_thread_id") or state["thread_id"])
                 or payload.get("customer") != str(state["customer_id"])
                 or type(payload.get("expires")) is not int or payload["expires"] <= int(time.time())
                 or not isinstance(payload.get("order"), str) or not payload["order"]

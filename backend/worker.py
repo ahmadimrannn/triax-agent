@@ -303,6 +303,7 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
     last_gmail_poll = 0.0
     last_safety_prune = 0.0
     last_connector_check = 0.0
+    last_procedure_expiry = 0.0
 
     socket_task = None
     try:
@@ -320,6 +321,17 @@ async def run_worker(poll_interval: float = 2.0, gmail_interval: float = 30.0) -
     try:
         while True:
             now = asyncio.get_running_loop().time()
+            if now - last_procedure_expiry >= 60:
+                last_procedure_expiry = now
+                try:
+                    from procedures.storage import expire_customer_waits
+                    from psycopg.errors import UndefinedColumn, UndefinedTable
+                    try:
+                        await expire_customer_waits()
+                    except (UndefinedTable, UndefinedColumn):
+                        pass  # Procedure migrations have not been installed yet.
+                except Exception:
+                    logger.exception("Procedure wait expiry failed")
             if now - last_safety_prune >= 3600:
                 last_safety_prune = now
                 try:

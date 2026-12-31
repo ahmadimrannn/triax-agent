@@ -915,6 +915,7 @@ async def draft_agent_node(state: AgentState):
     ticket_id = state.get("ticket_id")
     retrieved_results = state.get("retrieved_results") or {}
     issues = state.get("issues") or []
+    procedure_results = state.get("procedure_results") or {}
 
     if state.get("identity_level") != "verified":
         # Use a fixed tenant reply without customer data.
@@ -1004,7 +1005,7 @@ async def draft_agent_node(state: AgentState):
                         clarification_citations = cited
             except Exception:
                 logger.warning("Could not prepare partial order facts; keeping the review hold")
-    if short_reply and len(issues) == 1:
+    if short_reply and len(issues) == 1 and not procedure_results:
         issue = issues[0]
         result = await _store_draft_result(tenant_id=tenant_id, ticket_id=ticket_id, issue_id="0",
             category=issue["category"], urgency=issue["urgency"], draft_text=short_reply,
@@ -1016,7 +1017,7 @@ async def draft_agent_node(state: AgentState):
         return {"draft_results": [result]}
 
     commerce = state.get("commerce") or {}
-    if len(issues) == 1 and issues[0].get("intent", "real_issue") == "real_issue" and commerce.get("recipient_verified") and not state.get("connector_holds"):
+    if not procedure_results and len(issues) == 1 and issues[0].get("intent", "real_issue") == "real_issue" and commerce.get("recipient_verified") and not state.get("connector_holds"):
         from connectors.commerce_rules import render_order_facts
         from connectors.orders import Order
         try:
@@ -1055,6 +1056,19 @@ async def draft_agent_node(state: AgentState):
         issue_summary = issue["summary"]
         # Default intent for old callers.
         intent = str(issue.get("intent") or "real_issue")
+        procedure_result = procedure_results.get(issue_id)
+        if procedure_result:
+            text = str(procedure_result.get("text") or "A team member will review your request and follow up.")
+            result = await _store_draft_result(
+                tenant_id=tenant_id, ticket_id=ticket_id, issue_id=issue_id, category=category, urgency=urgency,
+                draft_text=text, grounding_status="insufficient_evidence", citations=[], uncovered_aspects=[],
+                retrieved_chunk_ids=[], retrieved_distances={},
+                reviewer_note={"reason_code": "procedure_" + str(procedure_result.get("status") or "review"),
+                               "suggested_action": "Review the procedure trace and reply."},
+                intent=intent, **_proposal_scope(state),
+            )
+            draft_results.append(result)
+            continue
         language = state.get("language")
         allowed = (state.get("tenant_config") or {}).get("enabled_languages", ["en"])
         if state.get("language_unsure") or language not in {"en", "es", "hi", "ur", "roman_ur"} or language not in allowed:
@@ -1135,7 +1149,12 @@ async def draft_agent_node(state: AgentState):
         draft_results.append(result)
 
     update = {"draft_results": draft_results}
+    waiting = [r for r in procedure_results.values() if r.get("status") == "waiting_customer" and r.get("run_id")]
+    if len(waiting) == 1 and state.get("turn_id") and state.get("customer_id"):
+        update["clarification_field"] = f"procedure:{waiting[0]['run_id']}:{state['customer_id']}"
+        update["procedure_question"] = waiting[0].get("question_text") or ""
     eligible = [draft for draft in draft_results if not draft.get("skipped")]
-    if state.get("turn_id") and len(eligible) == 1 and eligible[0].get("intent") == "unclear":
+    if (not waiting and state.get("turn_id") and len(eligible) == 1
+            and eligible[0].get("intent") == "unclear" and eligible[0].get("required_field")):
         update["clarification_field"] = eligible[0]["required_field"]
     return update

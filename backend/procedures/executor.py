@@ -171,7 +171,11 @@ async def execute_step(
                     if answer_kind == "unclear":
                         unclear_count += 1
                         new.attempts[unclear_key] = unclear_count
-                    if attempts >= step.max_attempts or unclear_count >= 2:
+                    if unclear_count >= 2:
+                        new.status, outcome = "handed_off", "unclear_reply_handoff"
+                        output = {"reason_code": "unclear_customer_reply",
+                                  "note": "The customer response remained unclear after a re-ask."}
+                    elif attempts >= step.max_attempts:
                         new.current_step_id, new.status, outcome = step.on_fail, "running", "attempts_exhausted"
                     else:
                         outcome = "reask"

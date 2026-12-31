@@ -46,6 +46,11 @@ async def auto_send_node(state: AgentState):
     else:
         return {"outbound_blocked": "unassembled_reply", "outbound_sent": False}
 
+    if str(state.get("clarification_field") or "").startswith("procedure:"):
+        question = state.get("procedure_question") or ""
+        if not question or question not in reply_text:
+            return {"outbound_blocked": "procedure_question_changed", "outbound_sent": False}
+
     disclosure_reasons = unsafe_reply_reasons(reply_text, state.get("sender"))
     if disclosure_reasons:
         if ticket_id and tenant_id and db_pool.pool is not None:
@@ -106,6 +111,7 @@ async def auto_send_node(state: AgentState):
                     "source": source,
                     "source_integration_id": str(source_integration_id) if source_integration_id else None,
                     "thread_ref": ticket.thread_ref,
+                    "thread_id": state.get("thread_id"),
                     "external_id": ticket.external_id,
                     "sender": ticket.sender,
                     "source_meta": {"channel_id": source_meta.get("channel_id")},
@@ -115,6 +121,7 @@ async def auto_send_node(state: AgentState):
                     },
                     "mailbox_account": ticket.safety_context.get("account"),
                     "clarification_field": state.get("clarification_field"),
+                    "procedure_wait_days": (state.get("tenant_config") or {}).get("procedure_wait_days", 3),
                     "human_review_reason": state.get("human_review_reason"),
                     "commerce": commerce,
                     "final_ticket_status": state.get("final_ticket_status"),
