@@ -28,6 +28,12 @@ async def read_catalog(tenant_id: Any) -> dict[str, set[str]]:
     )
     if len(shopify) == 1:
         catalog["shopify"] = {"orders", "order"}
+    ship24 = await db_pool.fetch_all(
+        "SELECT id FROM connector_configs WHERE tenant_id = %s AND enabled AND kind = 'ship24'",
+        (tenant_id,),
+    )
+    if len(ship24) == 1:
+        catalog["ship24"] = {"tracking"}
     for row in rows:
         try:
             operations = expand_operations(row["kind"], row["config"])
@@ -79,12 +85,15 @@ async def verified_identity(state: dict, *, allow_gmail: bool = False) -> dict[s
 async def read_operation(state: dict, connector_name: str, operation: str,
                          inputs: dict[str, Any]) -> dict | None:
     """Execute exactly one configured read operation for the verified customer."""
-    provider_identity = connector_name == "shopify" and operation in {"orders", "order"}
+    provider_identity = ((connector_name == "shopify" and operation in {"orders", "order"})
+                         or (connector_name == "ship24" and operation == "tracking"))
     identity = await verified_identity(state, allow_gmail=provider_identity or connector_name == "identity")
     if connector_name == "identity" and operation == "verify":
         return {"verified": True, "email": identity.get("email")}
     if connector_name == "shopify" and operation in {"orders", "order"}:
         return await _shopify_order_read(state, identity, operation, inputs)
+    if connector_name == "ship24" and operation == "tracking":
+        return await _tracking_read(state, identity, inputs)
     tenant_id = state["tenant_id"]
     row = await db_pool.fetch_one(
         """SELECT c.id, c.kind, c.config, c.encrypted_secret, c.allowed_fields, k.encrypted_key
@@ -196,14 +205,49 @@ async def _shopify_order_read(state: dict, identity: dict[str, str], operation: 
                 if has_more:
                     raise ProcedureReadError("Order history is incomplete")
                 return None
+        from procedures.tracking_capability import issue
         output = [{"order_id": item.order_id, "placed_at": item.placed_at, "currency": item.currency,
                    "payment_status": item.payment_status, "fulfilment_status": item.fulfilment_status,
                    "shipments": [{"tracking_number": shipment.tracking_number, "carrier": shipment.carrier,
                                   "status": shipment.status, "estimated_arrival": shipment.estimated_arrival,
-                                  "estimate_source": shipment.estimate_source}
+                                  "estimate_source": shipment.estimate_source,
+                                  "tracking_capability": issue(state, item.order_id, shipment.tracking_number)
+                                  if shipment.tracking_number not in ("", "unknown") else None}
                                  for shipment in item.shipments]} for item in orders]
         return (output[0] if output else None) if operation == "order" else ({"orders": output, "has_more": has_more} if output else None)
     except ProcedureReadError:
         raise
     except Exception as exc:
         raise ProcedureReadError("Shopify order read failed") from exc
+
+
+async def _tracking_read(state: dict, identity: dict[str, str], inputs: dict) -> dict:
+    from connectors.orders import Shipment
+    from connectors.provider_tokens import ship24_api_key
+    from connectors.tracking_cache import shipment_tracking
+    from procedures.tracking_capability import verify
+
+    if set(inputs) != {"capability"}:
+        raise ProcedureReadError("Tracking capability is required")
+    try:
+        capability = verify(state, inputs["capability"])
+        configs = await db_pool.fetch_all(
+            """SELECT id, health, health_generation FROM connector_configs
+               WHERE tenant_id = %s AND kind = 'ship24' AND enabled""", (state["tenant_id"],))
+        if len(configs) != 1 or configs[0]["health"] == "unhealthy":
+            raise ProcedureReadError("Tracking connector is unavailable or ambiguous")
+        email = identity.get("email")
+        if not email:
+            raise ProcedureReadError("A verified email is required")
+        config = configs[0]
+        key = await ship24_api_key(state["tenant_id"], config["id"])
+        shipment = Shipment(tracking_number=capability["tracking"])
+        status, arrival, age, stale = await shipment_tracking(
+            runner, state, config, email, key, capability["order"], shipment)
+        if await verified_identity(state, allow_gmail=True) != identity:
+            raise ProcedureReadError("Verified identity changed during tracking read")
+        return {"status": status, "estimated_arrival": arrival, "age_seconds": age, "stale": stale}
+    except ProcedureReadError:
+        raise
+    except Exception as exc:
+        raise ProcedureReadError("Tracking read failed") from exc

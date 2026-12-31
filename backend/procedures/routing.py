@@ -74,7 +74,13 @@ async def choose_for_issues(tenant_id, ticket_text: str, issues: list[dict]) -> 
         return [{"accepted": False, "reason": "unpublished procedure selected"} for _ in issues]
     decisions = []
     for issue in issues:
-        check = verify_candidate(ticket_text=ticket_text, quote=selection.quote,
+        if len(issues) > 1:
+            source = issue.get("source_text")
+            if (not isinstance(source, str) or not source or source not in ticket_text
+                    or selection.quote not in source):
+                decisions.append({"accepted": False, "reason": "quote not tied to issue"})
+                continue
+        check = verify_candidate(ticket_text=source if len(issues) > 1 else ticket_text, quote=selection.quote,
                                  category=str(issue.get("category") or ""),
                                  trigger_keywords=choice["trigger_keywords"],
                                  allowed_categories=choice["allowed_categories"])

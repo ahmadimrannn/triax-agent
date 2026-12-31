@@ -50,6 +50,25 @@ def _numbers(value: Any) -> set[str]:
     return result
 
 
+def _condition_numbers(condition: Any) -> set[str]:
+    """Collect numeric constants, excluding names and operators in the tree."""
+    found: set[str] = set()
+    pending = [condition]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, dict):
+            if set(node) == {"const"}:
+                value = node["const"]
+                values = value if isinstance(value, list) else [value]
+                found.update(str(item) for item in values
+                             if isinstance(item, (int, float)) and not isinstance(item, bool))
+            else:
+                pending.extend(node.values())
+        elif isinstance(node, list):
+            pending.extend(node)
+    return found
+
+
 def validate_procedure(
     definition: dict[str, Any],
     *,
@@ -101,7 +120,7 @@ def validate_procedure(
                     evaluate_condition(branch.condition, {})
                 except InvalidCondition as exc:
                     report.errors.append(f"{step.id}: {exc}")
-                condition_numbers.update(_numbers(branch.condition))
+                condition_numbers.update(_condition_numbers(branch.condition))
 
     visited: set[str] = set()
     active: set[str] = set()
@@ -127,8 +146,8 @@ def validate_procedure(
         report.errors.append(f"Unreachable step: {step_id}")
     if description:
         described = set(re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])", description))
-        for number in sorted(described - _numbers(definition.get("steps", []))):
-            report.warnings.append(f"Number {number} appears in the description but not the steps")
+        for number in sorted(described - condition_numbers):
+            report.warnings.append(f"Number {number} appears in the description but not a condition")
         for number in sorted(condition_numbers - described):
             report.warnings.append(f"Number {number} appears in a condition but not the description")
     return report

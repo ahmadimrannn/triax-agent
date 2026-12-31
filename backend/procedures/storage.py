@@ -166,7 +166,7 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                                    VALUES (%s, %s, %s, %s, 'system', now(), now(), %s, %s, %s)""",
                                 (tenant_id, run_id, count["n"] + 1, row["current_step_id"], status, reason, is_test_run),
                             )
-                        if stopped and not is_test_run:
+                        if not is_test_run:
                             await _create_handoff(cur, tenant_id, run_id, row["ticket_id"],
                                                   ticket_context.get("turn_id"), reason, "")
                         await cur.execute(

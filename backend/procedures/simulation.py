@@ -22,17 +22,21 @@ async def simulate(definition: dict, fixture: dict, expected: dict) -> dict:
     positions: dict[str, int] = {}
     trace: list[dict] = []
     proposals: list[dict] = []
+    fixture_errors: list[str] = []
     error = None
+    final_output: dict[str, Any] = {}
 
     async def read(connector: str, operation: str, inputs: dict) -> Any:
         key = connector + "." + operation
         if key not in reads:
+            fixture_errors.append("Missing read fixture: " + key)
             raise ProcedureError("Missing read fixture: " + key)
         value = reads[key]
         if isinstance(value, dict) and "sequence" in value:
             sequence = value["sequence"]
             position = positions.get(key, 0)
             if not isinstance(sequence, list) or position >= len(sequence):
+                fixture_errors.append("Read fixture exhausted: " + key)
                 raise ProcedureError("Read fixture exhausted: " + key)
             value = sequence[position]
             positions[key] = position + 1
@@ -59,6 +63,7 @@ async def simulate(definition: dict, fixture: dict, expected: dict) -> dict:
             result = await execute_step(procedure, state, read=read, sleep=no_sleep, **kwargs)
             state = result.state
             trace.append(result.trace)
+            final_output = deepcopy(result.output)
             if result.trace["outcome"] == "proposal_required":
                 proposals.append(deepcopy(result.output))
             if state.status in {"done", "handed_off", "expired", "failed"}:
@@ -71,14 +76,18 @@ async def simulate(definition: dict, fixture: dict, expected: dict) -> dict:
     path = [{"step_id": item["step_id"], "branch": item["branch_taken"]}
             for item in trace if item["step_type"] == "decide"]
     actual = {"branch_path": path, "final_step_type": trace[-1]["step_type"] if trace else None,
-              "proposed_actions": proposals, "executed_actions": []}
+              "proposed_actions": proposals, "executed_actions": [],
+              "final_status": state.status, "final_output": final_output}
     keys = ("branch_path", "final_step_type", "proposed_actions", "executed_actions")
+    keys += tuple(key for key in ("final_status", "final_output") if key in expected)
     differences = {key: {"expected": expected.get(key), "actual": actual.get(key)}
                    for key in keys if key not in expected or expected[key] != actual.get(key)}
     if expected.get("executed_actions") != []:
         differences["executed_actions"] = {"expected": "explicit empty list", "actual": expected.get("executed_actions")}
     if error:
         differences["error"] = {"expected": None, "actual": error}
+    if fixture_errors:
+        differences["fixture_errors"] = {"expected": [], "actual": sorted(set(fixture_errors))}
     return {"passed": not differences, "diff": differences, "actual": actual, "trace": trace}
 
 
