@@ -85,7 +85,9 @@ def validate_procedure(
                 if not name.isidentifier() or name in step.allowed_fields:
                     report.errors.append(f"{step.id}: invalid derived output name {name!r}")
                 for path in (spec.source, spec.currency_source):
-                    if path is not None and path not in step.allowed_fields:
+                    if path is not None and path not in step.allowed_fields and not (
+                        spec.function == "count" and any(field.startswith(path + ".") for field in step.allowed_fields)
+                    ):
                         report.errors.append(f"{step.id}: derived input {path!r} is not allowlisted")
                 if spec.function == "cents_to_display" and not spec.currency_source:
                     report.errors.append(f"{step.id}: currency source is required")

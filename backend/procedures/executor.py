@@ -56,6 +56,14 @@ def _inputs(mapping: Mapping[str, str], values: Mapping[str, Any]) -> dict[str, 
     return {key: deepcopy(_lookup(values, path)) for key, path in mapping.items()}
 
 
+def _has_required(value: Any, path: list[str]) -> bool:
+    if isinstance(value, list):
+        return bool(value) and all(_has_required(item, path) for item in value)
+    if not path:
+        return value is not None
+    return isinstance(value, Mapping) and path[0] in value and _has_required(value[path[0]], path[1:])
+
+
 def _allowed_fields(value: Any, paths: set[str]) -> Any:
     """Keep only explicitly selected scalar leaves, including within rows."""
     if isinstance(value, list):
@@ -193,12 +201,8 @@ async def execute_step(
                 missing_required = False
                 if step.required_fields:
                     rows = filtered if isinstance(filtered, list) else [filtered]
-                    try:
-                        for item in rows:
-                            for path in step.required_fields:
-                                _lookup(item, path)
-                    except ProcedureError:
-                        missing_required = True
+                    missing_required = any(not _has_required(item, path.split("."))
+                                           for item in rows for path in step.required_fields)
                 if not filtered or missing_required or (isinstance(filtered, list) and not any(filtered)):
                     new.current_step_id, outcome = step.on_missing, "missing_field"
                 else:

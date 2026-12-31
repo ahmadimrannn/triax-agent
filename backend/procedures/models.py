@@ -24,7 +24,7 @@ class Ask(Step):
 
 
 class DerivedField(StrictModel):
-    function: Literal["days_since", "minutes_since", "cents_to_display"]
+    function: Literal["days_since", "minutes_since", "cents_to_display", "count"]
     source: str = Field(min_length=1)
     currency_source: str | None = None
 

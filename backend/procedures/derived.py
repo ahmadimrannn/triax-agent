@@ -63,6 +63,10 @@ def apply_derived_fields(data: dict, definitions: dict, now: datetime) -> dict:
             if not spec.currency_source:
                 raise ValueError("Currency source is required")
             output[name] = cents_to_display(value, lookup(spec.currency_source))
+        elif spec.function == "count":
+            if not isinstance(value, list):
+                raise ValueError("Count source must be a list")
+            output[name] = len(value)
         else:
             raise ValueError("Unknown derived function")
     return output

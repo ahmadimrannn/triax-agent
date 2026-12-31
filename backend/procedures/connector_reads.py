@@ -22,6 +22,12 @@ async def read_catalog(tenant_id: Any) -> dict[str, set[str]]:
            WHERE tenant_id = %s AND enabled AND kind IN ('rest', 'sql')""", (tenant_id,),
     )
     catalog = {"identity": {"verify"}}
+    shopify = await db_pool.fetch_all(
+        "SELECT id FROM connector_configs WHERE tenant_id = %s AND enabled AND kind = 'shopify'",
+        (tenant_id,),
+    )
+    if len(shopify) == 1:
+        catalog["shopify"] = {"orders", "order"}
     for row in rows:
         try:
             operations = expand_operations(row["kind"], row["config"])
@@ -34,7 +40,7 @@ async def read_catalog(tenant_id: Any) -> dict[str, set[str]]:
     return catalog
 
 
-async def verified_identity(state: dict) -> dict[str, str]:
+async def verified_identity(state: dict, *, allow_gmail: bool = False) -> dict[str, str]:
     """Load identity from the active ticket, not from a procedure variable."""
     tenant_id, ticket_id = state.get("tenant_id"), state.get("ticket_id")
     if not tenant_id or not ticket_id or state.get("identity_level") != "verified":
@@ -46,8 +52,12 @@ async def verified_identity(state: dict) -> dict[str, str]:
              ON v.id = t.active_turn_id AND v.ticket_id = t.id
            WHERE t.tenant_id = %s AND t.id = %s""", (tenant_id, ticket_id),
     )
-    if (not ticket or ticket["identity_level"] != "verified" or ticket["identity_source"] != "slack_signed"
-            or ticket["source"] != "slack" or state.get("source") != "slack"
+    permitted = {"slack": {"slack_signed"}}
+    if allow_gmail and (state.get("safety_context") or {}).get("account"):
+        permitted["gmail"] = {"gmail_dmarc_pass", "gmail_spf_dkim_pass"}
+    if (not ticket or ticket["identity_level"] != "verified"
+            or ticket["source"] != state.get("source")
+            or ticket["identity_source"] not in permitted.get(state.get("source"), set())
             or state.get("identity_source") != ticket["identity_source"]
             or not ticket["customer_id"] or str(ticket["customer_id"]) != str(state.get("customer_id"))):
         raise ProcedureReadError("Verified identity is required")
@@ -69,9 +79,12 @@ async def verified_identity(state: dict) -> dict[str, str]:
 async def read_operation(state: dict, connector_name: str, operation: str,
                          inputs: dict[str, Any]) -> dict | None:
     """Execute exactly one configured read operation for the verified customer."""
-    identity = await verified_identity(state)
+    provider_identity = connector_name == "shopify" and operation in {"orders", "order"}
+    identity = await verified_identity(state, allow_gmail=provider_identity or connector_name == "identity")
     if connector_name == "identity" and operation == "verify":
         return {"verified": True, "email": identity.get("email")}
+    if connector_name == "shopify" and operation in {"orders", "order"}:
+        return await _shopify_order_read(state, identity, operation, inputs)
     tenant_id = state["tenant_id"]
     row = await db_pool.fetch_one(
         """SELECT c.id, c.kind, c.config, c.encrypted_secret, c.allowed_fields, k.encrypted_key
@@ -114,3 +127,83 @@ async def read_operation(state: dict, connector_name: str, operation: str,
         raise
     except Exception as exc:
         raise ProcedureReadError("Connector read failed") from exc
+
+
+async def _shopify_order_read(state: dict, identity: dict[str, str], operation: str,
+                              inputs: dict[str, Any]) -> dict | None:
+    """Select orders only after matching a unique verified customer email."""
+    from connectors.commerce_clients import ShopifyReadClient
+    from connectors.orders import map_shopify_graphql
+    from connectors.provider_read import audited_read
+    from connectors.provider_tokens import access_token
+    from email.utils import parseaddr
+
+    def email(value: str) -> str:
+        return parseaddr(value or "")[1].strip().lower()
+
+    address = email(identity.get("email") or "")
+    if not address:
+        raise ProcedureReadError("A verified email is required")
+    if state.get("source") == "gmail" and email(state.get("sender") or "") != address:
+        raise ProcedureReadError("Sender does not match verified email")
+    if ((operation == "orders" and inputs)
+            or (operation == "order" and (set(inputs) != {"order_number"}
+                                          or not isinstance(inputs.get("order_number"), str)))):
+        raise ProcedureReadError("Invalid order lookup inputs")
+    tenant_id = state["tenant_id"]
+    configs = await db_pool.fetch_all(
+        """SELECT id, config, health, health_generation FROM connector_configs
+           WHERE tenant_id = %s AND kind = 'shopify' AND enabled""", (tenant_id,),
+    )
+    if len(configs) != 1 or configs[0]["health"] == "unhealthy":
+        raise ProcedureReadError("Shopify connector is unavailable or ambiguous")
+    cfg = configs[0]
+    try:
+        token = await access_token(tenant_id, cfg["id"], "shopify")
+        client = ShopifyReadClient(cfg["config"]["shop"], token)
+        found = await audited_read(runner, state, cfg["id"], address,
+                                   lambda: client.find_customers(address), (token,),
+                                   expected_generation=cfg["health_generation"])
+        candidates = [item for item in ((found.get("customers") or {}).get("nodes") or [])
+                      if email((item.get("defaultEmailAddress") or {}).get("emailAddress")) == address]
+        if len(candidates) > 1:
+            raise ProcedureReadError("Shopify customer is ambiguous")
+        if not candidates:
+            return None
+        customer_id = candidates[0].get("id", "")
+        raw = await audited_read(runner, state, cfg["id"], address,
+                                 lambda: client.orders_for_customer(customer_id), (token,),
+                                 expected_generation=cfg["health_generation"])
+        customer = raw.get("customer") or {}
+        if email((customer.get("defaultEmailAddress") or {}).get("emailAddress")) != address:
+            raise ProcedureReadError("Shopify customer identity changed")
+        connection = customer.get("orders") or {}
+        if not isinstance((connection.get("pageInfo") or {}).get("hasNextPage"), bool):
+            raise ProcedureReadError("Order history completeness is unknown")
+        has_more = connection["pageInfo"]["hasNextPage"]
+        nodes = connection.get("nodes") or []
+        if any(email(node.get("email")) != address for node in nodes):
+            raise ProcedureReadError("Order identity is ambiguous")
+        orders = [map_shopify_graphql(node) for node in nodes]
+        if await verified_identity(state, allow_gmail=True) != identity:
+            raise ProcedureReadError("Verified identity changed during connector read")
+        if operation == "order":
+            wanted = inputs["order_number"].strip().lstrip("#").casefold()
+            orders = [item for item in orders if item.order_id.lstrip("#").casefold() == wanted]
+            if len(orders) > 1:
+                raise ProcedureReadError("Order number is ambiguous")
+            if not orders:
+                if has_more:
+                    raise ProcedureReadError("Order history is incomplete")
+                return None
+        output = [{"order_id": item.order_id, "placed_at": item.placed_at, "currency": item.currency,
+                   "payment_status": item.payment_status, "fulfilment_status": item.fulfilment_status,
+                   "shipments": [{"tracking_number": shipment.tracking_number, "carrier": shipment.carrier,
+                                  "status": shipment.status, "estimated_arrival": shipment.estimated_arrival,
+                                  "estimate_source": shipment.estimate_source}
+                                 for shipment in item.shipments]} for item in orders]
+        return (output[0] if output else None) if operation == "order" else ({"orders": output, "has_more": has_more} if output else None)
+    except ProcedureReadError:
+        raise
+    except Exception as exc:
+        raise ProcedureReadError("Shopify order read failed") from exc
