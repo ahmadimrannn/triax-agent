@@ -88,6 +88,8 @@ CREATE TABLE procedure_runs (
     started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deadline_at TIMESTAMPTZ,
+    lease_id UUID,
+    lease_until TIMESTAMPTZ,
     thread_id TEXT NOT NULL,
     UNIQUE (tenant_id, id),
     FOREIGN KEY (tenant_id, ticket_id) REFERENCES tickets (tenant_id, id) ON DELETE CASCADE,
@@ -96,6 +98,19 @@ CREATE TABLE procedure_runs (
 
 CREATE INDEX procedure_runs_resume_idx ON procedure_runs (tenant_id, thread_id, status);
 CREATE UNIQUE INDEX procedure_runs_delivery_issue_idx ON procedure_runs (tenant_id, ticket_id, thread_id, issue_id);
+
+CREATE TABLE procedure_routing_events (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id UUID NOT NULL,
+    ticket_id UUID NOT NULL,
+    thread_id TEXT NOT NULL,
+    issue_id TEXT NOT NULL,
+    accepted BOOLEAN NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (tenant_id, ticket_id) REFERENCES tickets (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX procedure_routing_events_ticket_idx ON procedure_routing_events (tenant_id, ticket_id, created_at);
 
 CREATE TABLE procedure_run_steps (
     tenant_id UUID NOT NULL,

@@ -31,7 +31,7 @@ class ProcedureChoice(BaseModel):
     quote: str = Field(description="Exact words from the ticket supporting the choice, or empty")
 
 
-async def choose_candidate(tenant_id, ticket_text: str, category: str) -> dict:
+async def choose_for_issues(tenant_id, ticket_text: str, issues: list[dict]) -> list[dict]:
     """Select from the tenant's published procedures, then verify the evidence.
 
     This function does not start a run and has no effect on the live graph.
@@ -50,7 +50,7 @@ async def choose_candidate(tenant_id, ticket_text: str, category: str) -> dict:
         (tenant_id,),
     )
     if not rows:
-        return {"accepted": False, "reason": "no published procedure"}
+        return [{"accepted": False, "reason": "no published procedure"} for _ in issues]
     choices = {row["trigger_intent"]: row for row in rows}
     from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -64,18 +64,44 @@ async def choose_candidate(tenant_id, ticket_text: str, category: str) -> dict:
     try:
         selection = await rate_limited_ainvoke(model.with_structured_output(ProcedureChoice), message)
     except Exception:
-        return {"accepted": False, "reason": "procedure selection unavailable"}
+        return [{"accepted": False, "reason": "procedure selection unavailable"} for _ in issues]
     if not isinstance(selection, ProcedureChoice):
-        return {"accepted": False, "reason": "invalid procedure selection"}
+        return [{"accepted": False, "reason": "invalid procedure selection"} for _ in issues]
     if selection.trigger_intent == "none":
-        return {"accepted": False, "reason": "no matching procedure"}
+        return [{"accepted": False, "reason": "no matching procedure"} for _ in issues]
     choice = choices.get(selection.trigger_intent)
     if choice is None:
-        return {"accepted": False, "reason": "unpublished procedure selected"}
-    check = verify_candidate(ticket_text=ticket_text, quote=selection.quote, category=category,
-                             trigger_keywords=choice["trigger_keywords"],
-                             allowed_categories=choice["allowed_categories"])
-    if not check.accepted:
-        return {"accepted": False, "reason": check.reason}
-    return {"accepted": True, "version_id": choice["version_id"],
-            "trigger_intent": selection.trigger_intent, "quote": selection.quote}
+        return [{"accepted": False, "reason": "unpublished procedure selected"} for _ in issues]
+    decisions = []
+    for issue in issues:
+        check = verify_candidate(ticket_text=ticket_text, quote=selection.quote,
+                                 category=str(issue.get("category") or ""),
+                                 trigger_keywords=choice["trigger_keywords"],
+                                 allowed_categories=choice["allowed_categories"])
+        if not check.accepted:
+            decisions.append({"accepted": False, "reason": check.reason})
+        else:
+            decisions.append({"accepted": True, "version_id": choice["version_id"],
+                              "trigger_intent": selection.trigger_intent, "quote": selection.quote})
+    return decisions
+
+
+async def choose_candidate(tenant_id, ticket_text: str, category: str) -> dict:
+    return (await choose_for_issues(tenant_id, ticket_text, [{"category": category}]))[0]
+
+
+async def record_routing_decisions(tenant_id, ticket_id, thread_id: str, decisions: list[dict]) -> None:
+    """Record a bounded reason without saving the selected quote or ticket text."""
+    from tools import db_pool
+
+    async with db_pool.get_db_connection() as conn:
+        async with conn.transaction():
+            async with conn.cursor() as cur:
+                for index, decision in enumerate(decisions):
+                    await cur.execute(
+                        """INSERT INTO procedure_routing_events
+                           (tenant_id, ticket_id, thread_id, issue_id, accepted, reason)
+                           VALUES (%s, %s, %s, %s, %s, %s)""",
+                        (tenant_id, ticket_id, thread_id, str(index), bool(decision.get("accepted")),
+                         str(decision.get("reason") or "accepted")[:200]),
+                    )
