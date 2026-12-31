@@ -14,6 +14,7 @@ from tools.database.tenants import create_tenant
 from utils.auth import (
     create_access_token,
     get_current_admin,
+    get_current_action_reviewer,
     get_process_ticket_auth,
     require_superadmin,
 )
@@ -33,7 +34,7 @@ PUBLIC_ROUTES = {
     ("POST", "/webhooks/customer/{tenant_slug}"),  # tenant-specific signed webhook
 }
 
-AUTH_DEPS = {get_current_admin, require_superadmin, get_process_ticket_auth}
+AUTH_DEPS = {get_current_admin, get_current_action_reviewer, require_superadmin, get_process_ticket_auth}
 
 
 def _route_has_auth_dep(route: APIRoute) -> bool:
