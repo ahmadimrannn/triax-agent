@@ -20,7 +20,14 @@ from tools.database.ticket_actions import mark_ticket_send_failed, mark_ticket_s
 logger = logging.getLogger(__name__)
 
 
-async def auto_send_node(state: AgentState):
+async def auto_send_node(state: AgentState, *, _reserved_retry: tuple[NormalizedTicket, str] | None = None):
+    # This keyword-only path is used solely after retry_delivery has verified the
+    # evidence and atomically reserved the operator-confirmed retry. Graph input
+    # cannot populate keyword arguments, and the normal path retains its gate.
+    if _reserved_retry is not None:
+        retry_ticket, retry_text = _reserved_retry
+        return await get_adapter(retry_ticket.source, retry_ticket.tenant_id).send_reply(retry_ticket, retry_text)
+
     verify_approval(state)
 
     if latin_language_conflict(state.get("message_body") or state.get("ticket_text") or "", state.get("language")):

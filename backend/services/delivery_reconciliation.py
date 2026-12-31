@@ -9,7 +9,6 @@ from googleapiclient.errors import HttpError
 from integrations.gmail.adapter import _collect_parts
 from integrations.gmail.auth import get_gmail_service
 from integrations.base import NormalizedTicket
-from integrations.registry import get_adapter
 from integrations.slack.client import get_slack_client
 from config.tenant_config import get_tenant_config
 from graph.inbound_safety import unsafe_reply_reasons
@@ -161,7 +160,8 @@ async def retry_delivery(ticket_id, tenant_id, turn_id, lookup_id, reviewer):
         return {"sent": False, "reason": blocked}
     provider_id = None
     try:
-        provider_id = await get_adapter(source, tenant_id).send_reply(ticket, reservation["final_message"])
+        from graph.nodes.auto_send import auto_send_node
+        provider_id = await auto_send_node({}, _reserved_retry=(ticket, reservation["final_message"]))
     except Exception as exc:
         logger.warning("Retried delivery uncertain | turn_id=%s error=%s", turn_id, type(exc).__name__)
     await finish_turn_send(
