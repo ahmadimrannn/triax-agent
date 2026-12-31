@@ -344,7 +344,7 @@ async def slack_interactions_webhook(request: Request):
     except Exception:
         return {"ok": True}
 
-    body = await handle_slack_interaction_payload(payload)
+    body = await handle_slack_interaction_payload(payload, signed_http=True)
     if body is None:
         return Response(status_code=200)
     return JSONResponse(status_code=200, content=body)

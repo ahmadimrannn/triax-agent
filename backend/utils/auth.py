@@ -97,7 +97,7 @@ def verify_access_token(token: str) -> AuthenticatedAdmin:
     )
 
 
-async def get_current_admin(
+async def _get_current_user(
     authorization: str | None = Header(default=None),
     x_neon_user_email: str | None = Header(default=None),
     x_neon_user_name: str | None = Header(default=None),
@@ -114,8 +114,14 @@ async def get_current_admin(
         token = authorization.split(" ", 1)[1].strip()
         admin = verify_access_token(token)
         from services.tenant_status import require_active_tenant
+        from tools import db_pool
         await require_active_tenant(admin.tenant_id)
-        return admin
+        current = await db_pool.fetch_one("""SELECT id, tenant_id, email, name, role FROM tenant_admins
+                                            WHERE tenant_id = %s AND id = %s""", (admin.tenant_id, admin.admin_id))
+        if not current:
+            raise HTTPException(status_code=401, detail="Account is unavailable.")
+        return AuthenticatedAdmin(admin_id=current["id"], tenant_id=current["tenant_id"], email=current["email"],
+                                  name=current["name"], role=current["role"])
 
     if x_neon_user_email and x_neon_ts and x_neon_sig:
         if not x_neon_nonce or not x_neon_nonce.strip():
@@ -178,6 +184,28 @@ async def get_current_admin(
         )
 
     raise HTTPException(status_code=401, detail="Missing authorization credentials.")
+
+
+async def get_current_admin(
+    authorization: str | None = Header(default=None), x_neon_user_email: str | None = Header(default=None),
+    x_neon_user_name: str | None = Header(default=None), x_neon_ts: str | None = Header(default=None),
+    x_neon_nonce: str | None = Header(default=None), x_neon_sig: str | None = Header(default=None),
+) -> AuthenticatedAdmin:
+    user = await _get_current_user(authorization, x_neon_user_email, x_neon_user_name, x_neon_ts, x_neon_nonce, x_neon_sig)
+    if user.role not in {"admin", "owner"}:
+        raise HTTPException(status_code=403, detail="Administrator access is required.")
+    return user
+
+
+async def get_current_action_reviewer(
+    authorization: str | None = Header(default=None), x_neon_user_email: str | None = Header(default=None),
+    x_neon_user_name: str | None = Header(default=None), x_neon_ts: str | None = Header(default=None),
+    x_neon_nonce: str | None = Header(default=None), x_neon_sig: str | None = Header(default=None),
+) -> AuthenticatedAdmin:
+    user = await _get_current_user(authorization, x_neon_user_email, x_neon_user_name, x_neon_ts, x_neon_nonce, x_neon_sig)
+    if user.role not in {"reviewer", "admin", "owner"}:
+        raise HTTPException(status_code=403, detail="Reviewer access is required.")
+    return user
 
 
 async def require_superadmin(

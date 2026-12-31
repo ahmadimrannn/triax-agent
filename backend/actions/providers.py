@@ -80,10 +80,13 @@ async def execute_action(action_type, params, *, credential, config, proposal_id
         raise ProviderError("Invalid proposal identity") from exc
     if idempotency_key != "triax-action-" + canonical_proposal:
         raise ProviderError("Proposal identity and idempotency key are required")
+    from actions.precall import authorize_provider_call
     if action_type == "refund_order":
         key = _stripe_key(credential)
         if not re.fullmatch(r"(?:pi|ch)_[A-Za-z0-9]+", typed.payment_id):
             raise ProviderError("Invalid Stripe payment identifier")
+        await authorize_provider_call(action_type, params, credential=credential, config=config,
+                                      proposal_id=proposal_id, idempotency_key=idempotency_key)
         field = "payment_intent" if typed.payment_id.startswith("pi_") else "charge"
         result = await _request("POST", "https://api.stripe.com/v1/refunds", auth=aiohttp.BasicAuth(key, ""),
                                 headers={"Idempotency-Key": idempotency_key},
@@ -98,6 +101,8 @@ async def execute_action(action_type, params, *, credential, config, proposal_id
         key = _stripe_key(credential)
         if not re.fullmatch(r"in_[A-Za-z0-9]+", typed.invoice_id):
             raise ProviderError("Invalid Stripe invoice identifier")
+        await authorize_provider_call(action_type, params, credential=credential, config=config,
+                                      proposal_id=proposal_id, idempotency_key=idempotency_key)
         result = await _request("POST", f"https://api.stripe.com/v1/invoices/{quote(typed.invoice_id, safe='')}/send",
                                 auth=aiohttp.BasicAuth(key, ""), headers={"Idempotency-Key": idempotency_key})
         if result["outcome"] == "received":
@@ -105,7 +110,9 @@ async def execute_action(action_type, params, *, credential, config, proposal_id
                     "reason": "delivery_verification_required", "request_id": result.get("request_id")}
         return result
     url, headers = _shopify(config, credential)
-    order_id = _gid(typed.order_id)
+    proof = await authorize_provider_call(action_type, params, credential=credential, config=config,
+                                          proposal_id=proposal_id, idempotency_key=idempotency_key)
+    order_id = _gid(proof.get("order_gid") or "")
     if action_type == "cancel_order":
         query = """mutation($id: ID!) { orderCancel(orderId: $id, refundMethod: {originalPaymentMethodsRefund: false},
             restock: true, reason: CUSTOMER, notifyCustomer: false) { job { id done } orderCancelUserErrors { message } } }"""
@@ -162,7 +169,20 @@ async def verify_action(action_type, params, *, credential, config, proposal_id,
             return {"outcome": "needs_check", "reason": "invoice_read_unavailable"}
         return {"outcome": "needs_check", "reason": "invoice_delivery_not_verifiable_by_invoice_read"}
     url, headers = _shopify(config, credential)
-    order_id = _gid(typed.order_id)
+    order_id = _gid(str(outside_id or ""))
+    from actions.ownership import ticket_context, verify_action_ownership
+    from tools import db_pool
+    proposal = await db_pool.fetch_one("""SELECT tenant_id, ticket_id, action_type, params_json
+        FROM action_proposals WHERE id = %s""", (proposal_id,))
+    if not proposal or proposal["action_type"] != action_type or proposal["params_json"] != params:
+        return {"outcome": "needs_check", "reason": "proposal_unavailable"}
+    try:
+        state = await ticket_context(proposal["tenant_id"], proposal["ticket_id"])
+        ownership = await verify_action_ownership(state, action_type, params)
+    except Exception:
+        return {"outcome": "needs_check", "reason": "order_ownership_unavailable"}
+    if ownership.get("order_gid") != order_id:
+        return {"outcome": "needs_check", "reason": "order_ownership_mismatch"}
     query = """query($id: ID!) { order(id: $id) { id cancelledAt shippingAddress {
         firstName lastName address1 address2 city province zip countryCodeV2 } } }"""
     result = await _request("POST", url, headers=headers, json_body={"query": query, "variables": {"id": order_id}})

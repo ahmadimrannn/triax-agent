@@ -197,6 +197,7 @@ async def _shopify_order_read(state: dict, identity: dict[str, str], operation: 
             raise ProcedureReadError("Order identity is ambiguous")
         orders = [map_shopify_graphql(node) for node in nodes]
         promises = {str(node.get("name") or ""): (node.get("promisedDelivery") or {}).get("value") for node in nodes}
+        order_gids = {str(node.get("name") or ""): str(node.get("id") or "") for node in nodes}
         payment_ids = {}
         for node in nodes:
             transactions = node.get("transactions") or []
@@ -227,6 +228,7 @@ async def _shopify_order_read(state: dict, identity: dict[str, str], operation: 
                 return None
         from procedures.tracking_capability import issue
         output = [{"order_id": item.order_id, "placed_at": item.placed_at, "currency": item.currency,
+                   "order_gid": order_gids.get(item.order_id),
                    "promised_delivery_date": promises.get(item.order_id),
                    "payment_id": payment_ids.get(item.order_id), "amount_cents": order_cents(item),
                    "payment_status": item.payment_status, "fulfilment_status": item.fulfilment_status,

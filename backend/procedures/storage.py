@@ -8,7 +8,7 @@ from uuid import uuid4
 from psycopg.types.json import Jsonb
 
 from procedures.executor import ProcedureError, ReadOperation, RunState, execute_step
-from procedures.models import Procedure
+from procedures.models import Act, Procedure
 from tools import db_pool
 
 
@@ -268,17 +268,23 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
             state = RunState(version_id=str(row["procedure_version_id"]), current_step_id=row["current_step_id"],
                              variables=row["vars_json"], attempts=row["attempts_json"],
                              status=row["status"], executed_steps=count["n"])
-            result = await execute_step(Procedure.model_validate(version["definition_json"]), state,
+            definition = Procedure.model_validate(version["definition_json"])
+            result = await execute_step(definition, state,
                                         read=read, answer_kind=answer_kind, answer_value=answer_value)
+            prepared = None
             if result.trace["outcome"] == "proposal_required":
-                # Until an authoritative action store is available, do not leave a
-                # run waiting on an approval that cannot exist. Hand it to an
-                # operator without persisting or exposing the proposed parameters.
-                result.state.status = "handed_off"
-                result = replace(result, trace={**result.trace, "outcome": "handed_off",
-                                                "error": "action_store_unavailable"},
-                                 output={"reason_code": "action_store_unavailable",
-                                         "note": "An operator must handle this action."})
+                from actions.proposals import prepare_action
+                step = next(item for item in definition.steps if item.id == state.current_step_id)
+                if not isinstance(step, Act):
+                    raise ProcedureError("Action step is unavailable")
+                try:
+                    if is_test_run:
+                        raise ValueError("Persisted test runs cannot create proposals")
+                    prepared = await prepare_action(ticket_context, result.output["action_type"], result.output["params"])
+                except Exception:
+                    result.state.status, result.state.current_step_id = "running", step.on_blocked
+                    result = replace(result, trace={**result.trace, "outcome": "blocked", "error": "action_preflight_failed"},
+                                     output={})
             status, reason = result.state.status, None
 
         async with db_pool.get_db_connection() as conn:
@@ -321,6 +327,16 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                             or str(ticket["active_turn_id"] or "") != str(ticket_context.get("turn_id") or "")
                             or (ticket["active_turn_id"] and ticket["active_revision"] != ticket_context.get("turn_revision"))):
                         raise ProcedureError("Ticket identity or active turn changed during procedure step")
+                    if result is not None and prepared is not None:
+                        from actions.proposals import insert_proposal
+                        try:
+                            proposal_id = await insert_proposal(cur, ticket_context, run_id, state.current_step_id, prepared)
+                            result = replace(result, output={"proposal_id": str(proposal_id)})
+                        except ValueError:
+                            result.state.status, result.state.current_step_id = "running", step.on_blocked
+                            result = replace(result, trace={**result.trace, "outcome": "blocked", "error": "action_policy_blocked"},
+                                             output={})
+                        status = result.state.status
                     if result is None:
                         if count["n"] < 50:
                             await cur.execute(
