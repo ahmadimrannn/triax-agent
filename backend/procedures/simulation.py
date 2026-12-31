@@ -1,0 +1,96 @@
+"""Run procedure simulations against the same step executor with no provider access."""
+
+from copy import deepcopy
+from typing import Any
+
+from procedures.executor import ProcedureError, RunState, execute_step
+from procedures.models import Decide, Procedure
+
+
+async def simulate(definition: dict, fixture: dict, expected: dict) -> dict:
+    """Exercise a pinned definition with local fixtures and no external side effects.
+
+    Fixtures map connector.operation to a value, an error marker, or a sequence
+    of values. Answers and action outcomes are consumed in step order.
+    """
+    procedure = Procedure.model_validate(definition)
+    state = RunState(version_id="simulation", current_step_id=procedure.start_step_id)
+    data = deepcopy(fixture)
+    answers = iter(data.get("answers", []))
+    outcomes = iter(data.get("action_outcomes", []))
+    reads = data.get("reads", {})
+    positions: dict[str, int] = {}
+    trace: list[dict] = []
+    proposals: list[dict] = []
+    error = None
+
+    async def read(connector: str, operation: str, inputs: dict) -> Any:
+        key = connector + "." + operation
+        if key not in reads:
+            raise ProcedureError("Missing read fixture: " + key)
+        value = reads[key]
+        if isinstance(value, dict) and "sequence" in value:
+            sequence = value["sequence"]
+            position = positions.get(key, 0)
+            if not isinstance(sequence, list) or position >= len(sequence):
+                raise ProcedureError("Read fixture exhausted: " + key)
+            value = sequence[position]
+            positions[key] = position + 1
+        if isinstance(value, dict) and value.get("fixture_error") is True:
+            raise ProcedureError("Fixture connector error")
+        return deepcopy(value)
+
+    async def no_sleep(_seconds: float) -> None:
+        return None
+
+    try:
+        while state.executed_steps < 50:
+            kwargs: dict[str, Any] = {}
+            if state.status == "waiting_customer":
+                answer = next(answers, None)
+                if not isinstance(answer, dict):
+                    raise ProcedureError("Missing answer fixture")
+                kwargs.update(answer_kind=answer.get("kind"), answer_value=answer.get("value"))
+            elif state.status == "waiting_approval":
+                outcome = next(outcomes, None)
+                if outcome not in {"succeeded", "rejected", "needs_check", "blocked"}:
+                    raise ProcedureError("Missing action outcome fixture")
+                kwargs["action_result"] = outcome
+            result = await execute_step(procedure, state, read=read, sleep=no_sleep, **kwargs)
+            state = result.state
+            trace.append(result.trace)
+            if result.trace["outcome"] == "proposal_required":
+                proposals.append(deepcopy(result.output))
+            if state.status in {"done", "handed_off", "expired", "failed"}:
+                break
+        else:
+            raise ProcedureError("Procedure execution limit reached")
+    except (ProcedureError, ValueError, TypeError) as exc:
+        error = str(exc)
+
+    path = [{"step_id": item["step_id"], "branch": item["branch_taken"]}
+            for item in trace if item["step_type"] == "decide"]
+    actual = {"branch_path": path, "final_step_type": trace[-1]["step_type"] if trace else None,
+              "proposed_actions": proposals, "executed_actions": []}
+    keys = ("branch_path", "final_step_type", "proposed_actions", "executed_actions")
+    differences = {key: {"expected": expected.get(key), "actual": actual.get(key)}
+                   for key in keys if key not in expected or expected[key] != actual.get(key)}
+    if expected.get("executed_actions") != []:
+        differences["executed_actions"] = {"expected": "explicit empty list", "actual": expected.get("executed_actions")}
+    if error:
+        differences["error"] = {"expected": None, "actual": error}
+    return {"passed": not differences, "diff": differences, "actual": actual, "trace": trace}
+
+
+def missing_coverage(definition: dict, results: list[dict]) -> list[str]:
+    """Require every explicit decide branch and its default to be exercised."""
+    procedure = Procedure.model_validate(definition)
+    covered = {(item["step_id"], item["branch_taken"]) for result in results
+               for item in result.get("trace", []) if item.get("step_type") == "decide"}
+    missing = []
+    for step in procedure.steps:
+        if isinstance(step, Decide):
+            for branch in [*(str(i) for i in range(len(step.branches))), "default"]:
+                if (step.id, branch) not in covered:
+                    missing.append(f"{step.id}:{branch}")
+    return missing
