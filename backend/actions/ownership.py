@@ -52,8 +52,10 @@ async def verify_action_ownership(state: dict, action_type: str, params: dict) -
         order_gid = str(order.get("order_gid") or "")
         if not re.fullmatch(r"gid://shopify/Order/[0-9]+", order_gid):
             raise ValueError("Verified provider order ID is unavailable")
-        if action_type == "refund_order" and order.get("payment_id") != typed.payment_id:
-            raise ValueError("Payment is not bound to the verified order")
+        if action_type == "refund_order":
+            order_payment = str(order.get("payment_id") or "")
+            if not re.fullmatch(r"[A-Za-z0-9]{24}", order_payment) and order_payment != typed.payment_id:
+                raise ValueError("Payment is not bound to the verified order")
     if action_type in {"refund_order", "resend_invoice"}:
         configs = await db_pool.fetch_all("""SELECT id, health, health_generation FROM connector_configs
             WHERE tenant_id = %s AND kind = 'stripe' AND enabled""", (state["tenant_id"],))
@@ -80,11 +82,27 @@ async def verify_action_ownership(state: dict, action_type: str, params: dict) -
             charges = await read(lambda: client.list_for_customer("charges", customer=customer_id))
             if charges.get("has_more") is not False or not isinstance(charges.get("data"), list):
                 raise ValueError("Stripe charge history is incomplete")
-            found = [charge for charge in charges["data"]
-                     if typed.payment_id in {str(charge.get("id") or ""), str(charge.get("payment_intent") or "")}]
+            shopify_payment = order_payment if re.fullmatch(r"[A-Za-z0-9]{24}", order_payment) else None
+            found = []
+            for candidate in charges["data"]:
+                intent_id = str(candidate.get("payment_intent") or "")
+                if shopify_payment:
+                    if not re.fullmatch(r"pi_[A-Za-z0-9]+", intent_id):
+                        continue
+                    intent = await read(lambda intent_id=intent_id: client.get("payment_intents", intent_id))
+                    description = str(intent.get("description") or "")
+                    if (intent.get("id") != intent_id or not re.search(
+                            r"(?<![A-Za-z0-9])" + re.escape(shopify_payment) + r"(?![A-Za-z0-9])", description)):
+                        continue
+                    if typed.payment_id not in {shopify_payment, intent_id, str(candidate.get("id") or "")}:
+                        continue
+                elif typed.payment_id not in {str(candidate.get("id") or ""), intent_id}:
+                    continue
+                found.append(candidate)
             if len(found) != 1:
                 raise ValueError("Payment is unavailable or ambiguous")
             charge = found[0]
+            resolved_payment = str(charge.get("payment_intent") or "") if shopify_payment else typed.payment_id
             paid, refunded = charge.get("amount_captured"), charge.get("amount_refunded")
             if (charge.get("customer") != customer_id or charge.get("status") != "succeeded"
                     or charge.get("paid") is not True or charge.get("captured") is not True
@@ -97,4 +115,5 @@ async def verify_action_ownership(state: dict, action_type: str, params: dict) -
     if await verified_identity(state, allow_gmail=True) != identity:
         raise ValueError("Customer identity changed during verification")
     return {"customer_id": str(state["customer_id"]), "turn_id": str(state.get("turn_id") or ""),
-            "turn_revision": state.get("turn_revision"), "order_gid": order_gid}
+            "turn_revision": state.get("turn_revision"), "order_gid": order_gid,
+            **({"payment_id": resolved_payment} if action_type == "refund_order" else {})}

@@ -464,7 +464,6 @@ async def test_only_one_operator_retry_reserves_daily_capacity(conversation_db, 
     send_double = AsyncMock()
     send_double.send_reply.side_effect = [TimeoutError(), TimeoutError()]
     monkeypatch.setattr(auto_send, "get_adapter", lambda *_: send_double)
-    monkeypatch.setattr("services.delivery_reconciliation.get_adapter", lambda *_: send_double)
     monkeypatch.setattr("services.delivery_reconciliation._gmail_matches", AsyncMock(return_value=([], True)))
     state = {
         **initial, "ticket_id": ticket_id, "turn_id": turn_id, "turn_revision": revision,

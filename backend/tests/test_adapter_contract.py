@@ -153,11 +153,8 @@ async def test_contract_duplicate_external_id_rejected(source):
 
 
 def test_contract_send_reply_only_called_from_guarded_paths():
-    """Allow ordinary gate-approved sends and the one operator-confirmed recovery path."""
-    allowed = {
-        ("graph/nodes/auto_send.py", "auto_send_node"),
-        ("services/delivery_reconciliation.py", "retry_delivery"),
-    }
+    """Provider reply calls must be confined to the guarded send node."""
+    allowed = {("graph/nodes/auto_send.py", "auto_send_node")}
     offenders: list[str] = []
     for py_file in BACKEND_DIR.rglob("*.py"):
         rel = py_file.relative_to(BACKEND_DIR)
@@ -188,3 +185,49 @@ def test_webhook_valid_signature_accepted(monkeypatch):
     body = b'{"id":"1","body":"hi"}'
     sig = "sha256=" + hmac.new(b"my-secret", body, hashlib.sha256).hexdigest()
     assert adapter.verify_request({"X-Webhook-Signature": sig}, body) is True
+
+
+@pytest.mark.asyncio
+async def test_reserved_operator_retry_uses_guarded_send_node(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from graph import assembler, language
+    from graph.nodes import auto_send
+    from services import delivery_reconciliation as service
+
+    tenant, ticket_id, turn_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    route = {"source":"gmail", "external_id":"message", "sender":"buyer@example.test", "thread_ref":"thread"}
+    claim = {"delivery_route":route, "final_message":"Hello", "final_hash":"fingerprint",
+             "revision":1, "trigger_message_body":"Hello"}
+    monkeypatch.setattr(service, "find_unconfirmed_delivery", AsyncMock(return_value=claim))
+    monkeypatch.setattr(service, "get_tenant_config", AsyncMock(return_value=SimpleNamespace(
+        mode="auto", auto_send_non_english=True, model_dump=lambda: {})))
+    monkeypatch.setattr(language, "latin_language_conflict", lambda *args: False)
+    monkeypatch.setattr(language, "non_english_send_hold", lambda *args: False)
+    monkeypatch.setattr(service, "unsafe_reply_reasons", lambda *args: [])
+    monkeypatch.setattr(service, "read_evidence_chunks", AsyncMock(return_value=[]))
+    def assemble(*args, **kwargs):
+        kwargs["fingerprints"].append("fingerprint")
+        return "Hello", None
+    monkeypatch.setattr(assembler, "assemble_ticket_reply", assemble)
+    sender = SimpleNamespace(send_reply=AsyncMock(return_value="provider-id"))
+    monkeypatch.setattr(auto_send, "get_adapter", lambda *_: sender)
+    finished = AsyncMock()
+    monkeypatch.setattr(service, "finish_turn_send", finished)
+    reserve = AsyncMock(return_value=(None,"retry_requires_current_no_match"))
+    monkeypatch.setattr(service, "reserve_delivery_retry", reserve)
+    denied = await service.retry_delivery(ticket_id,tenant,turn_id,"lookup","reviewer")
+    assert denied == {"sent":False, "reason":"retry_requires_current_no_match"}
+    sender.send_reply.assert_not_awaited()
+    reserve.return_value = ({"final_message":"Hello", "revision":1}, None)
+    result = await service.retry_delivery(ticket_id,tenant,turn_id,"lookup","reviewer")
+    assert result == {"sent":True, "reason":None}
+    sender.send_reply.assert_awaited_once()
+    finished.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_graph_state_cannot_select_reserved_retry_path():
+    with pytest.raises(GateBypassError):
+        await auto_send_node({"gate_decision":{"route":"human_review", "reasons":["held"]},
+                              "_reserved_retry":["untrusted", "payload"]})
