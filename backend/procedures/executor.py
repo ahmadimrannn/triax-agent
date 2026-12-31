@@ -142,6 +142,8 @@ async def execute_step(
     new.executed_steps += 1
     started = datetime.now(timezone.utc).isoformat()
     outcome, branch, error = "", None, None
+    inputs_summary: dict[str, Any] = {}
+    outputs_summary: dict[str, Any] = {}
     output: dict[str, Any] = {}
 
     if isinstance(step, Ask):
@@ -175,6 +177,8 @@ async def execute_step(
                         outcome = "reask"
                         output = {"question": _render(step.question_text, new.variables)}
     elif isinstance(step, Read):
+        inputs_summary = {"connector": step.connector, "operation": step.operation,
+                          "input_names": sorted(step.inputs)}
         try:
             args = _inputs(step.inputs, new.variables)
         except ProcedureError:
@@ -216,6 +220,8 @@ async def execute_step(
                     else:
                         new.variables[step.save_to_var] = filtered
                         new.current_step_id, outcome = step.next, "success"
+                        outputs_summary = {"saved_to": step.save_to_var,
+                                           "allowed_fields": sorted(step.allowed_fields)}
     elif isinstance(step, Decide):
         new.current_step_id = step.default_next
         branch = "default"
@@ -232,6 +238,7 @@ async def execute_step(
         if missing:
             error = "missing_or_invalid_condition_input: " + ", ".join(sorted(missing))
     elif isinstance(step, Act):
+        inputs_summary = {"action_type": step.action_type, "input_names": sorted(step.inputs)}
         if state.status == "running":
             try:
                 params = _inputs(step.inputs, new.variables)
@@ -257,5 +264,6 @@ async def execute_step(
         raise ProcedureError("Unknown step type")
     trace = {"seq": new.executed_steps, "step_id": step.id, "step_type": step.type,
              "started_at": started, "ended_at": datetime.now(timezone.utc).isoformat(),
-             "outcome": outcome, "branch_taken": branch, "error": error}
+             "outcome": outcome, "branch_taken": branch, "error": error,
+             "inputs_summary": inputs_summary, "outputs_summary": outputs_summary}
     return StepResult(new, trace, output)

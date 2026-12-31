@@ -179,11 +179,12 @@ async def advance_run(tenant_id: Any, run_id: Any, *, read: ReadOperation,
                     await cur.execute(
                         """INSERT INTO procedure_run_steps
                            (tenant_id, run_id, seq, step_id, step_type, started_at, ended_at,
-                            outcome, branch_taken, error, is_test_run)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                            outcome, branch_taken, error, is_test_run, inputs_summary, outputs_summary)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                         (tenant_id, run_id, trace["seq"], trace["step_id"], trace["step_type"],
                          trace["started_at"], trace["ended_at"], trace["outcome"], trace["branch_taken"],
-                         trace["error"], is_test_run),
+                         trace["error"], is_test_run, Jsonb(trace["inputs_summary"]),
+                         Jsonb(trace["outputs_summary"])),
                     )
                     if status == "handed_off" and not is_test_run:
                         await _create_handoff(cur, tenant_id, run_id, row["ticket_id"], ticket_context.get("turn_id"),
