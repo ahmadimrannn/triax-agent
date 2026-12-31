@@ -36,8 +36,11 @@ BEGIN
     IF OLD.published_at IS NOT NULL AND (
         NEW.definition_json IS DISTINCT FROM OLD.definition_json OR
         NEW.definition_hash IS DISTINCT FROM OLD.definition_hash OR
+        NEW.tenant_id IS DISTINCT FROM OLD.tenant_id OR
         NEW.procedure_id IS DISTINCT FROM OLD.procedure_id OR
         NEW.trigger_intent IS DISTINCT FROM OLD.trigger_intent OR
+        NEW.version_number IS DISTINCT FROM OLD.version_number OR
+        NEW.published_by IS DISTINCT FROM OLD.published_by OR
         NEW.published_at IS DISTINCT FROM OLD.published_at
     ) THEN
         RAISE EXCEPTION 'Published procedure definitions are immutable';

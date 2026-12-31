@@ -37,6 +37,8 @@ def _numbers(value: Any) -> set[str]:
         return set()
     if isinstance(value, (int, float)):
         return {str(value)}
+    if isinstance(value, str):
+        return set(re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])", value))
     if isinstance(value, list):
         return set().union(*(_numbers(item) for item in value))
     if isinstance(value, dict):
